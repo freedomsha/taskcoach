@@ -10,11 +10,11 @@
     <option name="selectedModelId" value="auto" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="5dfc5557-eb63-4670-85c4-09b187663bdf" name="Changes" comment="Je vais conserver tes classes historiques dans `tkframemanager_floating.py` et réorganiser le module `ttkframemanager_guides.py` pour qu'il les utilise directement.&#10;&#10;L'objectif est de te fournir deux fichiers complets, documentés en français et compatibles entre eux, sans remettre en cause les corrections déjà apportées aux panneaux flottants.&#10;&#10;Je conserve notamment `ManagedFrame` et `TtkFloatingFrame` dans leur fichier actuel. La migration vers les `PanedWindow` dynamiques restera une étape distincte.&#10;&#10;# **1. Les deux fichiers corrigés**&#10;&#10;**tkframemanager_floating.py**&#10;&#10;Remplacement intégral du fichier existant&#10;&#10;Gestion des composants graphiques, des flèches et de l'aperçu d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;**ttkframemanager_guides.py**&#10;&#10;Nouvelle version du module précédent&#10;&#10;Gestion des destinations, du survol et des opérations d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;Les deux fichiers doivent être placés dans :&#10;&#10;```&#10;taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/&#10;```&#10;&#10;J'ai conservé les noms historiques des classes ainsi que les docstrings des méthodes implémentées, tout en supprimant les principales duplications.&#10;&#10;# **2. Modifications apportées à&amp;#x20;**`tkframemanager_floating.py`&#10;&#10;## **2.1.&amp;#x20;**`AuiDockingGuide`&#10;&#10;Cette classe devient réellement la classe mère des fenêtres de guidage.&#10;&#10;Elle centralise désormais :&#10;&#10;- La création des fenêtres sans bordure.&#10;- Le maintien au premier plan.&#10;- L'affichage et le masquage.&#10;- La validation des destinations.&#10;- La détection du survol en coordonnées écran.&#10;- L'initialisation des fenêtres à l'état masqué.&#10;&#10;## **2.2.&amp;#x20;**`AuiDockingGuideWindow`&#10;&#10;Cette classe hérite maintenant de `AuiDockingGuide`.&#10;&#10;J'ai complété le dessin des flèches, la gestion des images et le changement d'apparence lors du survol.&#10;&#10;Apparence de secours des guides au repos&#10;&#10;Surbrillance lors du survol de la flèche droite&#10;&#10;Le système tente toujours d'utiliser les images historiques via `GetDockingImage()`.&#10;&#10;Si aucune image compatible avec Tkinter n'est disponible, les flèches sont directement dessinées sur le Canvas.&#10;&#10;## **2.3.&amp;#x20;**`AuiSingleDockingGuide`&#10;&#10;Cette classe est maintenant une spécialisation légère de `AuiDockingGuideWindow`.&#10;&#10;Elle ne redéfinit plus inutilement les méthodes héritées, notamment `HitTest()`, `SetValid()` et `UpdateDockGuide()`.&#10;&#10;## **2.4.&amp;#x20;**`AuiCenterDockingGuide`&#10;&#10;J'ai également préparé le guide composite pour la future disposition arborescente.&#10;&#10;↑←→↓&#10;&#10;Autoriser la fusion en onglets&#10;&#10;Simulation du futur guide composite. La fusion en onglets reste désactivée dans le contrôleur actuel.&#10;&#10;Les méthodes suivantes sont disponibles :&#10;&#10;| Méthode                     | Fonction                          |&#10;| --------------------------- | --------------------------------- |&#10;| `SetTarget()`               | Mémorise le visualiseur cible     |&#10;| `SetAllowedDirections()`    | Définit les directions autorisées |&#10;| `ValidateNotebookDocking()` | Autorise la destination centrale  |&#10;| `GetDirectionAt()`          | Identifie la flèche survolée      |&#10;| `HitTest()`                 | Vérifie la validité du survol     |&#10;| `SetHighlighted()`          | Met en évidence une destination   |&#10;| `OnPaint()`                 | Dessine le guide composite        |&#10;&#10;Cette classe est implémentée et testée isolément. Pour l'instant, le contrôleur utilise encore des guides unitaires pour les placements relatifs, car ils sont mieux adaptés aux restrictions de `TtkGridLayout`.&#10;&#10;## **2.5.&amp;#x20;**`AuiDockingHintWindow`&#10;&#10;J'ai également intégré l'aperçu de placement, qui était initialement prévu pour une étape ultérieure.&#10;&#10;Il dispose désormais d'une méthode :&#10;&#10;```&#10;ShowHint(rect)&#10;```&#10;&#10;Le rectangle utilise le format suivant :&#10;&#10;```&#10;(x, y, largeur, hauteur)&#10;```&#10;&#10;La transparence est configurée à 28 % :&#10;&#10;```&#10;self.attributes(&quot;-alpha&quot;, 0.28)&#10;```&#10;&#10;Ancrage à droite&#10;&#10;Ancrage en dessous&#10;&#10;Le contrôleur affiche automatiquement cet aperçu lorsqu'une flèche est survolée.&#10;&#10;**Attention :** pour l'instant, le rectangle représente une estimation de la future zone de placement. Il ne tient pas encore compte de toutes les dimensions que `TtkGridLayout` recalculera après l'ancrage.&#10;&#10;## **2.6.&amp;#x20;**`AuiFloatingFrame`&#10;&#10;J'ai remplacé l'ancienne implémentation incomplète par un alias :&#10;&#10;```&#10;from .ttkframemanager_floating import TtkFloatingFrameAuiFloatingFrame = TtkFloatingFrame&#10;```&#10;&#10;Cela évite de maintenir deux implémentations concurrentes.&#10;&#10;Le nom historique reste importable, mais les anciennes signatures et méthodes spécifiques à `AuiFloatingFrame` ne sont pas toutes conservées. Il faudra donc vérifier les éventuels appelants historiques avant de considérer cette compatibilité comme totale.&#10;&#10;# **3. Modifications apportées à&amp;#x20;**`ttkframemanager_guides.py`&#10;&#10;J'ai supprimé entièrement la classe `_GuideWindow` de ma précédente version.&#10;&#10;Elle est remplacée par tes classes :&#10;&#10;```&#10;from .tkframemanager_floating import (    AuiSingleDockingGuide,    AuiDockingHintWindow,)&#10;```&#10;&#10;Le fichier se concentre désormais sur la logique du déplacement plutôt que sur le dessin.&#10;&#10;| Méthode           | Responsabilité                       |&#10;| ----------------- | ------------------------------------ |&#10;| `_host_rect()`    | Détermine les limites de la zone AUI |&#10;| `_allowed()`      | Vérifie les restrictions du panneau  |&#10;| `_local_anchor()` | Identifie le visualiseur survolé     |&#10;| `_targets()`      | Calcule les destinations possibles   |&#10;| `update()`        | Actualise les guides et l'aperçu     |&#10;| `hide()`          | Masque les guides et l'aperçu        |&#10;| `destroy()`       | Libère les fenêtres de guidage       |&#10;| `drop()`          | Traite le dépôt                      |&#10;| `_apply()`        | Applique les coordonnées AUI         |&#10;&#10;Cette séparation sera particulièrement utile lorsque nous remplacerons `TtkGridLayout` par `TtkSplitLayout`.&#10;&#10;# **4. Intégration dans&amp;#x20;**`ttkframemanager_auimanager.py`&#10;&#10;Les modifications que je t'avais proposées précédemment restent compatibles avec cette nouvelle version.&#10;&#10;Je les reprends ici pour que tu disposes de toutes les informations nécessaires.&#10;&#10;## **4.1. Importation**&#10;&#10;```&#10;from .ttkframemanager_guides import DockingGuides&#10;```&#10;&#10;## **4.2. Dans&amp;#x20;**`AuiManager.__init__()`&#10;&#10;Avant l'appel éventuel à `SetManagedWindow()` :&#10;&#10;```&#10;self._docking_guides = None&#10;```&#10;&#10;## **4.3. Nouvelles méthodes**&#10;&#10;À placer avant `drop_viewer()` :&#10;&#10;```&#10;def _get_docking_guides(self):    &quot;&quot;&quot;Instancie le contrôleur des guides à la demande.&quot;&quot;&quot;    if self._docking_guides is None:        self._docking_guides = DockingGuides(self)    return self._docking_guidesdef show_docking_guides(self, pane, x, y):    &quot;&quot;&quot;Actualise les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    return self._get_docking_guides().update(        pane, x, y    )def hide_docking_guides(self):    &quot;&quot;&quot;Masque les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    if self._docking_guides is not None:        self._docking_guides.hide()&#10;```&#10;&#10;## **4.4. Remplacement de&amp;#x20;**`drop_viewer()`&#10;&#10;```&#10;def drop_viewer(self, pane, x, y):    &quot;&quot;&quot;Dépose le panneau sur la destination sélectionnée.    En dehors de la zone AUI, le panneau devient flottant    si ses propriétés l'autorisent.    Sans destination valide, le déplacement est annulé.    &quot;&quot;&quot;    return self._get_docking_guides().drop(        pane, x, y    )&#10;```&#10;&#10;## **4.5. Dans&amp;#x20;**`UnInit()`&#10;&#10;Au début de la méthode :&#10;&#10;```&#10;if self._docking_guides is not None:    self._docking_guides.destroy()    self._docking_guides = None&#10;```&#10;&#10;La création des fenêtres s'effectue à la demande et leur destruction est centralisée.&#10;&#10;Il n'est donc pas nécessaire de créer toutes les fenêtres de guidage au lancement de Task Coach.&#10;&#10;# **5. Intégration dans&amp;#x20;**`guitk/viewer/basetk.py`&#10;&#10;Voici à nouveau la méthode complète `installPaneHandle()`, compatible avec les deux nouveaux fichiers.&#10;&#10;```&#10;        if not dragging:            if distance &lt; drag_threshold:                return            dragging = True        manager.show_docking_guides(            pane,            event.x_root,            event.y_root,        )    def release(event):        &quot;&quot;&quot;Applique la destination d'ancrage sélectionnée.&quot;&quot;&quot;        nonlocal start, dragging        was_dragging = dragging        start = None        dragging = False        try:            if was_dragging:                manager.drop_viewer(                    pane,                    event.x_root,                    event.y_root,                )        finally:            manager.hide_docking_guides()    def toggle(event):        &quot;&quot;&quot;Alterne entre panneau flottant et ancré.&quot;&quot;&quot;        cancel()        if pane.IsFloating():            manager.DockPane(pane)        elif pane.IsFloatable():            manager.FloatPane(pane)        return &quot;break&quot;    def destroy(event):        &quot;&quot;&quot;Nettoie les guides si le bandeau disparaît.&quot;&quot;&quot;        if event.widget is handle:            cancel()    handle.bind(&quot;&lt;ButtonPress-1&gt;&quot;, press)    handle.bind(&quot;&lt;B1-Motion&gt;&quot;, motion)    handle.bind(&quot;&lt;ButtonRelease-1&gt;&quot;, release)    handle.bind(&quot;&lt;Double-Button-1&gt;&quot;, toggle)    handle.bind(&quot;&lt;Destroy&gt;&quot;, destroy)&#10;```&#10;&#10;# **6. Nouvelle organisation du dispositif AUI**&#10;&#10;Après ces modifications, les responsabilités seront réparties de la manière suivante.&#10;&#10;Le dessin des guides devient indépendant de l'organisation des `PanedWindow`. C'était l'un des objectifs principaux de cette réorganisation.&#10;&#10;# **7. Tests réalisés**&#10;&#10;J'ai effectué un test avec un véritable environnement Tkinter et un serveur graphique virtuel Xvfb, en simulant deux visualiseurs et un gestionnaire AUI.&#10;&#10;| Vérification                                   | Résultat   |&#10;| ---------------------------------------------- | ---------- |&#10;| Compilation des deux fichiers Python           | Réussi     |&#10;| Importation conjointe en environnement simulé  | Réussi     |&#10;| Création de sept guides                        | Réussi     |&#10;| Détection d'une destination globale            | Réussi     |&#10;| Affichage de l'aperçu d'ancrage                | Réussi     |&#10;| Traitement du dépôt                            | Réussi     |&#10;| Masquage de l'aperçu après dépôt               | Réussi     |&#10;| Détection d'une cellule du guide composite     | Réussi     |&#10;| Destruction des fenêtres                       | Réussi     |&#10;| Chargement des véritables images historiques   | Non testé  |&#10;| Lancement complet de Task Coach                | Non testé  |&#10;| Transparence sous ton gestionnaire de fenêtres | À vérifier |&#10;&#10;# **8. Ordre des modifications à effectuer**&#10;&#10;### **Intégration des guides AUI**&#10;&#10;0/10&#10;&#10;Remplacer tkframemanager_floating.py.&#10;&#10;Ajouter la nouvelle version de ttkframemanager_guides.py.&#10;&#10;Conserver ttkframemanager_floating.py sans modification.&#10;&#10;Modifier AuiManager.\_\_init\_\_().&#10;&#10;Ajouter les trois méthodes de gestion des guides.&#10;&#10;Remplacer drop_viewer().&#10;&#10;Compléter UnInit().&#10;&#10;Remplacer installPaneHandle() dans basetk.py.&#10;&#10;Lancer Task Coach.&#10;&#10;Tester le déplacement des visualiseurs et l'aperçu.&#10;&#10;## **Fichiers à télécharger**&#10;&#10;- tkframemanager_floating.py — version corrigée&#10;- ttkframemanager_guides.py — version compatible&#10;&#10;**Limites et décisions prises :** je n'ai effectué aucune modification directement sur GitHub. Les tests utilisent des dépendances simulées et non l'intégralité de Task Coach. J'ai supprimé plusieurs anciennes méthodes wx laissées à l'état de squelette, conservé les guides unitaires pour le moteur actuel et ajouté un aperçu de placement approximatif. La compatibilité des anciens appelants reste à vérifier.&#10;&#10;Une fois ce dispositif opérationnel, nous pourrons nous consacrer à la sortie de la Toolbar et de la StatusBar du système des `PanedWindow`, puis à la création de notre véritable gestionnaire de disposition arborescente `TtkSplitLayout`.">
+    <list default="true" id="5dfc5557-eb63-4670-85c4-09b187663bdf" name="Changes" comment="Refactor AUI layout management and toolbar handling in main window&#10;&#10;2.Modifications dans widgetstk/framettk.py&#10;Voir le fichier actuel sur GitHub&#10;2.1. Ajouter l'importation&#10;from tkinter import ttk&#10;&#10;2.2. Modifier __init__()&#10;Remplacer :&#10;self.manager = AuiManager(self.root)&#10;&#10;par :&#10;self._create_main_layout()self.manager = AuiManager(self._aui_host)&#10;&#10;Le reste du constructeur reste inchangé.&#10;2.3. Ajouter _create_main_layout()&#10;Je prévois dès maintenant quatre emplacements possibles pour la Toolbar. Cela évitera de modifier une nouvelle fois la structure principale lorsque nous réintroduirons son déplacement.&#10;Les emplacements de Toolbar non utilisés n'occupent aucun espace.&#10;def _create_main_layout(self):    &quot;&quot;&quot;Construit l'enveloppe fixe de la fenêtre principale.    La barre d'outils et la barre d'état sont indépendantes    du gestionnaire AUI. Seule la zone centrale est extensible    horizontalement et verticalement.    Les emplacements périphériques restent disponibles pour    une future barre d'outils repositionnable.    &quot;&quot;&quot;    self.root.rowconfigure(0, weight=1)    self.root.columnconfigure(0, weight=1)    self._main_layout = ttk.Frame(self.root)    self._main_layout.grid(        row=0, column=0, sticky=&quot;nsew&quot;    )    # Seule la cellule centrale reçoit l'espace supplémentaire.    for row in range(4):        self._main_layout.rowconfigure(            row, weight=int(row == 1)        )    for column in range(3):        self._main_layout.columnconfigure(            column, weight=int(column == 1)        )    # Conteneur exclusivement réservé aux visualiseurs AUI.    self._aui_host = ttk.Frame(self._main_layout)    self._aui_host.grid(        row=1, column=1, sticky=&quot;nsew&quot;    )&#10;&#10;Il est important que _aui_host soit un conteneur distinct de _main_layout. Le TtkGridLayout actuel impose déjà sa propre disposition à son parent, notamment en configurant sa ligne 0 et sa colonne 0 avec un poids de 1.&#10;&#10;Cette séparation lui permettra de continuer à fonctionner sans interférer avec les barres.&#10;&#10;3. Modifications dans &#10;pane_names.extend((&quot;status_bar&quot;, &quot;toolbar&quot;))&#10;&#10;Ces composants ne sont plus des panneaux AUI.&#10;4.2. Dans __init_window_components()&#10;Remplacer le contenu fonctionnel par :&#10;def __init_window_components(self):    &quot;&quot;&quot;Applique les réglages et restaure les visualiseurs.&quot;&quot;&quot;    self.showToolBar(        self.settings.getvalue(&quot;view&quot;, &quot;toolbar&quot;)    )    self.showStatusBar(        self.settings.getboolean(&quot;view&quot;, &quot;statusbar&quot;)    )    self.__restore_perspective()&#10;&#10;Les appels différés avec after(100, ...) ne sont plus nécessaires pour le placement des deux barres.&#10;4.3. Dans __restore_perspective()&#10;Supprimer ces deux traitements :&#10;if pane.name == &quot;toolbar&quot; and pane.IsDocked():    pane.Top().Position(0)&#10;&#10;et :&#10;if pane.name == &quot;toolbar&quot;:    best_size = pane.window.winfo_reqheight()    pane.MinSize((-1, best_size))&#10;&#10;La perspective AUI ne concernera désormais que les visualiseurs.&#10;&#10;Il faudra cependant vérifier que le chargement d'une ancienne perspective ignore correctement les entrées toolbar et status_bar désormais absentes.&#10;&#10;5. Nettoyage de TtkGridLayout&#10;Fichier :&#10;aui_ttk/ttkframemanager_auimanager.py&#10;&#10;J'ai retrouvé dans _balance_layout(), lignes 476–508 environ, le traitement que nous avions précédemment ajouté pour empêcher l'écrasement des barres.&#10;&#10;Il devient inutile.&#10;&#10;Tu peux remplacer la méthode entière par :&#10;def _balance_layout(self):    &quot;&quot;&quot;Dimensionne les séparateurs du général au particulier.    Seuls les visualiseurs appartiennent désormais    au système de PanedWindow.    &quot;&quot;&quot;    self._balance_pending = False    if self._split is None:        return    if not self._split.winfo_exists():        return    self.parent.update_idletasks()    if not self._split.winfo_ismapped():        return    # Répartition verticale des grandes zones.    self._balance_split(self._split)    self.parent.update_idletasks()    # Répartition horizontale des grandes zones.    self._balance_split(self._middle)    self.parent.update_idletasks()    # Répartition des visualiseurs dans chaque groupe.    for group in self._groups.values():        self._balance_split(group)&#10;&#10;Je conserverais pour le moment le paramètre facultatif fixed_sizes de _balance_split(). Il pourrait encore servir dans d'autres contextes.">
+      <change afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_layouttree.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/mainwindowtk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/mainwindowtk.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_auimanager.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_auimanager.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/framettk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/framettk.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_guides.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_guides.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -143,295 +143,296 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_attachment.FileAttachmentTest.testCopy.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_base.CompositeObjectTest.testRecursiveSubject.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_task.DefaultTaskStateTest.testSetActualStartDateTimeUnchangedCausesNoNotification.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentAddedFixture.testCopy.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentFixture.testAttachments.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentFixture.testCopy.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithTwoChildrenTest.testCopy.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.guiTests.MainWindowTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.guiTests.MenuTest.ViewMenuTestCase.testSortByDescription.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testDoesNotNeedSave_AfterLoad.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testDoesNotNeedSave_AfterSave.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testLastFilename_EqualsPreviousFilenameAfterClosingTwice.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testNeedSave_AfterAddChild.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testNeedSave_AfterEditEffortTask.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.LockedTaskFileLockTest.testFileCanBeLoadedAfterClose.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileDirtyWhenChangingCategoryAttachmentsTestCase.testNeedSave_AfterFileAttachmentNoteAdded.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileDirtyWhenChangingTaskAttachmentsTestCase.testNeedSave_AfterAttachmentAdded.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMergeTest.testMerge_CategoryWithTask.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMergeTest.testMerge_DifferentCategories.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testCategoryExistsAfterLoad.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testChangeOtherSetsChanges.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testNewObject.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion20Test.testCategoryId.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion22Test.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion22Test.testStatus.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion30Test.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion38Test.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testActiveEffort.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testAttachmentFont.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testGUID.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testMultiplePrerequisites.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testTaskId.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testTaskWithNestedNotes.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.CheckTreeCtrlTest.testAddOneChild.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.CheckTreeCtrlTest.testRefreshItem.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.TreeCtrlTestCase.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AttachmentCommandsTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AttachmentEditorTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AttachmentViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AutoBackupTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AutoImporterExporterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in AutoSaverTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in BaseCommandsTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in CSVReaderTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in CategorizableCommandsTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in CategoryCommandsTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in CategoryEditorTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in CategoryViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in DateTimeCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in DateTimeEntryTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in DeveloperMessageCheckerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in DeveloperMessageDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in DragAndDropTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in EditorTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in EffortEditorTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in EffortViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ExportDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in HTMLWriterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in IOControllerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in IPhoneDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ItemCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ItemCtrlTkTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ListCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MainWindowTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MaskedCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MenuTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MetaDataTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MonitorBaseTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in MonitorCategorizableTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in NoteViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in PreferencesTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in PrinterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ReminderControllerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ReminderDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in SpinCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in SyncMLTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TaskBarIconTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TaskEditorTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TaskFileTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TaskViewerStatusMessagesTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TaskViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TemplateListTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TemplateXMLReaderTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TemplateXMLWriterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TemplatesDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TextCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TodoTxtReaderTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TodoTxtWriterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ToolBarTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ToolTipTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TreeCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TreeListCtrlTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in TreeViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in UICommandTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in UpdatePerSecondViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in VCalendarReaderTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in VCalendarWriterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in VersionCheckerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in VersionDialogTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ViewerContainerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in ViewerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in WindowDimensionsTrackerTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in XMLReaderTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in XMLReaderWriterIntegrationTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in XMLWriterTest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in commandTests.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in domainTests.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in tctest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in tctktest.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_app.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_apptk.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_attachment.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_base.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_categorizable.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_category.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_categorycontainer.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_categoryfilter.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_command.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_composite.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_config.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_date.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_datetime.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_desktop.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_domainobjectownermetaclass.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_effort.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_effortaggregator.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_effortcomposite.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_effortcompositeperperiod.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_effortlist.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_filter.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_font.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_lockfile.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_mailer.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_metaclass.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_note.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_notecontainer.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_observable.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_owner.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_pubsub.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_recurrence.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_render.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_scheduler.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_singleton.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_sorter.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_task.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_taskfilter.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_tasklist.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_taskrecurrence.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_taskrelations.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_taskstatus.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_timedelta.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_tkaui.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_ttkaui.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in test_wxpython.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in tests.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in unittests.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Unittests in widgetTests.executor&quot;: &quot;Run&quot;,
-    &quot;Python.CartoUML (1).executor&quot;: &quot;Run&quot;,
-    &quot;Python.CartoUML (2).executor&quot;: &quot;Run&quot;,
-    &quot;Python.CartoUML.executor&quot;: &quot;Run&quot;,
-    &quot;Python.HTMLWriterTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.SyncMLTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.TodoTxtReaderTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.TodoTxtWriterTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.VCalendarReaderTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.XMLReaderWriterIntegrationTest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.__init__.executor&quot;: &quot;Run&quot;,
-    &quot;Python.appindicator.executor&quot;: &quot;Run&quot;,
-    &quot;Python.artprovidertk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.attachmenttk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.attributesync.executor&quot;: &quot;Run&quot;,
-    &quot;Python.audit_taskcoach.executor&quot;: &quot;Run&quot;,
-    &quot;Python.audit_taskcoach_v2.executor&quot;: &quot;Run&quot;,
-    &quot;Python.autowidth.executor&quot;: &quot;Run&quot;,
-    &quot;Python.autowidthtk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.backupmanager.executor&quot;: &quot;Run&quot;,
-    &quot;Python.balloontip.executor&quot;: &quot;Run&quot;,
-    &quot;Python.balloontiptk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.basetk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.category.executor&quot;: &quot;Run&quot;,
-    &quot;Python.categorytk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.checklistbox.executor&quot;: &quot;Run&quot;,
-    &quot;Python.checklistboxtk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.container.executor&quot;: &quot;Run&quot;,
-    &quot;Python.containertk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.cvsimporttk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.datectrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.datectrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demotkaui.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demotkautowidth.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demottkaui.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demottkauibook.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demottkframemanager.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demottkgridlayout.executor&quot;: &quot;Run&quot;,
-    &quot;Python.demottkpanedlayout.executor&quot;: &quot;Run&quot;,
-    &quot;Python.dialog.executor&quot;: &quot;Run&quot;,
-    &quot;Python.dirchooser.executor&quot;: &quot;Run&quot;,
-    &quot;Python.draganddrop.executor&quot;: &quot;Run&quot;,
-    &quot;Python.draganddroptk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.effort.executor&quot;: &quot;Run&quot;,
-    &quot;Python.exporttk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.factory.executor&quot;: &quot;Run&quot;,
-    &quot;Python.factorytk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.fontpicker.executor&quot;: &quot;Run&quot;,
-    &quot;Python.frame.executor&quot;: &quot;Run&quot;,
-    &quot;Python.frametk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.hcalendar.executor&quot;: &quot;Run&quot;,
-    &quot;Python.hcalendarconfig.executor&quot;: &quot;Run&quot;,
-    &quot;Python.hcalendarconfigtk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.hcalendartk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.inplace_editor.executor&quot;: &quot;Run&quot;,
-    &quot;Python.itemctrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.itemctrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.listctrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.mainwindowtk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.masked.executor&quot;: &quot;Run&quot;,
-    &quot;Python.menu.executor&quot;: &quot;Run&quot;,
-    &quot;Python.mixin.executor&quot;: &quot;Run&quot;,
-    &quot;Python.note.executor&quot;: &quot;Run&quot;,
-    &quot;Python.notebook.executor&quot;: &quot;Run&quot;,
-    &quot;Python.notebooktk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.notetk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.panel.executor&quot;: &quot;Run&quot;,
-    &quot;Python.preferencestk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.refresher.executor&quot;: &quot;Run&quot;,
-    &quot;Python.remindertk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.searchctrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.searchctrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.smartdatetimectrl (1).executor&quot;: &quot;Run&quot;,
-    &quot;Python.smartdatetimectrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.smartdatetimectrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.spinctrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.squaremap.executor&quot;: &quot;Run&quot;,
-    &quot;Python.squaremaptk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.statustk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.syncmlwarning.executor&quot;: &quot;Run&quot;,
-    &quot;Python.syncpreferences.executor&quot;: &quot;Run&quot;,
-    &quot;Python.task.executor&quot;: &quot;Run&quot;,
-    &quot;Python.taskcoach.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tasktk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tctest.executor&quot;: &quot;Run&quot;,
-    &quot;Python.templatestk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test_gui_isolation.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test_listctrl_virtual.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test_no_wx_in_tk_mode.executor&quot;: &quot;Run&quot;,
-    &quot;Python.textctrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.textctrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.timeline (1).executor&quot;: &quot;Run&quot;,
-    &quot;Python.timeline.executor&quot;: &quot;Run&quot;,
-    &quot;Python.timelinetk (1).executor&quot;: &quot;Run&quot;,
-    &quot;Python.timelinetk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tkReportScheduler.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tkScheduler.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tkdatetimectrl.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tkevents.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tkfontchooser.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tktimeline.py.bak.executor&quot;: &quot;Run&quot;,
-    &quot;Python.toolbartk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tooltip.executor&quot;: &quot;Run&quot;,
-    &quot;Python.tooltiptk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.treectrltk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.version.executor&quot;: &quot;Run&quot;,
-    &quot;Python.windowdimensionstrackertk.executor&quot;: &quot;Run&quot;,
-    &quot;Python.xfce4warningtk.executor&quot;: &quot;Run&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
-    &quot;appmap.toolWindow.codeObjects.collapsed&quot;: &quot;false&quot;,
-    &quot;appmap.toolWindow.runtimeAnalysis.collapsed&quot;: &quot;false&quot;,
-    &quot;com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1&quot;: &quot;true&quot;,
-    &quot;copilot.chat.legacySessionMetadata.migrated&quot;: &quot;true&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
-    &quot;junie.onboarding.icon.badge.shown&quot;: &quot;true&quot;,
-    &quot;last.edited.regexp&quot;: &quot;Sample Text&quot;,
-    &quot;last_opened_file_path&quot;: &quot;/home/sylvain/Téléchargements/src/task-coach-git/taskcoach/taskcoachlib/i18n/new__init__.py&quot;,
-    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
-    &quot;run.code.analysis.last.selected.profile&quot;: &quot;pProject Default&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;,
-    &quot;studio.ml.bot.history.legacyLocationsMigrated&quot;: &quot;true&quot;,
-    &quot;studio.ml.bot.history.migratedSessionIds&quot;: &quot;20261029-081427-524f9f2c-db34-4f15-a61c-975cb28f8543,20261029-081427-84504f67-3aeb-40d4-b9df-d63209019da4,20260602-043630-59cecedb-95e2-4d2a-930d-c2e69c0d0e6b,20260724-073242-b0f3e823-d701-4c5a-bd72-ac0e2844e3d1,20260724-065900-5b3faba5-cd9d-44c3-af52-f09e368b27fb,20260617-163821-dd6b324d-58b6-456b-a572-12ed835917c8,20260521-201818-5f8fa26d-3f52-4348-9a40-28b913afe29b,20260614-070627-aa784bf3-23ff-429d-b775-7e1cae8ad2fa,20260819-095053-68e03a77-3b1a-413c-b9cf-6ed5be7bacda,20260723-102723-cbb05878-5273-49ac-ba5c-91ab2419083e,20260721-074606-3695acd3-bb1d-4011-ac1f-c4319af37f0f,20260719-115151-4dad2065-2c7d-43cc-850d-c59495956ae2,20260723-072750-2a4518fc-7dbc-4083-9650-57aab0feb9be,20260724-065920-07eba329-6827-4eab-8316-c198c354cfff,20260722-080557-b9997cf8-4f2b-435b-b3c3-63743b8a1837,20260819-095051-0e787275-128e-4a86-a1ac-7a91ad6c84de,20260511-200505-9bbab07f-77a6-43cf-89a5-85552b1bf4d8,20260314-073546-638d3a84-7b33-4c26-9b1c-45d5e3428fc5,20260510-092033-5d2e1001-e7d6-47c4-a3e7-a45978dda262,20260504-224309-3858c8d6-a9ed-4a19-b3cd-8b2b115c744e,20260308-074339-7e9667bb-f925-497d-8ce7-d480ddb1aa4f,20260419-160857-75a57604-760c-4dd6-ba6d-35d836148c44,20260508-081437-3bb54468-5f85-4385-becb-27136154589f,20260211-225049-358b0dbd-e5fe-4e1c-b0ef-09e3ae5a5c36,20260220-133623-f1bdb3d8-8a32-4c3c-9ae9-a8d2fb45bafb,20260415-142336-b60c5bf9-c66e-41b8-a730-b8467b9152de,20260219-181950-55bb495b-91ff-4901-9aa3-4c7b7c96c7e6,20260225-171057-252fb8de-a79a-450a-b827-8fc50affe917,20260407-201730-215f3c0e-5950-440a-b1c1-dfb9297a259a,20260204-153100-0f85952a-0dfe-4966-9483-124eb1aaa1fe,20260418-084932-e40fb869-c212-45bf-836f-ddc533895ca4,20260405-110958-31020439-a4f8-42f8-bf8a-4715224ab6fc,20260414-070733-86b7f6b5-2ffb-408d-a9dc-9b1a48a50189,20260303-080607-d2525d7c-4012-4633-9097-bc3885fdba12,20260412-082615-a79efb83-9c79-4d61-b8c4-939cb1597b86,20260412-082728-ad0af7b1-897f-47e0-a631-1219b7932459,20260514-103335-bf8db4d7-4dfe-43c8-9d16-d80497ce8c57,20260514-103335-63e50da8-e27c-44bf-a990-64ab92e62286&quot;,
-    &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;,
-    &quot;two.files.diff.last.used.file&quot;: &quot;/home/sylvain/Téléchargements/src/task-coach-git/taskcoach/taskcoachlib/i18n/new__init__.py&quot;,
-    &quot;two.files.diff.last.used.folder&quot;: &quot;/home/sylvain/Téléchargements/src/taskcoach-team/taskcoach/taskcoachlib&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "Python tests.Unittests for tests.unittests.domainTests.test_attachment.FileAttachmentTest.testCopy.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_base.CompositeObjectTest.testRecursiveSubject.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_task.DefaultTaskStateTest.testSetActualStartDateTimeUnchangedCausesNoNotification.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentAddedFixture.testCopy.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentFixture.testAttachments.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithAttachmentFixture.testCopy.executor": "Run",
+    "Python tests.Unittests for tests.unittests.domainTests.test_task.TaskWithTwoChildrenTest.testCopy.executor": "Run",
+    "Python tests.Unittests for tests.unittests.guiTests.MainWindowTest.executor": "Run",
+    "Python tests.Unittests for tests.unittests.guiTests.MenuTest.ViewMenuTestCase.testSortByDescription.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testDoesNotNeedSave_AfterLoad.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testDoesNotNeedSave_AfterSave.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testLastFilename_EqualsPreviousFilenameAfterClosingTwice.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testNeedSave_AfterAddChild.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.DirtyTaskFileTest.testNeedSave_AfterEditEffortTask.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.LockedTaskFileLockTest.testFileCanBeLoadedAfterClose.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileDirtyWhenChangingCategoryAttachmentsTestCase.testNeedSave_AfterFileAttachmentNoteAdded.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileDirtyWhenChangingTaskAttachmentsTestCase.testNeedSave_AfterAttachmentAdded.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMergeTest.testMerge_CategoryWithTask.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMergeTest.testMerge_DifferentCategories.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testCategoryExistsAfterLoad.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testChangeOtherSetsChanges.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.TaskFileTest.TaskFileMonitorTestBase.testNewObject.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion20Test.testCategoryId.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion22Test.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion22Test.testStatus.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion30Test.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLReaderTest.XMLReaderVersion38Test.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testActiveEffort.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testAttachmentFont.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testGUID.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testMultiplePrerequisites.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testTaskId.executor": "Run",
+    "Python tests.Unittests for tests.unittests.persistenceTests.XMLWriterTest.XMLWriterTest.testTaskWithNestedNotes.executor": "Run",
+    "Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.CheckTreeCtrlTest.testAddOneChild.executor": "Run",
+    "Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.CheckTreeCtrlTest.testRefreshItem.executor": "Run",
+    "Python tests.Unittests for tests.unittests.widgetTests.TreeCtrlTest.TreeCtrlTestCase.executor": "Run",
+    "Python tests.Unittests in AttachmentCommandsTest.py.executor": "Run",
+    "Python tests.Unittests in AttachmentEditorTest.py.executor": "Run",
+    "Python tests.Unittests in AttachmentViewerTest.py.executor": "Run",
+    "Python tests.Unittests in AutoBackupTest.py.executor": "Run",
+    "Python tests.Unittests in AutoImporterExporterTest.py.executor": "Run",
+    "Python tests.Unittests in AutoSaverTest.py.executor": "Run",
+    "Python tests.Unittests in BaseCommandsTest.py.executor": "Run",
+    "Python tests.Unittests in CSVReaderTest.py.executor": "Run",
+    "Python tests.Unittests in CategorizableCommandsTest.py.executor": "Run",
+    "Python tests.Unittests in CategoryCommandsTest.py.executor": "Run",
+    "Python tests.Unittests in CategoryEditorTest.py.executor": "Run",
+    "Python tests.Unittests in CategoryViewerTest.py.executor": "Run",
+    "Python tests.Unittests in DateTimeCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in DateTimeEntryTest.py.executor": "Run",
+    "Python tests.Unittests in DeveloperMessageCheckerTest.py.executor": "Run",
+    "Python tests.Unittests in DeveloperMessageDialogTest.py.executor": "Run",
+    "Python tests.Unittests in DragAndDropTest.py.executor": "Run",
+    "Python tests.Unittests in EditorTest.py.executor": "Run",
+    "Python tests.Unittests in EffortEditorTest.py.executor": "Run",
+    "Python tests.Unittests in EffortViewerTest.py.executor": "Run",
+    "Python tests.Unittests in ExportDialogTest.py.executor": "Run",
+    "Python tests.Unittests in HTMLWriterTest.py.executor": "Run",
+    "Python tests.Unittests in IOControllerTest.py.executor": "Run",
+    "Python tests.Unittests in IPhoneDialogTest.py.executor": "Run",
+    "Python tests.Unittests in ItemCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in ItemCtrlTkTest.py.executor": "Run",
+    "Python tests.Unittests in ListCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in MainWindowTest.py.executor": "Run",
+    "Python tests.Unittests in MaskedCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in MenuTest.py.executor": "Run",
+    "Python tests.Unittests in MetaDataTest.py.executor": "Run",
+    "Python tests.Unittests in MonitorBaseTest.py.executor": "Run",
+    "Python tests.Unittests in MonitorCategorizableTest.py.executor": "Run",
+    "Python tests.Unittests in NoteViewerTest.py.executor": "Run",
+    "Python tests.Unittests in PreferencesTest.py.executor": "Run",
+    "Python tests.Unittests in PrinterTest.py.executor": "Run",
+    "Python tests.Unittests in ReminderControllerTest.py.executor": "Run",
+    "Python tests.Unittests in ReminderDialogTest.py.executor": "Run",
+    "Python tests.Unittests in SpinCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in SyncMLTest.py.executor": "Run",
+    "Python tests.Unittests in TaskBarIconTest.py.executor": "Run",
+    "Python tests.Unittests in TaskEditorTest.py.executor": "Run",
+    "Python tests.Unittests in TaskFileTest.py.executor": "Run",
+    "Python tests.Unittests in TaskViewerStatusMessagesTest.py.executor": "Run",
+    "Python tests.Unittests in TaskViewerTest.py.executor": "Run",
+    "Python tests.Unittests in TemplateListTest.py.executor": "Run",
+    "Python tests.Unittests in TemplateXMLReaderTest.py.executor": "Run",
+    "Python tests.Unittests in TemplateXMLWriterTest.py.executor": "Run",
+    "Python tests.Unittests in TemplatesDialogTest.py.executor": "Run",
+    "Python tests.Unittests in TextCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in TodoTxtReaderTest.py.executor": "Run",
+    "Python tests.Unittests in TodoTxtWriterTest.py.executor": "Run",
+    "Python tests.Unittests in ToolBarTest.py.executor": "Run",
+    "Python tests.Unittests in ToolTipTest.py.executor": "Run",
+    "Python tests.Unittests in TreeCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in TreeListCtrlTest.py.executor": "Run",
+    "Python tests.Unittests in TreeViewerTest.py.executor": "Run",
+    "Python tests.Unittests in UICommandTest.py.executor": "Run",
+    "Python tests.Unittests in UpdatePerSecondViewerTest.py.executor": "Run",
+    "Python tests.Unittests in VCalendarReaderTest.py.executor": "Run",
+    "Python tests.Unittests in VCalendarWriterTest.py.executor": "Run",
+    "Python tests.Unittests in VersionCheckerTest.py.executor": "Run",
+    "Python tests.Unittests in VersionDialogTest.py.executor": "Run",
+    "Python tests.Unittests in ViewerContainerTest.py.executor": "Run",
+    "Python tests.Unittests in ViewerTest.py.executor": "Run",
+    "Python tests.Unittests in WindowDimensionsTrackerTest.py.executor": "Run",
+    "Python tests.Unittests in XMLReaderTest.py.executor": "Run",
+    "Python tests.Unittests in XMLReaderWriterIntegrationTest.py.executor": "Run",
+    "Python tests.Unittests in XMLWriterTest.py.executor": "Run",
+    "Python tests.Unittests in commandTests.executor": "Run",
+    "Python tests.Unittests in domainTests.executor": "Run",
+    "Python tests.Unittests in tctest.py.executor": "Run",
+    "Python tests.Unittests in tctktest.py.executor": "Run",
+    "Python tests.Unittests in test_app.py.executor": "Run",
+    "Python tests.Unittests in test_apptk.py.executor": "Run",
+    "Python tests.Unittests in test_attachment.py.executor": "Run",
+    "Python tests.Unittests in test_base.py.executor": "Run",
+    "Python tests.Unittests in test_categorizable.py.executor": "Run",
+    "Python tests.Unittests in test_category.py.executor": "Run",
+    "Python tests.Unittests in test_categorycontainer.py.executor": "Run",
+    "Python tests.Unittests in test_categoryfilter.py.executor": "Run",
+    "Python tests.Unittests in test_command.py.executor": "Run",
+    "Python tests.Unittests in test_composite.py.executor": "Run",
+    "Python tests.Unittests in test_config.py.executor": "Run",
+    "Python tests.Unittests in test_date.py.executor": "Run",
+    "Python tests.Unittests in test_datetime.py.executor": "Run",
+    "Python tests.Unittests in test_desktop.py.executor": "Run",
+    "Python tests.Unittests in test_domainobjectownermetaclass.py.executor": "Run",
+    "Python tests.Unittests in test_effort.py.executor": "Run",
+    "Python tests.Unittests in test_effortaggregator.py.executor": "Run",
+    "Python tests.Unittests in test_effortcomposite.py.executor": "Run",
+    "Python tests.Unittests in test_effortcompositeperperiod.py.executor": "Run",
+    "Python tests.Unittests in test_effortlist.py.executor": "Run",
+    "Python tests.Unittests in test_filter.py.executor": "Run",
+    "Python tests.Unittests in test_font.py.executor": "Run",
+    "Python tests.Unittests in test_lockfile.py.executor": "Run",
+    "Python tests.Unittests in test_mailer.py.executor": "Run",
+    "Python tests.Unittests in test_metaclass.py.executor": "Run",
+    "Python tests.Unittests in test_note.py.executor": "Run",
+    "Python tests.Unittests in test_notecontainer.py.executor": "Run",
+    "Python tests.Unittests in test_observable.py.executor": "Run",
+    "Python tests.Unittests in test_owner.py.executor": "Run",
+    "Python tests.Unittests in test_pubsub.py.executor": "Run",
+    "Python tests.Unittests in test_recurrence.py.executor": "Run",
+    "Python tests.Unittests in test_render.py.executor": "Run",
+    "Python tests.Unittests in test_scheduler.py.executor": "Run",
+    "Python tests.Unittests in test_singleton.py.executor": "Run",
+    "Python tests.Unittests in test_sorter.py.executor": "Run",
+    "Python tests.Unittests in test_task.py.executor": "Run",
+    "Python tests.Unittests in test_taskfilter.py.executor": "Run",
+    "Python tests.Unittests in test_tasklist.py.executor": "Run",
+    "Python tests.Unittests in test_taskrecurrence.py.executor": "Run",
+    "Python tests.Unittests in test_taskrelations.py.executor": "Run",
+    "Python tests.Unittests in test_taskstatus.py.executor": "Run",
+    "Python tests.Unittests in test_timedelta.py.executor": "Run",
+    "Python tests.Unittests in test_tkaui.py.executor": "Run",
+    "Python tests.Unittests in test_ttkaui.py.executor": "Run",
+    "Python tests.Unittests in test_wxpython.py.executor": "Run",
+    "Python tests.Unittests in tests.executor": "Run",
+    "Python tests.Unittests in unittests.executor": "Run",
+    "Python tests.Unittests in widgetTests.executor": "Run",
+    "Python.CartoUML (1).executor": "Run",
+    "Python.CartoUML (2).executor": "Run",
+    "Python.CartoUML.executor": "Run",
+    "Python.HTMLWriterTest.executor": "Run",
+    "Python.SyncMLTest.executor": "Run",
+    "Python.TodoTxtReaderTest.executor": "Run",
+    "Python.TodoTxtWriterTest.executor": "Run",
+    "Python.VCalendarReaderTest.executor": "Run",
+    "Python.XMLReaderWriterIntegrationTest.executor": "Run",
+    "Python.__init__.executor": "Run",
+    "Python.appindicator.executor": "Run",
+    "Python.artprovidertk.executor": "Run",
+    "Python.attachmenttk.executor": "Run",
+    "Python.attributesync.executor": "Run",
+    "Python.audit_taskcoach.executor": "Run",
+    "Python.audit_taskcoach_v2.executor": "Run",
+    "Python.autowidth.executor": "Run",
+    "Python.autowidthtk.executor": "Run",
+    "Python.backupmanager.executor": "Run",
+    "Python.balloontip.executor": "Run",
+    "Python.balloontiptk.executor": "Run",
+    "Python.basetk.executor": "Run",
+    "Python.category.executor": "Run",
+    "Python.categorytk.executor": "Run",
+    "Python.checklistbox.executor": "Run",
+    "Python.checklistboxtk.executor": "Run",
+    "Python.container.executor": "Run",
+    "Python.containertk.executor": "Run",
+    "Python.cvsimporttk.executor": "Run",
+    "Python.datectrl.executor": "Run",
+    "Python.datectrltk.executor": "Run",
+    "Python.demotkaui.executor": "Run",
+    "Python.demotkautowidth.executor": "Run",
+    "Python.demottkaui.executor": "Run",
+    "Python.demottkauibook.executor": "Run",
+    "Python.demottkframemanager.executor": "Run",
+    "Python.demottkgridlayout.executor": "Run",
+    "Python.demottkpanedlayout.executor": "Run",
+    "Python.dialog.executor": "Run",
+    "Python.dirchooser.executor": "Run",
+    "Python.draganddrop.executor": "Run",
+    "Python.draganddroptk.executor": "Run",
+    "Python.effort.executor": "Run",
+    "Python.exporttk.executor": "Run",
+    "Python.factory.executor": "Run",
+    "Python.factorytk.executor": "Run",
+    "Python.fontpicker.executor": "Run",
+    "Python.frame.executor": "Run",
+    "Python.frametk.executor": "Run",
+    "Python.hcalendar.executor": "Run",
+    "Python.hcalendarconfig.executor": "Run",
+    "Python.hcalendarconfigtk.executor": "Run",
+    "Python.hcalendartk.executor": "Run",
+    "Python.inplace_editor.executor": "Run",
+    "Python.itemctrl.executor": "Run",
+    "Python.itemctrltk.executor": "Run",
+    "Python.listctrltk.executor": "Run",
+    "Python.mainwindowtk.executor": "Run",
+    "Python.masked.executor": "Run",
+    "Python.menu.executor": "Run",
+    "Python.mixin.executor": "Run",
+    "Python.note.executor": "Run",
+    "Python.notebook.executor": "Run",
+    "Python.notebooktk.executor": "Run",
+    "Python.notetk.executor": "Run",
+    "Python.panel.executor": "Run",
+    "Python.preferencestk.executor": "Run",
+    "Python.refresher.executor": "Run",
+    "Python.remindertk.executor": "Run",
+    "Python.searchctrl.executor": "Run",
+    "Python.searchctrltk.executor": "Run",
+    "Python.smartdatetimectrl (1).executor": "Run",
+    "Python.smartdatetimectrl.executor": "Run",
+    "Python.smartdatetimectrltk.executor": "Run",
+    "Python.spinctrl.executor": "Run",
+    "Python.squaremap.executor": "Run",
+    "Python.squaremaptk.executor": "Run",
+    "Python.statustk.executor": "Run",
+    "Python.syncmlwarning.executor": "Run",
+    "Python.syncpreferences.executor": "Run",
+    "Python.task.executor": "Run",
+    "Python.taskcoach.executor": "Run",
+    "Python.tasktk.executor": "Run",
+    "Python.tctest.executor": "Run",
+    "Python.templatestk.executor": "Run",
+    "Python.test.executor": "Run",
+    "Python.test_gui_isolation.executor": "Run",
+    "Python.test_listctrl_virtual.executor": "Run",
+    "Python.test_no_wx_in_tk_mode.executor": "Run",
+    "Python.textctrl.executor": "Run",
+    "Python.textctrltk.executor": "Run",
+    "Python.timeline (1).executor": "Run",
+    "Python.timeline.executor": "Run",
+    "Python.timelinetk (1).executor": "Run",
+    "Python.timelinetk.executor": "Run",
+    "Python.tkReportScheduler.executor": "Run",
+    "Python.tkScheduler.executor": "Run",
+    "Python.tkdatetimectrl.executor": "Run",
+    "Python.tkevents.executor": "Run",
+    "Python.tkfontchooser.executor": "Run",
+    "Python.tktimeline.py.bak.executor": "Run",
+    "Python.toolbartk.executor": "Run",
+    "Python.tooltip.executor": "Run",
+    "Python.tooltiptk.executor": "Run",
+    "Python.treectrltk.executor": "Run",
+    "Python.ttkframemanager_layouttree.executor": "Run",
+    "Python.version.executor": "Run",
+    "Python.windowdimensionstrackertk.executor": "Run",
+    "Python.xfce4warningtk.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "appmap.toolWindow.codeObjects.collapsed": "false",
+    "appmap.toolWindow.runtimeAnalysis.collapsed": "false",
+    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
+    "copilot.chat.legacySessionMetadata.migrated": "true",
+    "git-widget-placeholder": "master",
+    "junie.onboarding.icon.badge.shown": "true",
+    "last.edited.regexp": "Sample Text",
+    "last_opened_file_path": "/home/sylvain/Téléchargements/src/task-coach-git/taskcoach/taskcoachlib/i18n/new__init__.py",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "run.code.analysis.last.selected.profile": "pProject Default",
+    "settings.editor.selected.configurable": "preferences.pluginManager",
+    "studio.ml.bot.history.legacyLocationsMigrated": "true",
+    "studio.ml.bot.history.migratedSessionIds": "20261029-081427-524f9f2c-db34-4f15-a61c-975cb28f8543,20261029-081427-84504f67-3aeb-40d4-b9df-d63209019da4,20260602-043630-59cecedb-95e2-4d2a-930d-c2e69c0d0e6b,20260724-073242-b0f3e823-d701-4c5a-bd72-ac0e2844e3d1,20260724-065900-5b3faba5-cd9d-44c3-af52-f09e368b27fb,20260617-163821-dd6b324d-58b6-456b-a572-12ed835917c8,20260521-201818-5f8fa26d-3f52-4348-9a40-28b913afe29b,20260614-070627-aa784bf3-23ff-429d-b775-7e1cae8ad2fa,20260819-095053-68e03a77-3b1a-413c-b9cf-6ed5be7bacda,20260723-102723-cbb05878-5273-49ac-ba5c-91ab2419083e,20260721-074606-3695acd3-bb1d-4011-ac1f-c4319af37f0f,20260719-115151-4dad2065-2c7d-43cc-850d-c59495956ae2,20260723-072750-2a4518fc-7dbc-4083-9650-57aab0feb9be,20260724-065920-07eba329-6827-4eab-8316-c198c354cfff,20260722-080557-b9997cf8-4f2b-435b-b3c3-63743b8a1837,20260819-095051-0e787275-128e-4a86-a1ac-7a91ad6c84de,20260511-200505-9bbab07f-77a6-43cf-89a5-85552b1bf4d8,20260314-073546-638d3a84-7b33-4c26-9b1c-45d5e3428fc5,20260510-092033-5d2e1001-e7d6-47c4-a3e7-a45978dda262,20260504-224309-3858c8d6-a9ed-4a19-b3cd-8b2b115c744e,20260308-074339-7e9667bb-f925-497d-8ce7-d480ddb1aa4f,20260419-160857-75a57604-760c-4dd6-ba6d-35d836148c44,20260508-081437-3bb54468-5f85-4385-becb-27136154589f,20260211-225049-358b0dbd-e5fe-4e1c-b0ef-09e3ae5a5c36,20260220-133623-f1bdb3d8-8a32-4c3c-9ae9-a8d2fb45bafb,20260415-142336-b60c5bf9-c66e-41b8-a730-b8467b9152de,20260219-181950-55bb495b-91ff-4901-9aa3-4c7b7c96c7e6,20260225-171057-252fb8de-a79a-450a-b827-8fc50affe917,20260407-201730-215f3c0e-5950-440a-b1c1-dfb9297a259a,20260204-153100-0f85952a-0dfe-4966-9483-124eb1aaa1fe,20260418-084932-e40fb869-c212-45bf-836f-ddc533895ca4,20260405-110958-31020439-a4f8-42f8-bf8a-4715224ab6fc,20260414-070733-86b7f6b5-2ffb-408d-a9dc-9b1a48a50189,20260303-080607-d2525d7c-4012-4633-9097-bc3885fdba12,20260412-082615-a79efb83-9c79-4d61-b8c4-939cb1597b86,20260412-082728-ad0af7b1-897f-47e0-a631-1219b7932459,20260514-103335-bf8db4d7-4dfe-43c8-9d16-d80497ce8c57,20260514-103335-63e50da8-e27c-44bf-a990-64ab92e62286",
+    "to.speed.mode.migration.done": "true",
+    "two.files.diff.last.used.file": "/home/sylvain/Téléchargements/src/task-coach-git/taskcoach/taskcoachlib/i18n/new__init__.py",
+    "two.files.diff.last.used.folder": "/home/sylvain/Téléchargements/src/taskcoach-team/taskcoach/taskcoachlib"
   }
-}</component>
+}]]></component>
   <component name="PyConsoleOptionsProvider">
     <option name="myPythonConsoleState">
       <console-settings custom-start-script="import sys; print('Python %s on %s' % (sys.version, sys.platform))&#10;sys.path.extend([WORKING_DIR_AND_PYTHON_PATHS])&#10;export GTK_DEBUG=interactive" module-name="task-coach-git" is-module-sdk="true">
@@ -545,31 +546,6 @@
       <option name="INPUT_FILE" value="" />
       <method v="2" />
     </configuration>
-    <configuration name="demottkauibook" type="PythonConfigurationType" factoryName="Python" temporary="true" nameIsGenerated="true">
-      <module name="task-coach-git" />
-      <option name="ENV_FILES" value="" />
-      <option name="INTERPRETER_OPTIONS" value="" />
-      <option name="PARENT_ENVS" value="true" />
-      <envs>
-        <env name="PYTHONUNBUFFERED" value="1" />
-      </envs>
-      <option name="SDK_HOME" value="" />
-      <option name="SDK_NAME" value="Python 3.11" />
-      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/demos" />
-      <option name="IS_MODULE_SDK" value="true" />
-      <option name="ADD_CONTENT_ROOTS" value="true" />
-      <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
-      <option name="RUN_TOOL" value="" />
-      <option name="SCRIPT_NAME" value="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/demos/demottkauibook.py" />
-      <option name="PARAMETERS" value="" />
-      <option name="SHOW_COMMAND_LINE" value="false" />
-      <option name="EMULATE_TERMINAL" value="false" />
-      <option name="MODULE_MODE" value="false" />
-      <option name="REDIRECT_INPUT" value="false" />
-      <option name="INPUT_FILE" value="" />
-      <method v="2" />
-    </configuration>
     <configuration name="taskcoach" type="PythonConfigurationType" factoryName="Python" temporary="true" nameIsGenerated="true">
       <module name="task-coach-git" />
       <option name="ENV_FILES" value="" />
@@ -620,13 +596,38 @@
       <option name="INPUT_FILE" value="" />
       <method v="2" />
     </configuration>
+    <configuration name="ttkframemanager_layouttree" type="PythonConfigurationType" factoryName="Python" temporary="true" nameIsGenerated="true">
+      <module name="task-coach-git" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="SDK_NAME" value="Python 3.11" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
+      <option name="RUN_TOOL" value="" />
+      <option name="SCRIPT_NAME" value="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_layouttree.py" />
+      <option name="PARAMETERS" value="" />
+      <option name="SHOW_COMMAND_LINE" value="false" />
+      <option name="EMULATE_TERMINAL" value="false" />
+      <option name="MODULE_MODE" value="false" />
+      <option name="REDIRECT_INPUT" value="false" />
+      <option name="INPUT_FILE" value="" />
+      <method v="2" />
+    </configuration>
     <recent_temporary>
       <list>
         <item itemvalue="Python.taskcoach" />
+        <item itemvalue="Python.ttkframemanager_layouttree" />
         <item itemvalue="Python.audit_taskcoach_v2" />
         <item itemvalue="Python.audit_taskcoach" />
         <item itemvalue="Python.treectrltk" />
-        <item itemvalue="Python.demottkauibook" />
       </list>
     </recent_temporary>
   </component>
@@ -859,14 +860,6 @@
       <option name="number" value="Default" />
       <option name="presentableId" value="Default" />
       <updated>1719646752457</updated>
-    </task>
-    <task id="LOCAL-00942" summary="Correction de self._font dans autowidthtk.py et ajout d'une démo pour l'autowidth.">
-      <option name="closed" value="true" />
-      <created>1794910707181</created>
-      <option name="number" value="00942" />
-      <option name="presentableId" value="LOCAL-00942" />
-      <option name="project" value="LOCAL" />
-      <updated>1794910707181</updated>
     </task>
     <task id="LOCAL-00943" summary="Pas encore possible de le garantir. Dans les dernières versions fournies, l’appel à AddBalloonTip() dans basetk.py est maintenant cohérent : self.toolbar est la cible, et message et title sont passés une seule fois. Le retour à la ligne est aussi intégré dans balloontiptk.py.12&#10;La syntaxe des deux fichiers est valide, mais cela ne vérifie pas leur fonctionnement à l’exécution. Il reste notamment un point concret à confirmer dans le code : BalloonTipManager.__Try() crée la bulle en transmettant getRect, mais l’appel de basetk.py ne lui en fournit pas. La bulle dépend donc ici des coordonnées Tk du widget cible self.toolbar.21&#10;Mon avis précis : l’appel est corrigé et le retour à la ligne est en place, mais je ne peux pas conclure que balloontiptk.py est complètement opérationnel sans essai dans l’application. Ça ne veut pas dire qu’il faut écrire les tests maintenant. Il faut simplement valider le parcours réel : afficher une bulle, vérifier le texte multiligne, la position, puis la fermeture et le passage au tip suivant.">
       <option name="closed" value="true" />
@@ -1252,7 +1245,15 @@
       <option name="project" value="LOCAL" />
       <updated>1795880283892</updated>
     </task>
-    <option name="localTasksCounter" value="991" />
+    <task id="LOCAL-00991" summary="Refactor AUI layout management and toolbar handling in main window&#10;&#10;2.Modifications dans widgetstk/framettk.py&#10;Voir le fichier actuel sur GitHub&#10;2.1. Ajouter l'importation&#10;from tkinter import ttk&#10;&#10;2.2. Modifier __init__()&#10;Remplacer :&#10;self.manager = AuiManager(self.root)&#10;&#10;par :&#10;self._create_main_layout()self.manager = AuiManager(self._aui_host)&#10;&#10;Le reste du constructeur reste inchangé.&#10;2.3. Ajouter _create_main_layout()&#10;Je prévois dès maintenant quatre emplacements possibles pour la Toolbar. Cela évitera de modifier une nouvelle fois la structure principale lorsque nous réintroduirons son déplacement.&#10;Les emplacements de Toolbar non utilisés n'occupent aucun espace.&#10;def _create_main_layout(self):    &quot;&quot;&quot;Construit l'enveloppe fixe de la fenêtre principale.    La barre d'outils et la barre d'état sont indépendantes    du gestionnaire AUI. Seule la zone centrale est extensible    horizontalement et verticalement.    Les emplacements périphériques restent disponibles pour    une future barre d'outils repositionnable.    &quot;&quot;&quot;    self.root.rowconfigure(0, weight=1)    self.root.columnconfigure(0, weight=1)    self._main_layout = ttk.Frame(self.root)    self._main_layout.grid(        row=0, column=0, sticky=&quot;nsew&quot;    )    # Seule la cellule centrale reçoit l'espace supplémentaire.    for row in range(4):        self._main_layout.rowconfigure(            row, weight=int(row == 1)        )    for column in range(3):        self._main_layout.columnconfigure(            column, weight=int(column == 1)        )    # Conteneur exclusivement réservé aux visualiseurs AUI.    self._aui_host = ttk.Frame(self._main_layout)    self._aui_host.grid(        row=1, column=1, sticky=&quot;nsew&quot;    )&#10;&#10;Il est important que _aui_host soit un conteneur distinct de _main_layout. Le TtkGridLayout actuel impose déjà sa propre disposition à son parent, notamment en configurant sa ligne 0 et sa colonne 0 avec un poids de 1.&#10;&#10;Cette séparation lui permettra de continuer à fonctionner sans interférer avec les barres.&#10;&#10;3. Modifications dans &#10;pane_names.extend((&quot;status_bar&quot;, &quot;toolbar&quot;))&#10;&#10;Ces composants ne sont plus des panneaux AUI.&#10;4.2. Dans __init_window_components()&#10;Remplacer le contenu fonctionnel par :&#10;def __init_window_components(self):    &quot;&quot;&quot;Applique les réglages et restaure les visualiseurs.&quot;&quot;&quot;    self.showToolBar(        self.settings.getvalue(&quot;view&quot;, &quot;toolbar&quot;)    )    self.showStatusBar(        self.settings.getboolean(&quot;view&quot;, &quot;statusbar&quot;)    )    self.__restore_perspective()&#10;&#10;Les appels différés avec after(100, ...) ne sont plus nécessaires pour le placement des deux barres.&#10;4.3. Dans __restore_perspective()&#10;Supprimer ces deux traitements :&#10;if pane.name == &quot;toolbar&quot; and pane.IsDocked():    pane.Top().Position(0)&#10;&#10;et :&#10;if pane.name == &quot;toolbar&quot;:    best_size = pane.window.winfo_reqheight()    pane.MinSize((-1, best_size))&#10;&#10;La perspective AUI ne concernera désormais que les visualiseurs.&#10;&#10;Il faudra cependant vérifier que le chargement d'une ancienne perspective ignore correctement les entrées toolbar et status_bar désormais absentes.&#10;&#10;5. Nettoyage de TtkGridLayout&#10;Fichier :&#10;aui_ttk/ttkframemanager_auimanager.py&#10;&#10;J'ai retrouvé dans _balance_layout(), lignes 476–508 environ, le traitement que nous avions précédemment ajouté pour empêcher l'écrasement des barres.&#10;&#10;Il devient inutile.&#10;&#10;Tu peux remplacer la méthode entière par :&#10;def _balance_layout(self):    &quot;&quot;&quot;Dimensionne les séparateurs du général au particulier.    Seuls les visualiseurs appartiennent désormais    au système de PanedWindow.    &quot;&quot;&quot;    self._balance_pending = False    if self._split is None:        return    if not self._split.winfo_exists():        return    self.parent.update_idletasks()    if not self._split.winfo_ismapped():        return    # Répartition verticale des grandes zones.    self._balance_split(self._split)    self.parent.update_idletasks()    # Répartition horizontale des grandes zones.    self._balance_split(self._middle)    self.parent.update_idletasks()    # Répartition des visualiseurs dans chaque groupe.    for group in self._groups.values():        self._balance_split(group)&#10;&#10;Je conserverais pour le moment le paramètre facultatif fixed_sizes de _balance_split(). Il pourrait encore servir dans d'autres contextes.">
+      <option name="closed" value="true" />
+      <created>1795951428168</created>
+      <option name="number" value="00991" />
+      <option name="presentableId" value="LOCAL-00991" />
+      <option name="project" value="LOCAL" />
+      <updated>1795951428168</updated>
+    </task>
+    <option name="localTasksCounter" value="992" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -1295,7 +1296,6 @@
   </component>
   <component name="VcsManagerConfiguration">
     <option name="CHECK_CODE_SMELLS_BEFORE_PROJECT_COMMIT" value="true" />
-    <MESSAGE value="Double initialisation restante dans EffortPage&#10;guitk/dialog/editor.py, lignes 1507–1520&#10;&#10;La double initialisation de SubjectPage est corrigée, mais une situation comparable subsistait dans EffortPage.&#10;&#10;Le constructeur de PageWithViewer appelle déjà self.addEntries(), puis EffortPage.__init__() le rappelle :&#10;super().__init__(    items, parent, taskFile, settings, settingsSection,    *args, **kwargs)self.addEntries()&#10;&#10;Correction : supprimer le second appel dans EffortPage.__init__().&#10;&#10;J'ai aussi relevé une duplication dans PrerequisitesPage : son initialisation peut créer le visualiseur, puis selected() le crée de nouveau. Il faudrait adopter le mécanisme différé déjà utilisé dans CategoriesPage." />
     <MESSAGE value="L'export HTML n'est pas totalement compatible avec Column&#10;PRIORITÉ MOYENNE — persistence/html/generator.py&#10;&#10;Dans Viewer2HTMLConverter.render(), le code appelle :&#10;column.render(item, humanReadable=False)&#10;&#10;&#10;&#10;Or la classe widgetstk.itemctrltk.Column définit :&#10;def render(self, obj: Any) -&gt; str:&#10;&#10;&#10;&#10;Si le générateur reçoit ces colonnes Tkinter, cela produira un TypeError pour l'argument humanReadable.&#10;&#10;Il faut harmoniser les signatures et vérifier que les valeurs de couleur retournées par cssColorSyntax() sont bien des chaînes CSS. Actuellement, la branche Tkinter peut retourner directement un tuple RGB." />
     <MESSAGE value="Nouveau blocage trouvé : persistence.autosaver importe toujours wxPython&#10;J'ai trouvé un problème important dans taskcoachlib/persistence/autosaver.py.&#10;Ce fichier contient toujours :&#10;import wx&#10;&#10;&#10;Et persistence/__init__.py, ligne 39 l'importe automatiquement :&#10;from .autosaver import AutoSaver&#10;&#10;&#10;Sans wxPython installé, le démarrage Tkinter risque toujours un ModuleNotFoundError.&#10;&#10;L'implémentation actuelle d'AutoSaver appelle wx.GetApp() et utilise wx.EVT_IDLE pour déclencher l'enregistrement automatique. Il faut remplacer ce fonctionnement par une planification Tkinter, par exemple root.after() ou root.after_idle(), sans perdre la gestion des fichiers modifiés.&#10;&#10;Je considère ce point comme prioritaire avant les autres améliorations graphiques.&#10;&#10;Corrections appliquées :&#10;&#10;Suppression complète des références à wxPython.&#10;Remplacement de wx.EVT_IDLE par root.after_idle().&#10;Ajout de l’injection explicite du root Tkinter dans le constructeur :&#10;AutoSaver(settings, root)&#10;&#10;Conservation de la liste des fichiers modifiés.&#10;Évitement de la planification multiple grâce à l’identifiant retourné par after_idle().&#10;Compatibilité avec l’appel Tkinter on_idle() sans argument.&#10;Vérification syntaxique réussie.&#10;Aucun import wx ni appel wx.* restant dans le fichier corrigé.&#10;&#10;Le nouveau fichier est placé dans persistencetk :&#10;Le fichier d’origine contenait encore la logique wxPython et un appel Tkinter incomplet, notamment self.root qui n’était jamais initialisé.&#10;&#10;Le root doit bien être transmis au constructeur (AutoSaver(settings, root)) ou être accessible comme settings.root. Sinon, le code lève volontairement un RuntimeError lorsqu’un fichier devient modifié." />
     <MESSAGE value="Plusieurs autres packages réintroduisent wxPython pendant l'initialisation&#10;PRIORITÉ HAUTE — ISOLATION DES INTERFACES&#10;&#10;Le contrôle des dépendances a révélé d'autres chemins problématiques :&#10;Package&#9;Fichier&#9;Problème&#10;workarounds&#9;display.py, font.py&#9;Imports wxPython non conditionnels&#10;changes&#9;sync.py&#9;Import wxPython alors que changes/__init__.py charge ce module&#10;mailer&#9;__init__.py, macmail.py&#9;Imports wxPython, y compris sur Linux&#10;speak&#9;speaker.py&#9;Import wxPython et utilisation de wx.CallLater&#10;&#10;Ces modules sont accessibles à partir des modules Tkinter : iocontrollertk, uicommandtk, preferencestk ou du lecteur XML.&#10;&#10;Par exemple, cette chaîne est présente :&#10;guitk/uicommand/uicommandtk.py&#10;    └── taskcoachlib.mailer&#10;          ├── import wx&#10;          └── macmail.py&#10;                └── import wx&#10;&#10;&#10;Et une autre :&#10;guitk/iocontrollertk.py&#10;    └── taskcoachlib.workarounds&#10;          ├── display.py → import wx&#10;          └── font.py    → import wx&#10;&#10;&#10;Il faut traiter ces imports à la source, en séparant les adaptations propres à wxPython des fonctions partagées. Installer wxPython permet de contourner les erreurs de module absent, mais ne garantit pas que les appels wx fonctionneront dans une application Tkinter.&#10;&#10;Oui, il faut traiter ces chemins à la source. Les fichiers fournis montrent toutefois que tous les modules signalés ne posent pas le même problème :&#10;&#10;workarounds/display.py et workarounds/font.py importent wxPython dès le chargement du module. Ces adaptations wx doivent être isolées afin qu’un démarrage Tk ne les exécute pas.12&#10;changes/sync.py n’importe pas wx au chargement. Son import de wx est local à notify() et limité à la branche où get_gui() vaut &quot;wx&quot;. Pour Tk, la méthode utilise le chemin Tk séparé.3&#10;mailer/macmail.py importe wx au niveau du module et définit une classe héritant de wx.ProgressDialog. Rendre seulement l’import conditionnel ne suffirait donc pas : la classe doit aussi être définie ou chargée uniquement pour le chemin wx/macOS.4&#10;mailer/thunderbird.py importe wx au niveau du module, puis s’en sert pour demander un domaine dans le cas d’une authentification NTLM. Ce dialogue devra dépendre de l’interface active, pas de wx pour le seul fait que le module est importé.5&#10;speak/speaker.py importe wx au chargement et utilise wx.CallLater pour réessayer pendant la lecture. Cette planification doit être adaptée à l’interface, ou remplacée par une solution indépendante de wx.6&#10;mailer/outlook.py n’importe pas wx dans le fichier fourni ; ses fonctions Outlook sont définies sous la condition Windows.7&#10;&#10;Je ne peux pas encore corriger de façon fiable l’import automatique de mailer/__init__.py ni celui de workarounds/__init__.py, car ces fichiers ne sont pas dans les pièces jointes. Ils sont déterminants pour savoir quels sous-modules sont chargés au démarrage. Pour faire un correctif complet sans deviner la structure, il me faut aussi ces deux fichiers et, idéalement, taskcoachlib/config/gui.py ainsi que le code Tk qui initialise le lecteur de mail et le haut-parleur.&#10;&#10;Cinq fichiers modifiés : l’initialisation de workarounds, l’initialisation de mailer, macmail.py, thunderbird.py et speaker.py. Les imports wx ont été retirés des chemins Tk concernés, et sync.py est resté inchangé, car son import de wx est déjà limité à la branche wx de notify().123456&#10;J’ai vérifié la syntaxe Python des fichiers de l’archive. Je n’ai pas exécuté de tests d’intégration dans TaskCoach. Cette archive ne remplace pas draganddrop.py, qui contient encore des classes et fonctionnalités wx spécifiques, ni ne fournit un remplacement Tk de ces fonctionnalités. À intégrer, il faudra donc tester notamment l’ouverture des mails macOS, la demande de domaine Thunderbird sous Tk et le comportement de la synthèse vocale. Le bac de travail a été réinitialisé pendant l’opération ; j’ai repris les fichiers joints avant de préparer et vérifier l’archive." />
@@ -1320,7 +1320,8 @@
     <MESSAGE value="Fix Tkinter import handling and improve HTML color conversion" />
     <MESSAGE value="Add isRefreshSuspended method and enhance task viewer refresh logic&#10;&#10;# **Diagnostic du démarrage de Task Coach**&#10;&#10;J'ai analysé tes cinq fichiers de logs du 28 novembre 2026 et consulté le code de ta branche `master` sur GitHub.&#10;&#10;**Tu as raison de t'inquiéter : le nombre d'appels à&amp;#x20;**`Taskviewer.isTreeViewer()`**&amp;#x20;est excessif.** En revanche, je ne vois pas de preuve d'une récursion infinie dans ces logs. Il s'agit à la fois d'une journalisation disproportionnée et de traitements redondants dans le visualiseur de tâches.&#10;&#10;Je distingue donc deux problèmes : la méthode `isTreeViewer()` elle-même, qui doit être optimisée, et le mécanisme de rafraîchissement qui la sollicite trop souvent.&#10;&#10;## **1. Analyse quantitative de tes logs**&#10;&#10;Appels à isTreeViewer()&#10;&#10;# **2 715**&#10;&#10;Lignes de log isTreeViewer&#10;&#10;# **5 436**&#10;&#10;Tâches chargées&#10;&#10;# **51**&#10;&#10;Durée couverte par les logs&#10;&#10;# **3,64 s**&#10;&#10;### **Répartition des 7 434 lignes de logs**&#10;&#10;# **73,1 %**&#10;&#10;des logs concernent une seule méthode&#10;&#10;isTreeViewer : 5 436 lignes&#10;&#10;Autres messages : 1 998 lignes&#10;&#10;Voici le détail par fichier, dans l'ordre chronologique :&#10;&#10;| Fichier      | Lignes    | Appels à `isTreeViewer()` |&#10;| ------------ | --------- | ------------------------- |&#10;| `.log.4.log` | 2 393     | 419                       |&#10;| `.log.3.log` | 1 359     | 638                       |&#10;| `.log.2.log` | 1 358     | 638                       |&#10;| `.log.1.log` | 1 352     | 640                       |&#10;| `.log`       | 972       | 380                       |&#10;| **Total**    | **7 434** | **2 715**                 |&#10;&#10;Pour seulement 51 tâches, cela représente environ 53 appels par tâche si l'on rapporte l'ensemble des appels du démarrage au nombre de tâches chargées.&#10;&#10;Tes logs occupent à eux seuls environ **4,85 Mo**, pour moins de quatre secondes d'exécution.&#10;&#10;Le point rassurant est que le chargement du fichier `Welcome.tsk` se termine bien et que Task Coach annonce avoir chargé les 51 tâches, avant de poursuivre l'initialisation de la fenêtre principale.&#10;&#10;taskcoach_202611281035.log&#10;&#10;Il ne s'agit donc pas, a priori, d'un blocage infini. Mais cette situation risque de devenir très pénalisante avec un fichier contenant plusieurs milliers de tâches.&#10;&#10;## **2. Premier problème : la méthode&amp;#x20;**`isTreeViewer()`**&amp;#x20;est trop coûteuse**&#10;&#10;**Fichier :** [guitk/viewer/tasktk.py — lignes 2439 à 2486](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/tasktk.py?utm_source=chatgpt.com#L2439-L2486)&#10;&#10;Priorité haute&#10;&#10;Dans ton code actuel, on retrouve notamment :&#10;&#10;```&#10;log.debug(    &quot;Taskviewer.isTreeViewer : essaie de renvoyer &quot;    &quot;self.presentation().treeMode().&quot;)log.debug(    &quot;Taskviewer.isTreeViewer : avec self.presentation=%s&quot;,    self.presentation())if self.presentation() != [] and self.presentation().treeMode() is not None:    return self.presentation().treeMode()&#10;```&#10;&#10;Il y a plusieurs problèmes ici :&#10;&#10;- Jusqu'à quatre appels à `self.presentation()` pour une simple interrogation du mode d'affichage.&#10;- Deux appels à `treeMode()`.&#10;- Deux messages DEBUG pour chaque appel.&#10;- La conversion de l'intégralité du `Sorter` en chaîne de caractères pour chaque appel lorsque le niveau DEBUG est actif.&#10;- La comparaison avec `[]` est inadaptée : un `Sorter` vide peut être parfaitement initialisé.&#10;- L'utilisation de `log.exception()` pour un état potentiellement normal pendant l'initialisation.&#10;&#10;Le quatrième point est particulièrement problématique : tu demandes à Python de réécrire la liste complète de tes tâches des milliers de fois.&#10;&#10;### **Correction à injecter**&#10;&#10;Je te conseille de remplacer **l'intégralité de&amp;#x20;**`Taskviewer.isTreeViewer()` par :&#10;&#10;```&#10;def isTreeViewer(self) -&gt; bool:    &quot;&quot;&quot;Indique si le visualiseur est en mode arborescent.    Utilise le mode de la présentation active lorsqu'elle est    disponible. Pendant l'initialisation du visualiseur,    utilise le mode enregistré dans les paramètres.    Returns:        bool: True en mode arborescent, False en mode liste.    &quot;&quot;&quot;    presentation = self.presentation()    tree_mode = getattr(presentation, &quot;treeMode&quot;, None)    if callable(tree_mode):        mode = tree_mode()        if mode is not None:            return bool(mode)    return self.settings.getboolean(        self.settingsSection(),        &quot;treemode&quot;,    )&#10;```&#10;&#10;Cette version conserve la compatibilité avec le mécanisme d'initialisation de `basetk.py`, dans lequel `presentation()` retourne provisoirement une liste vide.&#10;&#10;Elle fonctionne également avec un `Sorter` initialisé mais ne contenant aucune tâche.&#10;&#10;| Opération                    | Avant     | Après |&#10;| ---------------------------- | --------- | ----- |&#10;| Appels à `presentation()`    | Jusqu'à 4 | 1     |&#10;| Appels à `treeMode()`        | Jusqu'à 2 | 1     |&#10;| Messages DEBUG systématiques | 2 à 3     | 0     |&#10;| Sérialisation des tâches     | Oui       | Non   |&#10;| Repli sur les paramètres     | Oui       | Oui   |&#10;&#10;Je ne recommande pas de mettre en cache le résultat avec `@lru_cache` ou `@cached_property`, puisque l'utilisateur peut changer de mode d'affichage pendant l'exécution.&#10;&#10;### **Pourquoi les appels sont-ils si nombreux ?**&#10;&#10;J'ai retrouvé les chaînes d'appels suivantes dans `tasktk.py` et `basetk.py`.&#10;&#10;Chaque tâche entraîne le rendu de plusieurs colonnes, dont beaucoup interrogent le mode arborescent.&#10;&#10;Les méthodes `renderSubject()`, `renderedValue()`, `renderSubjectsOfRelatedItems()` et `isItemCollapsed()` expliquent une part importante des appels.&#10;&#10;Il est donc normal que `isTreeViewer()` soit fréquemment appelée. C'est précisément pour cette raison qu'elle doit être extrêmement légère.&#10;&#10;## **3. Deuxième problème, plus grave : les tâches sont insérées plusieurs fois !**&#10;&#10;Priorité très haute&#10;&#10;En poursuivant l'analyse des logs, j'ai découvert un véritable bug dans la construction de ton `Treeview`.&#10;&#10;### **Nombre d'insertions dans le Treeview**&#10;&#10;Tâches réellement présentes dans le fichier&#10;&#10;**51**&#10;&#10;Insertions réussies journalisées&#10;&#10;**129**&#10;&#10;Insertions excédentaires&#10;&#10;# **78**&#10;&#10;Certaines tâches sont même insérées cinq fois !&#10;&#10;| Tâche                                     | Insertions |&#10;| ----------------------------------------- | ---------- |&#10;| Priorities are relative!                  | 5          |&#10;| Or use categories if you prefer           | 5          |&#10;| It is easy to hide or show any task state | 4          |&#10;| Grey color means &quot;inactive&quot;               | 4          |&#10;| Orange means &quot;due soon&quot;                   | 4          |&#10;| Purple means &quot;late&quot;                       | 4          |&#10;| Set up development environment            | 3          |&#10;&#10;J'ai identifié l'origine de ce problème.&#10;&#10;### **3.1. La méthode&amp;#x20;**`_refresh_tasks()`&#10;&#10;**Fichier :** [tasktk.py — lignes 2824 à 2867](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/tasktk.py?utm_source=chatgpt.com#L2824-L2867)&#10;&#10;Tu fais actuellement :&#10;&#10;```&#10;tasks = self.__task_file.tasks()for task in tasks:    self._add_task_to_tree(task)&#10;```&#10;&#10;Or, `self.__task_file.tasks()` contient déjà toutes les tâches, y compris les sous-tâches.&#10;&#10;### **3.2. La méthode&amp;#x20;**`_add_task_to_tree()`&#10;&#10;**Fichier :** [tasktk.py — lignes 2887 à 2952](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/tasktk.py?utm_source=chatgpt.com#L2887-L2952)&#10;&#10;Cette méthode parcourt à nouveau récursivement les enfants :&#10;&#10;```&#10;for subtask in task.children():    self._add_task_to_tree(subtask, parent=item_id)&#10;```&#10;&#10;Tu combines donc deux parcours incompatibles sans protection contre les doublons.&#10;&#10;Actuellement&#10;&#10;Résultat attendu&#10;&#10;Illustration du mécanisme de duplication actuel.&#10;&#10;Cela a également des conséquences sur tes deux dictionnaires :&#10;&#10;```&#10;self.__tree_itemsself.__items_to_tasks&#10;```&#10;&#10;Le premier peut contenir uniquement le dernier identifiant Tkinter associé à une tâche, alors que le second contient plusieurs éléments graphiques associés à cette même tâche.&#10;&#10;Cela risque de perturber la sélection, la suppression, le rafraîchissement individuel et le glisser-déposer.&#10;&#10;### **3.3. Correction proposée de&amp;#x20;**`_refresh_tasks()`&#10;&#10;Il faut utiliser `self.presentation()` plutôt que directement `self.__task_file.tasks()`.&#10;&#10;La présentation est justement chargée de gérer les tris et les filtres de Task Coach, que ton implémentation actuelle contourne.&#10;&#10;Voici une version qui prend également en charge le mode liste et évite les parcours répétitifs de la collection.&#10;&#10;```&#10;    )    try:        # Supprimer les anciennes lignes.        items = self.widget.get_children()        if items:            self.widget.delete(*items)        self.__tree_items.clear()        self.__items_to_tasks.clear()        # En mode liste, toutes les tâches sont au premier niveau.        if not tree_mode:            for task in tasks:                self._add_task_to_tree(                    task,                    children_by_parent={},                )            return        # Construire la hiérarchie en un seul parcours.        task_ids = {task.id() for task in tasks}        children_by_parent = {}        roots = []        for task in tasks:            parent = task.parent()            if parent is None or parent.id() not in task_ids:                roots.append(task)            else:                children_by_parent.setdefault(                    parent.id(), []                ).append(task)        # Insérer uniquement les racines.        for task in roots:            self._add_task_to_tree(                task,                children_by_parent=children_by_parent,            )        log.debug(            &quot;Taskviewer._refresh_tasks : %d tâches affichées.&quot;,            len(self.__tree_items),        )    except tk.TclError:        log.exception(            &quot;Taskviewer._refresh_tasks : erreur Tkinter.&quot;        )&#10;```&#10;&#10;J'ai volontairement construit un dictionnaire des relations parent-enfants plutôt que d'effectuer une recherche dans la présentation pour chaque tâche. C'est plus efficace pour les fichiers volumineux.&#10;&#10;J'ai également choisi de traiter comme racine une tâche dont le parent est absent de la présentation, afin de ne pas perdre de tâche visible à cause d'un filtre.&#10;&#10;### **3.4. Nouvelle version de&amp;#x20;**`_add_task_to_tree()`&#10;&#10;À utiliser conjointement avec la version précédente :&#10;&#10;```&#10;def _add_task_to_tree(    self,    task,    parent=&quot;&quot;,    children_by_parent=None,):    &quot;&quot;&quot;Insère une tâche et ses enfants dans le Treeview.    Args:        task: Objet Task à afficher.        parent: Identifiant Tkinter de l'élément parent.        children_by_parent: Dictionnaire des enfants visibles.    Returns:        str: Identifiant Tkinter de la tâche insérée.    &quot;&quot;&quot;    task_id = task.id()    # Protection contre les doublons et les cycles accessibles.    if task_id in self.__tree_items:        return self.__tree_items[task_id]    values = [        column.render(task)        for column in self._columns        if column.name() != &quot;#0&quot;    ]    item_id = self.widget.insert(        parent,        &quot;end&quot;,        text=&quot;&quot;,        values=values,        open=task.isExpanded(            context=self.settingsSection()        ),    )    # Enregistrer les deux correspondances.    self.__tree_items[task_id] = item_id    self.__items_to_tasks[item_id] = task    # Insérer uniquement les enfants de la présentation.    if children_by_parent is not None:        for subtask in children_by_parent.get(task_id, ()):            self._add_task_to_tree(                subtask,                parent=item_id,                children_by_parent=children_by_parent,            )    return item_id&#10;```&#10;&#10;Cette version restaure également l'état développé ou réduit des tâches en utilisant le mécanisme historique de Task Coach.&#10;&#10;J'ai conservé ton système de rendu des colonnes et ton choix actuel de `text=&quot;&quot;`, afin de ne pas modifier simultanément la configuration graphique du `Treeview`.&#10;&#10;**Cette correction devrait à elle seule supprimer une grande partie des appels inutiles à&amp;#x20;**`isTreeViewer()`**.**&#10;&#10;## **4. Troisième problème : le gel du rafraîchissement n'est pas respecté**&#10;&#10;Priorité haute&#10;&#10;J'ai relevé un autre phénomène dans tes logs :&#10;&#10;```&#10;10:35:42,239 Taskviewer.refresh&#10;10:35:42,239 Taskviewer._refresh_tasks&#10;10:35:42,239 0 tâches trouvées&#10;&#10;10:35:42,239 Taskviewer.refresh&#10;10:35:42,239 Taskviewer._refresh_tasks&#10;10:35:42,239 0 tâches trouvées&#10;```&#10;&#10;Cette séquence se répète un grand nombre de fois.&#10;&#10;taskcoach_202611281035.log.4.log&#10;&#10;Sur l'ensemble du démarrage, j'ai comptabilisé :&#10;&#10;| Opération                        | Nombre |&#10;| -------------------------------- | ------ |&#10;| Appels à `Taskviewer.refresh()`  | 54     |&#10;| Appels à `_refresh_tasks()`      | 56     |&#10;| Rafraîchissements avec 0 tâche   | 55     |&#10;| Rafraîchissements avec 51 tâches | 1      |&#10;&#10;La bonne nouvelle est qu'un seul rafraîchissement complet contenant les tâches est journalisé. La mauvaise est que 55 rafraîchissements ont lieu alors que la collection est encore vide.&#10;&#10;### **Origine du problème**&#10;&#10;Dans [basetk.py](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/basetk.py?utm_source=chatgpt.com#L307-L345), la classe `Viewer` possède déjà un mécanisme permettant de suspendre les rafraîchissements pendant les opérations de lecture et d'écriture du fichier de tâches.&#10;&#10;```&#10;def onBeginIO(self, taskFile):    self.__freezeCount += 1    self.__presentation.freeze()&#10;```&#10;&#10;La méthode originale `Viewer.refresh()` vérifie ce compteur :&#10;&#10;```&#10;if self and not self.__freezeCount:&#10;```&#10;&#10;Mais dans `Taskviewer`, tu surcharges complètement cette méthode :&#10;&#10;```&#10;def refresh(self, *args, **kwargs):    log.debug(        &quot;Taskviewer.refresh : Rafraîchissement &quot;        &quot;de la vue des tâches.&quot;    )    try:        self._refresh_tasks()    except Exception as e:        log.error(f&quot;Taskviewer.refresh : Erreur: {e}&quot;)&#10;```&#10;&#10;**Tu as donc perdu la vérification de&amp;#x20;**`__freezeCount`**&amp;#x20;lors de la conversion vers Tkinter.**&#10;&#10;### **4.1. Modification de&amp;#x20;**`basetk.py`&#10;&#10;Dans la classe `Viewer`, ajoute cette méthode publique :&#10;&#10;```&#10;def isRefreshSuspended(self) -&gt; bool:    &quot;&quot;&quot;Indique si les rafraîchissements sont suspendus.    Les opérations de lecture et d'écriture peuvent être    imbriquées. Le compteur doit revenir à zéro avant    d'autoriser un nouveau rafraîchissement.    &quot;&quot;&quot;    return self.__freezeCount &gt; 0&#10;```&#10;&#10;Cela permet aux sous-classes d'utiliser proprement le compteur privé de la classe `Viewer`.&#10;&#10;### **4.2. Modification de&amp;#x20;**`tasktk.py`&#10;&#10;Remplace `Taskviewer.refresh()` par :&#10;&#10;```&#10;def refresh(self, *args, **kwargs):    &quot;&quot;&quot;Rafraîchit les tâches si le visualiseur est disponible.    Ignore les demandes reçues pendant les opérations    de lecture et d'écriture du fichier de tâches.    &quot;&quot;&quot;    if self.isRefreshSuspended():        return    if not self._widget_is_alive():        return    try:        self._refresh_tasks()    except Exception:        log.exception(            &quot;Taskviewer.refresh : échec du rafraîchissement.&quot;        )&#10;```&#10;&#10;`Viewer.onEndIO()` appelle déjà `self.refresh()` lorsque le compteur de suspension revient à zéro.&#10;&#10;Il n'est donc pas nécessaire d'introduire immédiatement un nouveau système de temporisation ou de gestion des événements. Je privilégierais la restauration du fonctionnement historique.&#10;&#10;## **5. Quatrième problème :&amp;#x20;**`refreshItems()`**&amp;#x20;reconstruit tout le Treeview**&#10;&#10;**Fichier :** [tasktk.py — lignes 4255 à 4258](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/tasktk.py?utm_source=chatgpt.com#L4255-L4258)&#10;&#10;Tu as actuellement :&#10;&#10;```&#10;def refreshItems(self, *items):    &quot;&quot;&quot;Rafraîchit les éléments spécifiés.&quot;&quot;&quot;    self.refresh()&#10;```&#10;&#10;Cette méthode est notamment susceptible d'être appelée par `Viewer.onAttributeChanged()` lorsqu'une tâche change d'attribut.&#10;&#10;Cela signifie que modifier la priorité, la date d'échéance ou le sujet d'une seule tâche peut entraîner la destruction et la reconstruction de toutes les lignes du `Treeview`.&#10;&#10;Il faudra, à terme, distinguer deux opérations :&#10;&#10;| Méthode                | Responsabilité                          |&#10;| ---------------------- | --------------------------------------- |&#10;| `refresh()`            | Reconstruction de la structure complète |&#10;| `refreshItems(*items)` | Mise à jour des lignes concernées       |&#10;| `_add_task_to_tree()`  | Insertion d'une tâche                   |&#10;| `_refresh_tasks()`     | Construction de la hiérarchie           |&#10;&#10;Pour le moment, je conserverais `refreshItems()` tel quel après avoir corrigé le mécanisme de suspension. Le rafraîchissement partiel mérite un traitement séparé, car certaines modifications peuvent également affecter le tri, les filtres et les valeurs cumulées des parents.&#10;&#10;## **6. Cinquième problème : coexistence de&amp;#x20;**`isTreeMode()`**&amp;#x20;et&amp;#x20;**`isTreeViewer()`&#10;&#10;J'ai également constaté la présence de cette méthode dans [tasktk.py, ligne 3155](https://github.com/freedomsha/taskcoach/blob/master/taskcoach/taskcoachlib/guitk/viewer/tasktk.py?utm_source=chatgpt.com#L3155-L3166) :&#10;&#10;```&#10;def isTreeMode(self):    return self.__viewMode == &quot;tree&quot;&#10;```&#10;&#10;Or, l'initialisation de `self.__viewMode` dans le constructeur est commentée.&#10;&#10;De plus, tu disposes déjà du `Sorter` pour conserver le mode d'affichage actif.&#10;&#10;Je propose de remplacer cette méthode par :&#10;&#10;```&#10;def isTreeMode(self) -&gt; bool:    &quot;&quot;&quot;Alias de compatibilité pour le mode arborescent.&quot;&quot;&quot;    return self.isTreeViewer()&#10;```&#10;&#10;Ainsi, le mode d'affichage ne repose plus sur deux mécanismes potentiellement contradictoires.&#10;&#10;## **7. Résultats attendus après correction**&#10;&#10;À nombre de colonnes et conditions de chargement identiques, voici ce que tu pourrais obtenir.&#10;&#10;### **Insertions de tâches**&#10;&#10;Avant&#10;&#10;129&#10;&#10;Après&#10;&#10;51&#10;&#10;### **Appels à isTreeViewer()**&#10;&#10;Avant&#10;&#10;2 715&#10;&#10;Après&#10;&#10;\~1 100&#10;&#10;### **Lignes de log isTreeViewer**&#10;&#10;Avant&#10;&#10;**5 436**&#10;&#10;Après&#10;&#10;### **0**&#10;&#10;Estimations théoriques après correction, non mesurées sur une exécution réelle.&#10;&#10;## **8. Comment vérifier que le problème est réellement résolu ?**&#10;&#10;Pour vérifier les performances sans réintroduire des milliers de lignes de logs, tu peux utiliser `cProfile`, fourni avec Python.&#10;&#10;Depuis le répertoire contenant `taskcoach.py` :&#10;&#10;```&#10;python -m cProfile -o /tmp/taskcoach.prof taskcoach.py&#10;```&#10;&#10;Après avoir fermé normalement Task Coach :&#10;&#10;```&#10;python -m pstats /tmp/taskcoach.prof&#10;```&#10;&#10;Puis dans l'interpréteur de `pstats` :&#10;&#10;```&#10;sort cumulative&#10;stats isTreeViewer&#10;stats _refresh_tasks&#10;stats _add_task_to_tree&#10;stats renderedValue&#10;```&#10;&#10;Tu obtiendras le nombre réel d'appels et leur coût en temps d'exécution, sans avoir à journaliser chaque appel.&#10;&#10;**Ma conclusion :** ce qui m'inquiète finalement le plus n'est pas la répétition de `isTreeViewer()`, mais le fait que 51 tâches génèrent 129 insertions dans ton `Treeview`. Les logs ont permis de mettre en évidence un véritable défaut structurel hérité de la conversion de wxPython vers Tkinter.&#10;&#10;Il faut absolument préserver l'architecture métier historique de Task Coach :&#10;&#10;Le visualiseur doit exploiter la présentation préparée par les filtres et le trieur, et non reconstruire sa propre collection à partir du fichier de tâches.&#10;&#10;Je n'ai pas modifié ton dépôt GitHub ni exécuté graphiquement Task Coach avec ces correctifs. Les anomalies sont confirmées par l'analyse croisée du code et des cinq logs ; les corrections proposées restent à valider sur ton installation, notamment en mode liste, en mode arbre, avec les filtres actifs et lors du glisser-déposer." />
     <MESSAGE value="Je vais conserver tes classes historiques dans `tkframemanager_floating.py` et réorganiser le module `ttkframemanager_guides.py` pour qu'il les utilise directement.&#10;&#10;L'objectif est de te fournir deux fichiers complets, documentés en français et compatibles entre eux, sans remettre en cause les corrections déjà apportées aux panneaux flottants.&#10;&#10;Je conserve notamment `ManagedFrame` et `TtkFloatingFrame` dans leur fichier actuel. La migration vers les `PanedWindow` dynamiques restera une étape distincte.&#10;&#10;# **1. Les deux fichiers corrigés**&#10;&#10;**tkframemanager_floating.py**&#10;&#10;Remplacement intégral du fichier existant&#10;&#10;Gestion des composants graphiques, des flèches et de l'aperçu d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;**ttkframemanager_guides.py**&#10;&#10;Nouvelle version du module précédent&#10;&#10;Gestion des destinations, du survol et des opérations d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;Les deux fichiers doivent être placés dans :&#10;&#10;```&#10;taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/&#10;```&#10;&#10;J'ai conservé les noms historiques des classes ainsi que les docstrings des méthodes implémentées, tout en supprimant les principales duplications.&#10;&#10;# **2. Modifications apportées à&amp;#x20;**`tkframemanager_floating.py`&#10;&#10;## **2.1.&amp;#x20;**`AuiDockingGuide`&#10;&#10;Cette classe devient réellement la classe mère des fenêtres de guidage.&#10;&#10;Elle centralise désormais :&#10;&#10;- La création des fenêtres sans bordure.&#10;- Le maintien au premier plan.&#10;- L'affichage et le masquage.&#10;- La validation des destinations.&#10;- La détection du survol en coordonnées écran.&#10;- L'initialisation des fenêtres à l'état masqué.&#10;&#10;## **2.2.&amp;#x20;**`AuiDockingGuideWindow`&#10;&#10;Cette classe hérite maintenant de `AuiDockingGuide`.&#10;&#10;J'ai complété le dessin des flèches, la gestion des images et le changement d'apparence lors du survol.&#10;&#10;Apparence de secours des guides au repos&#10;&#10;Surbrillance lors du survol de la flèche droite&#10;&#10;Le système tente toujours d'utiliser les images historiques via `GetDockingImage()`.&#10;&#10;Si aucune image compatible avec Tkinter n'est disponible, les flèches sont directement dessinées sur le Canvas.&#10;&#10;## **2.3.&amp;#x20;**`AuiSingleDockingGuide`&#10;&#10;Cette classe est maintenant une spécialisation légère de `AuiDockingGuideWindow`.&#10;&#10;Elle ne redéfinit plus inutilement les méthodes héritées, notamment `HitTest()`, `SetValid()` et `UpdateDockGuide()`.&#10;&#10;## **2.4.&amp;#x20;**`AuiCenterDockingGuide`&#10;&#10;J'ai également préparé le guide composite pour la future disposition arborescente.&#10;&#10;↑←→↓&#10;&#10;Autoriser la fusion en onglets&#10;&#10;Simulation du futur guide composite. La fusion en onglets reste désactivée dans le contrôleur actuel.&#10;&#10;Les méthodes suivantes sont disponibles :&#10;&#10;| Méthode                     | Fonction                          |&#10;| --------------------------- | --------------------------------- |&#10;| `SetTarget()`               | Mémorise le visualiseur cible     |&#10;| `SetAllowedDirections()`    | Définit les directions autorisées |&#10;| `ValidateNotebookDocking()` | Autorise la destination centrale  |&#10;| `GetDirectionAt()`          | Identifie la flèche survolée      |&#10;| `HitTest()`                 | Vérifie la validité du survol     |&#10;| `SetHighlighted()`          | Met en évidence une destination   |&#10;| `OnPaint()`                 | Dessine le guide composite        |&#10;&#10;Cette classe est implémentée et testée isolément. Pour l'instant, le contrôleur utilise encore des guides unitaires pour les placements relatifs, car ils sont mieux adaptés aux restrictions de `TtkGridLayout`.&#10;&#10;## **2.5.&amp;#x20;**`AuiDockingHintWindow`&#10;&#10;J'ai également intégré l'aperçu de placement, qui était initialement prévu pour une étape ultérieure.&#10;&#10;Il dispose désormais d'une méthode :&#10;&#10;```&#10;ShowHint(rect)&#10;```&#10;&#10;Le rectangle utilise le format suivant :&#10;&#10;```&#10;(x, y, largeur, hauteur)&#10;```&#10;&#10;La transparence est configurée à 28 % :&#10;&#10;```&#10;self.attributes(&quot;-alpha&quot;, 0.28)&#10;```&#10;&#10;Ancrage à droite&#10;&#10;Ancrage en dessous&#10;&#10;Le contrôleur affiche automatiquement cet aperçu lorsqu'une flèche est survolée.&#10;&#10;**Attention :** pour l'instant, le rectangle représente une estimation de la future zone de placement. Il ne tient pas encore compte de toutes les dimensions que `TtkGridLayout` recalculera après l'ancrage.&#10;&#10;## **2.6.&amp;#x20;**`AuiFloatingFrame`&#10;&#10;J'ai remplacé l'ancienne implémentation incomplète par un alias :&#10;&#10;```&#10;from .ttkframemanager_floating import TtkFloatingFrameAuiFloatingFrame = TtkFloatingFrame&#10;```&#10;&#10;Cela évite de maintenir deux implémentations concurrentes.&#10;&#10;Le nom historique reste importable, mais les anciennes signatures et méthodes spécifiques à `AuiFloatingFrame` ne sont pas toutes conservées. Il faudra donc vérifier les éventuels appelants historiques avant de considérer cette compatibilité comme totale.&#10;&#10;# **3. Modifications apportées à&amp;#x20;**`ttkframemanager_guides.py`&#10;&#10;J'ai supprimé entièrement la classe `_GuideWindow` de ma précédente version.&#10;&#10;Elle est remplacée par tes classes :&#10;&#10;```&#10;from .tkframemanager_floating import (    AuiSingleDockingGuide,    AuiDockingHintWindow,)&#10;```&#10;&#10;Le fichier se concentre désormais sur la logique du déplacement plutôt que sur le dessin.&#10;&#10;| Méthode           | Responsabilité                       |&#10;| ----------------- | ------------------------------------ |&#10;| `_host_rect()`    | Détermine les limites de la zone AUI |&#10;| `_allowed()`      | Vérifie les restrictions du panneau  |&#10;| `_local_anchor()` | Identifie le visualiseur survolé     |&#10;| `_targets()`      | Calcule les destinations possibles   |&#10;| `update()`        | Actualise les guides et l'aperçu     |&#10;| `hide()`          | Masque les guides et l'aperçu        |&#10;| `destroy()`       | Libère les fenêtres de guidage       |&#10;| `drop()`          | Traite le dépôt                      |&#10;| `_apply()`        | Applique les coordonnées AUI         |&#10;&#10;Cette séparation sera particulièrement utile lorsque nous remplacerons `TtkGridLayout` par `TtkSplitLayout`.&#10;&#10;# **4. Intégration dans&amp;#x20;**`ttkframemanager_auimanager.py`&#10;&#10;Les modifications que je t'avais proposées précédemment restent compatibles avec cette nouvelle version.&#10;&#10;Je les reprends ici pour que tu disposes de toutes les informations nécessaires.&#10;&#10;## **4.1. Importation**&#10;&#10;```&#10;from .ttkframemanager_guides import DockingGuides&#10;```&#10;&#10;## **4.2. Dans&amp;#x20;**`AuiManager.__init__()`&#10;&#10;Avant l'appel éventuel à `SetManagedWindow()` :&#10;&#10;```&#10;self._docking_guides = None&#10;```&#10;&#10;## **4.3. Nouvelles méthodes**&#10;&#10;À placer avant `drop_viewer()` :&#10;&#10;```&#10;def _get_docking_guides(self):    &quot;&quot;&quot;Instancie le contrôleur des guides à la demande.&quot;&quot;&quot;    if self._docking_guides is None:        self._docking_guides = DockingGuides(self)    return self._docking_guidesdef show_docking_guides(self, pane, x, y):    &quot;&quot;&quot;Actualise les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    return self._get_docking_guides().update(        pane, x, y    )def hide_docking_guides(self):    &quot;&quot;&quot;Masque les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    if self._docking_guides is not None:        self._docking_guides.hide()&#10;```&#10;&#10;## **4.4. Remplacement de&amp;#x20;**`drop_viewer()`&#10;&#10;```&#10;def drop_viewer(self, pane, x, y):    &quot;&quot;&quot;Dépose le panneau sur la destination sélectionnée.    En dehors de la zone AUI, le panneau devient flottant    si ses propriétés l'autorisent.    Sans destination valide, le déplacement est annulé.    &quot;&quot;&quot;    return self._get_docking_guides().drop(        pane, x, y    )&#10;```&#10;&#10;## **4.5. Dans&amp;#x20;**`UnInit()`&#10;&#10;Au début de la méthode :&#10;&#10;```&#10;if self._docking_guides is not None:    self._docking_guides.destroy()    self._docking_guides = None&#10;```&#10;&#10;La création des fenêtres s'effectue à la demande et leur destruction est centralisée.&#10;&#10;Il n'est donc pas nécessaire de créer toutes les fenêtres de guidage au lancement de Task Coach.&#10;&#10;# **5. Intégration dans&amp;#x20;**`guitk/viewer/basetk.py`&#10;&#10;Voici à nouveau la méthode complète `installPaneHandle()`, compatible avec les deux nouveaux fichiers.&#10;&#10;```&#10;        if not dragging:            if distance &lt; drag_threshold:                return            dragging = True        manager.show_docking_guides(            pane,            event.x_root,            event.y_root,        )    def release(event):        &quot;&quot;&quot;Applique la destination d'ancrage sélectionnée.&quot;&quot;&quot;        nonlocal start, dragging        was_dragging = dragging        start = None        dragging = False        try:            if was_dragging:                manager.drop_viewer(                    pane,                    event.x_root,                    event.y_root,                )        finally:            manager.hide_docking_guides()    def toggle(event):        &quot;&quot;&quot;Alterne entre panneau flottant et ancré.&quot;&quot;&quot;        cancel()        if pane.IsFloating():            manager.DockPane(pane)        elif pane.IsFloatable():            manager.FloatPane(pane)        return &quot;break&quot;    def destroy(event):        &quot;&quot;&quot;Nettoie les guides si le bandeau disparaît.&quot;&quot;&quot;        if event.widget is handle:            cancel()    handle.bind(&quot;&lt;ButtonPress-1&gt;&quot;, press)    handle.bind(&quot;&lt;B1-Motion&gt;&quot;, motion)    handle.bind(&quot;&lt;ButtonRelease-1&gt;&quot;, release)    handle.bind(&quot;&lt;Double-Button-1&gt;&quot;, toggle)    handle.bind(&quot;&lt;Destroy&gt;&quot;, destroy)&#10;```&#10;&#10;# **6. Nouvelle organisation du dispositif AUI**&#10;&#10;Après ces modifications, les responsabilités seront réparties de la manière suivante.&#10;&#10;Le dessin des guides devient indépendant de l'organisation des `PanedWindow`. C'était l'un des objectifs principaux de cette réorganisation.&#10;&#10;# **7. Tests réalisés**&#10;&#10;J'ai effectué un test avec un véritable environnement Tkinter et un serveur graphique virtuel Xvfb, en simulant deux visualiseurs et un gestionnaire AUI.&#10;&#10;| Vérification                                   | Résultat   |&#10;| ---------------------------------------------- | ---------- |&#10;| Compilation des deux fichiers Python           | Réussi     |&#10;| Importation conjointe en environnement simulé  | Réussi     |&#10;| Création de sept guides                        | Réussi     |&#10;| Détection d'une destination globale            | Réussi     |&#10;| Affichage de l'aperçu d'ancrage                | Réussi     |&#10;| Traitement du dépôt                            | Réussi     |&#10;| Masquage de l'aperçu après dépôt               | Réussi     |&#10;| Détection d'une cellule du guide composite     | Réussi     |&#10;| Destruction des fenêtres                       | Réussi     |&#10;| Chargement des véritables images historiques   | Non testé  |&#10;| Lancement complet de Task Coach                | Non testé  |&#10;| Transparence sous ton gestionnaire de fenêtres | À vérifier |&#10;&#10;# **8. Ordre des modifications à effectuer**&#10;&#10;### **Intégration des guides AUI**&#10;&#10;0/10&#10;&#10;Remplacer tkframemanager_floating.py.&#10;&#10;Ajouter la nouvelle version de ttkframemanager_guides.py.&#10;&#10;Conserver ttkframemanager_floating.py sans modification.&#10;&#10;Modifier AuiManager.\_\_init\_\_().&#10;&#10;Ajouter les trois méthodes de gestion des guides.&#10;&#10;Remplacer drop_viewer().&#10;&#10;Compléter UnInit().&#10;&#10;Remplacer installPaneHandle() dans basetk.py.&#10;&#10;Lancer Task Coach.&#10;&#10;Tester le déplacement des visualiseurs et l'aperçu.&#10;&#10;## **Fichiers à télécharger**&#10;&#10;- tkframemanager_floating.py — version corrigée&#10;- ttkframemanager_guides.py — version compatible&#10;&#10;**Limites et décisions prises :** je n'ai effectué aucune modification directement sur GitHub. Les tests utilisent des dépendances simulées et non l'intégralité de Task Coach. J'ai supprimé plusieurs anciennes méthodes wx laissées à l'état de squelette, conservé les guides unitaires pour le moteur actuel et ajouté un aperçu de placement approximatif. La compatibilité des anciens appelants reste à vérifier.&#10;&#10;Une fois ce dispositif opérationnel, nous pourrons nous consacrer à la sortie de la Toolbar et de la StatusBar du système des `PanedWindow`, puis à la création de notre véritable gestionnaire de disposition arborescente `TtkSplitLayout`." />
-    <option name="LAST_COMMIT_MESSAGE" value="Je vais conserver tes classes historiques dans `tkframemanager_floating.py` et réorganiser le module `ttkframemanager_guides.py` pour qu'il les utilise directement.&#10;&#10;L'objectif est de te fournir deux fichiers complets, documentés en français et compatibles entre eux, sans remettre en cause les corrections déjà apportées aux panneaux flottants.&#10;&#10;Je conserve notamment `ManagedFrame` et `TtkFloatingFrame` dans leur fichier actuel. La migration vers les `PanedWindow` dynamiques restera une étape distincte.&#10;&#10;# **1. Les deux fichiers corrigés**&#10;&#10;**tkframemanager_floating.py**&#10;&#10;Remplacement intégral du fichier existant&#10;&#10;Gestion des composants graphiques, des flèches et de l'aperçu d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;**ttkframemanager_guides.py**&#10;&#10;Nouvelle version du module précédent&#10;&#10;Gestion des destinations, du survol et des opérations d'ancrage.&#10;&#10;&amp;#x20;Télécharger le fichier Python&#10;&#10;Les deux fichiers doivent être placés dans :&#10;&#10;```&#10;taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/&#10;```&#10;&#10;J'ai conservé les noms historiques des classes ainsi que les docstrings des méthodes implémentées, tout en supprimant les principales duplications.&#10;&#10;# **2. Modifications apportées à&amp;#x20;**`tkframemanager_floating.py`&#10;&#10;## **2.1.&amp;#x20;**`AuiDockingGuide`&#10;&#10;Cette classe devient réellement la classe mère des fenêtres de guidage.&#10;&#10;Elle centralise désormais :&#10;&#10;- La création des fenêtres sans bordure.&#10;- Le maintien au premier plan.&#10;- L'affichage et le masquage.&#10;- La validation des destinations.&#10;- La détection du survol en coordonnées écran.&#10;- L'initialisation des fenêtres à l'état masqué.&#10;&#10;## **2.2.&amp;#x20;**`AuiDockingGuideWindow`&#10;&#10;Cette classe hérite maintenant de `AuiDockingGuide`.&#10;&#10;J'ai complété le dessin des flèches, la gestion des images et le changement d'apparence lors du survol.&#10;&#10;Apparence de secours des guides au repos&#10;&#10;Surbrillance lors du survol de la flèche droite&#10;&#10;Le système tente toujours d'utiliser les images historiques via `GetDockingImage()`.&#10;&#10;Si aucune image compatible avec Tkinter n'est disponible, les flèches sont directement dessinées sur le Canvas.&#10;&#10;## **2.3.&amp;#x20;**`AuiSingleDockingGuide`&#10;&#10;Cette classe est maintenant une spécialisation légère de `AuiDockingGuideWindow`.&#10;&#10;Elle ne redéfinit plus inutilement les méthodes héritées, notamment `HitTest()`, `SetValid()` et `UpdateDockGuide()`.&#10;&#10;## **2.4.&amp;#x20;**`AuiCenterDockingGuide`&#10;&#10;J'ai également préparé le guide composite pour la future disposition arborescente.&#10;&#10;↑←→↓&#10;&#10;Autoriser la fusion en onglets&#10;&#10;Simulation du futur guide composite. La fusion en onglets reste désactivée dans le contrôleur actuel.&#10;&#10;Les méthodes suivantes sont disponibles :&#10;&#10;| Méthode                     | Fonction                          |&#10;| --------------------------- | --------------------------------- |&#10;| `SetTarget()`               | Mémorise le visualiseur cible     |&#10;| `SetAllowedDirections()`    | Définit les directions autorisées |&#10;| `ValidateNotebookDocking()` | Autorise la destination centrale  |&#10;| `GetDirectionAt()`          | Identifie la flèche survolée      |&#10;| `HitTest()`                 | Vérifie la validité du survol     |&#10;| `SetHighlighted()`          | Met en évidence une destination   |&#10;| `OnPaint()`                 | Dessine le guide composite        |&#10;&#10;Cette classe est implémentée et testée isolément. Pour l'instant, le contrôleur utilise encore des guides unitaires pour les placements relatifs, car ils sont mieux adaptés aux restrictions de `TtkGridLayout`.&#10;&#10;## **2.5.&amp;#x20;**`AuiDockingHintWindow`&#10;&#10;J'ai également intégré l'aperçu de placement, qui était initialement prévu pour une étape ultérieure.&#10;&#10;Il dispose désormais d'une méthode :&#10;&#10;```&#10;ShowHint(rect)&#10;```&#10;&#10;Le rectangle utilise le format suivant :&#10;&#10;```&#10;(x, y, largeur, hauteur)&#10;```&#10;&#10;La transparence est configurée à 28 % :&#10;&#10;```&#10;self.attributes(&quot;-alpha&quot;, 0.28)&#10;```&#10;&#10;Ancrage à droite&#10;&#10;Ancrage en dessous&#10;&#10;Le contrôleur affiche automatiquement cet aperçu lorsqu'une flèche est survolée.&#10;&#10;**Attention :** pour l'instant, le rectangle représente une estimation de la future zone de placement. Il ne tient pas encore compte de toutes les dimensions que `TtkGridLayout` recalculera après l'ancrage.&#10;&#10;## **2.6.&amp;#x20;**`AuiFloatingFrame`&#10;&#10;J'ai remplacé l'ancienne implémentation incomplète par un alias :&#10;&#10;```&#10;from .ttkframemanager_floating import TtkFloatingFrameAuiFloatingFrame = TtkFloatingFrame&#10;```&#10;&#10;Cela évite de maintenir deux implémentations concurrentes.&#10;&#10;Le nom historique reste importable, mais les anciennes signatures et méthodes spécifiques à `AuiFloatingFrame` ne sont pas toutes conservées. Il faudra donc vérifier les éventuels appelants historiques avant de considérer cette compatibilité comme totale.&#10;&#10;# **3. Modifications apportées à&amp;#x20;**`ttkframemanager_guides.py`&#10;&#10;J'ai supprimé entièrement la classe `_GuideWindow` de ma précédente version.&#10;&#10;Elle est remplacée par tes classes :&#10;&#10;```&#10;from .tkframemanager_floating import (    AuiSingleDockingGuide,    AuiDockingHintWindow,)&#10;```&#10;&#10;Le fichier se concentre désormais sur la logique du déplacement plutôt que sur le dessin.&#10;&#10;| Méthode           | Responsabilité                       |&#10;| ----------------- | ------------------------------------ |&#10;| `_host_rect()`    | Détermine les limites de la zone AUI |&#10;| `_allowed()`      | Vérifie les restrictions du panneau  |&#10;| `_local_anchor()` | Identifie le visualiseur survolé     |&#10;| `_targets()`      | Calcule les destinations possibles   |&#10;| `update()`        | Actualise les guides et l'aperçu     |&#10;| `hide()`          | Masque les guides et l'aperçu        |&#10;| `destroy()`       | Libère les fenêtres de guidage       |&#10;| `drop()`          | Traite le dépôt                      |&#10;| `_apply()`        | Applique les coordonnées AUI         |&#10;&#10;Cette séparation sera particulièrement utile lorsque nous remplacerons `TtkGridLayout` par `TtkSplitLayout`.&#10;&#10;# **4. Intégration dans&amp;#x20;**`ttkframemanager_auimanager.py`&#10;&#10;Les modifications que je t'avais proposées précédemment restent compatibles avec cette nouvelle version.&#10;&#10;Je les reprends ici pour que tu disposes de toutes les informations nécessaires.&#10;&#10;## **4.1. Importation**&#10;&#10;```&#10;from .ttkframemanager_guides import DockingGuides&#10;```&#10;&#10;## **4.2. Dans&amp;#x20;**`AuiManager.__init__()`&#10;&#10;Avant l'appel éventuel à `SetManagedWindow()` :&#10;&#10;```&#10;self._docking_guides = None&#10;```&#10;&#10;## **4.3. Nouvelles méthodes**&#10;&#10;À placer avant `drop_viewer()` :&#10;&#10;```&#10;def _get_docking_guides(self):    &quot;&quot;&quot;Instancie le contrôleur des guides à la demande.&quot;&quot;&quot;    if self._docking_guides is None:        self._docking_guides = DockingGuides(self)    return self._docking_guidesdef show_docking_guides(self, pane, x, y):    &quot;&quot;&quot;Actualise les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    return self._get_docking_guides().update(        pane, x, y    )def hide_docking_guides(self):    &quot;&quot;&quot;Masque les guides et l'aperçu d'ancrage.&quot;&quot;&quot;    if self._docking_guides is not None:        self._docking_guides.hide()&#10;```&#10;&#10;## **4.4. Remplacement de&amp;#x20;**`drop_viewer()`&#10;&#10;```&#10;def drop_viewer(self, pane, x, y):    &quot;&quot;&quot;Dépose le panneau sur la destination sélectionnée.    En dehors de la zone AUI, le panneau devient flottant    si ses propriétés l'autorisent.    Sans destination valide, le déplacement est annulé.    &quot;&quot;&quot;    return self._get_docking_guides().drop(        pane, x, y    )&#10;```&#10;&#10;## **4.5. Dans&amp;#x20;**`UnInit()`&#10;&#10;Au début de la méthode :&#10;&#10;```&#10;if self._docking_guides is not None:    self._docking_guides.destroy()    self._docking_guides = None&#10;```&#10;&#10;La création des fenêtres s'effectue à la demande et leur destruction est centralisée.&#10;&#10;Il n'est donc pas nécessaire de créer toutes les fenêtres de guidage au lancement de Task Coach.&#10;&#10;# **5. Intégration dans&amp;#x20;**`guitk/viewer/basetk.py`&#10;&#10;Voici à nouveau la méthode complète `installPaneHandle()`, compatible avec les deux nouveaux fichiers.&#10;&#10;```&#10;        if not dragging:            if distance &lt; drag_threshold:                return            dragging = True        manager.show_docking_guides(            pane,            event.x_root,            event.y_root,        )    def release(event):        &quot;&quot;&quot;Applique la destination d'ancrage sélectionnée.&quot;&quot;&quot;        nonlocal start, dragging        was_dragging = dragging        start = None        dragging = False        try:            if was_dragging:                manager.drop_viewer(                    pane,                    event.x_root,                    event.y_root,                )        finally:            manager.hide_docking_guides()    def toggle(event):        &quot;&quot;&quot;Alterne entre panneau flottant et ancré.&quot;&quot;&quot;        cancel()        if pane.IsFloating():            manager.DockPane(pane)        elif pane.IsFloatable():            manager.FloatPane(pane)        return &quot;break&quot;    def destroy(event):        &quot;&quot;&quot;Nettoie les guides si le bandeau disparaît.&quot;&quot;&quot;        if event.widget is handle:            cancel()    handle.bind(&quot;&lt;ButtonPress-1&gt;&quot;, press)    handle.bind(&quot;&lt;B1-Motion&gt;&quot;, motion)    handle.bind(&quot;&lt;ButtonRelease-1&gt;&quot;, release)    handle.bind(&quot;&lt;Double-Button-1&gt;&quot;, toggle)    handle.bind(&quot;&lt;Destroy&gt;&quot;, destroy)&#10;```&#10;&#10;# **6. Nouvelle organisation du dispositif AUI**&#10;&#10;Après ces modifications, les responsabilités seront réparties de la manière suivante.&#10;&#10;Le dessin des guides devient indépendant de l'organisation des `PanedWindow`. C'était l'un des objectifs principaux de cette réorganisation.&#10;&#10;# **7. Tests réalisés**&#10;&#10;J'ai effectué un test avec un véritable environnement Tkinter et un serveur graphique virtuel Xvfb, en simulant deux visualiseurs et un gestionnaire AUI.&#10;&#10;| Vérification                                   | Résultat   |&#10;| ---------------------------------------------- | ---------- |&#10;| Compilation des deux fichiers Python           | Réussi     |&#10;| Importation conjointe en environnement simulé  | Réussi     |&#10;| Création de sept guides                        | Réussi     |&#10;| Détection d'une destination globale            | Réussi     |&#10;| Affichage de l'aperçu d'ancrage                | Réussi     |&#10;| Traitement du dépôt                            | Réussi     |&#10;| Masquage de l'aperçu après dépôt               | Réussi     |&#10;| Détection d'une cellule du guide composite     | Réussi     |&#10;| Destruction des fenêtres                       | Réussi     |&#10;| Chargement des véritables images historiques   | Non testé  |&#10;| Lancement complet de Task Coach                | Non testé  |&#10;| Transparence sous ton gestionnaire de fenêtres | À vérifier |&#10;&#10;# **8. Ordre des modifications à effectuer**&#10;&#10;### **Intégration des guides AUI**&#10;&#10;0/10&#10;&#10;Remplacer tkframemanager_floating.py.&#10;&#10;Ajouter la nouvelle version de ttkframemanager_guides.py.&#10;&#10;Conserver ttkframemanager_floating.py sans modification.&#10;&#10;Modifier AuiManager.\_\_init\_\_().&#10;&#10;Ajouter les trois méthodes de gestion des guides.&#10;&#10;Remplacer drop_viewer().&#10;&#10;Compléter UnInit().&#10;&#10;Remplacer installPaneHandle() dans basetk.py.&#10;&#10;Lancer Task Coach.&#10;&#10;Tester le déplacement des visualiseurs et l'aperçu.&#10;&#10;## **Fichiers à télécharger**&#10;&#10;- tkframemanager_floating.py — version corrigée&#10;- ttkframemanager_guides.py — version compatible&#10;&#10;**Limites et décisions prises :** je n'ai effectué aucune modification directement sur GitHub. Les tests utilisent des dépendances simulées et non l'intégralité de Task Coach. J'ai supprimé plusieurs anciennes méthodes wx laissées à l'état de squelette, conservé les guides unitaires pour le moteur actuel et ajouté un aperçu de placement approximatif. La compatibilité des anciens appelants reste à vérifier.&#10;&#10;Une fois ce dispositif opérationnel, nous pourrons nous consacrer à la sortie de la Toolbar et de la StatusBar du système des `PanedWindow`, puis à la création de notre véritable gestionnaire de disposition arborescente `TtkSplitLayout`." />
+    <MESSAGE value="Refactor AUI layout management and toolbar handling in main window&#10;&#10;2.Modifications dans widgetstk/framettk.py&#10;Voir le fichier actuel sur GitHub&#10;2.1. Ajouter l'importation&#10;from tkinter import ttk&#10;&#10;2.2. Modifier __init__()&#10;Remplacer :&#10;self.manager = AuiManager(self.root)&#10;&#10;par :&#10;self._create_main_layout()self.manager = AuiManager(self._aui_host)&#10;&#10;Le reste du constructeur reste inchangé.&#10;2.3. Ajouter _create_main_layout()&#10;Je prévois dès maintenant quatre emplacements possibles pour la Toolbar. Cela évitera de modifier une nouvelle fois la structure principale lorsque nous réintroduirons son déplacement.&#10;Les emplacements de Toolbar non utilisés n'occupent aucun espace.&#10;def _create_main_layout(self):    &quot;&quot;&quot;Construit l'enveloppe fixe de la fenêtre principale.    La barre d'outils et la barre d'état sont indépendantes    du gestionnaire AUI. Seule la zone centrale est extensible    horizontalement et verticalement.    Les emplacements périphériques restent disponibles pour    une future barre d'outils repositionnable.    &quot;&quot;&quot;    self.root.rowconfigure(0, weight=1)    self.root.columnconfigure(0, weight=1)    self._main_layout = ttk.Frame(self.root)    self._main_layout.grid(        row=0, column=0, sticky=&quot;nsew&quot;    )    # Seule la cellule centrale reçoit l'espace supplémentaire.    for row in range(4):        self._main_layout.rowconfigure(            row, weight=int(row == 1)        )    for column in range(3):        self._main_layout.columnconfigure(            column, weight=int(column == 1)        )    # Conteneur exclusivement réservé aux visualiseurs AUI.    self._aui_host = ttk.Frame(self._main_layout)    self._aui_host.grid(        row=1, column=1, sticky=&quot;nsew&quot;    )&#10;&#10;Il est important que _aui_host soit un conteneur distinct de _main_layout. Le TtkGridLayout actuel impose déjà sa propre disposition à son parent, notamment en configurant sa ligne 0 et sa colonne 0 avec un poids de 1.&#10;&#10;Cette séparation lui permettra de continuer à fonctionner sans interférer avec les barres.&#10;&#10;3. Modifications dans &#10;pane_names.extend((&quot;status_bar&quot;, &quot;toolbar&quot;))&#10;&#10;Ces composants ne sont plus des panneaux AUI.&#10;4.2. Dans __init_window_components()&#10;Remplacer le contenu fonctionnel par :&#10;def __init_window_components(self):    &quot;&quot;&quot;Applique les réglages et restaure les visualiseurs.&quot;&quot;&quot;    self.showToolBar(        self.settings.getvalue(&quot;view&quot;, &quot;toolbar&quot;)    )    self.showStatusBar(        self.settings.getboolean(&quot;view&quot;, &quot;statusbar&quot;)    )    self.__restore_perspective()&#10;&#10;Les appels différés avec after(100, ...) ne sont plus nécessaires pour le placement des deux barres.&#10;4.3. Dans __restore_perspective()&#10;Supprimer ces deux traitements :&#10;if pane.name == &quot;toolbar&quot; and pane.IsDocked():    pane.Top().Position(0)&#10;&#10;et :&#10;if pane.name == &quot;toolbar&quot;:    best_size = pane.window.winfo_reqheight()    pane.MinSize((-1, best_size))&#10;&#10;La perspective AUI ne concernera désormais que les visualiseurs.&#10;&#10;Il faudra cependant vérifier que le chargement d'une ancienne perspective ignore correctement les entrées toolbar et status_bar désormais absentes.&#10;&#10;5. Nettoyage de TtkGridLayout&#10;Fichier :&#10;aui_ttk/ttkframemanager_auimanager.py&#10;&#10;J'ai retrouvé dans _balance_layout(), lignes 476–508 environ, le traitement que nous avions précédemment ajouté pour empêcher l'écrasement des barres.&#10;&#10;Il devient inutile.&#10;&#10;Tu peux remplacer la méthode entière par :&#10;def _balance_layout(self):    &quot;&quot;&quot;Dimensionne les séparateurs du général au particulier.    Seuls les visualiseurs appartiennent désormais    au système de PanedWindow.    &quot;&quot;&quot;    self._balance_pending = False    if self._split is None:        return    if not self._split.winfo_exists():        return    self.parent.update_idletasks()    if not self._split.winfo_ismapped():        return    # Répartition verticale des grandes zones.    self._balance_split(self._split)    self.parent.update_idletasks()    # Répartition horizontale des grandes zones.    self._balance_split(self._middle)    self.parent.update_idletasks()    # Répartition des visualiseurs dans chaque groupe.    for group in self._groups.values():        self._balance_split(group)&#10;&#10;Je conserverais pour le moment le paramètre facultatif fixed_sizes de _balance_split(). Il pourrait encore servir dans d'autres contextes." />
+    <option name="LAST_COMMIT_MESSAGE" value="Refactor AUI layout management and toolbar handling in main window&#10;&#10;2.Modifications dans widgetstk/framettk.py&#10;Voir le fichier actuel sur GitHub&#10;2.1. Ajouter l'importation&#10;from tkinter import ttk&#10;&#10;2.2. Modifier __init__()&#10;Remplacer :&#10;self.manager = AuiManager(self.root)&#10;&#10;par :&#10;self._create_main_layout()self.manager = AuiManager(self._aui_host)&#10;&#10;Le reste du constructeur reste inchangé.&#10;2.3. Ajouter _create_main_layout()&#10;Je prévois dès maintenant quatre emplacements possibles pour la Toolbar. Cela évitera de modifier une nouvelle fois la structure principale lorsque nous réintroduirons son déplacement.&#10;Les emplacements de Toolbar non utilisés n'occupent aucun espace.&#10;def _create_main_layout(self):    &quot;&quot;&quot;Construit l'enveloppe fixe de la fenêtre principale.    La barre d'outils et la barre d'état sont indépendantes    du gestionnaire AUI. Seule la zone centrale est extensible    horizontalement et verticalement.    Les emplacements périphériques restent disponibles pour    une future barre d'outils repositionnable.    &quot;&quot;&quot;    self.root.rowconfigure(0, weight=1)    self.root.columnconfigure(0, weight=1)    self._main_layout = ttk.Frame(self.root)    self._main_layout.grid(        row=0, column=0, sticky=&quot;nsew&quot;    )    # Seule la cellule centrale reçoit l'espace supplémentaire.    for row in range(4):        self._main_layout.rowconfigure(            row, weight=int(row == 1)        )    for column in range(3):        self._main_layout.columnconfigure(            column, weight=int(column == 1)        )    # Conteneur exclusivement réservé aux visualiseurs AUI.    self._aui_host = ttk.Frame(self._main_layout)    self._aui_host.grid(        row=1, column=1, sticky=&quot;nsew&quot;    )&#10;&#10;Il est important que _aui_host soit un conteneur distinct de _main_layout. Le TtkGridLayout actuel impose déjà sa propre disposition à son parent, notamment en configurant sa ligne 0 et sa colonne 0 avec un poids de 1.&#10;&#10;Cette séparation lui permettra de continuer à fonctionner sans interférer avec les barres.&#10;&#10;3. Modifications dans &#10;pane_names.extend((&quot;status_bar&quot;, &quot;toolbar&quot;))&#10;&#10;Ces composants ne sont plus des panneaux AUI.&#10;4.2. Dans __init_window_components()&#10;Remplacer le contenu fonctionnel par :&#10;def __init_window_components(self):    &quot;&quot;&quot;Applique les réglages et restaure les visualiseurs.&quot;&quot;&quot;    self.showToolBar(        self.settings.getvalue(&quot;view&quot;, &quot;toolbar&quot;)    )    self.showStatusBar(        self.settings.getboolean(&quot;view&quot;, &quot;statusbar&quot;)    )    self.__restore_perspective()&#10;&#10;Les appels différés avec after(100, ...) ne sont plus nécessaires pour le placement des deux barres.&#10;4.3. Dans __restore_perspective()&#10;Supprimer ces deux traitements :&#10;if pane.name == &quot;toolbar&quot; and pane.IsDocked():    pane.Top().Position(0)&#10;&#10;et :&#10;if pane.name == &quot;toolbar&quot;:    best_size = pane.window.winfo_reqheight()    pane.MinSize((-1, best_size))&#10;&#10;La perspective AUI ne concernera désormais que les visualiseurs.&#10;&#10;Il faudra cependant vérifier que le chargement d'une ancienne perspective ignore correctement les entrées toolbar et status_bar désormais absentes.&#10;&#10;5. Nettoyage de TtkGridLayout&#10;Fichier :&#10;aui_ttk/ttkframemanager_auimanager.py&#10;&#10;J'ai retrouvé dans _balance_layout(), lignes 476–508 environ, le traitement que nous avions précédemment ajouté pour empêcher l'écrasement des barres.&#10;&#10;Il devient inutile.&#10;&#10;Tu peux remplacer la méthode entière par :&#10;def _balance_layout(self):    &quot;&quot;&quot;Dimensionne les séparateurs du général au particulier.    Seuls les visualiseurs appartiennent désormais    au système de PanedWindow.    &quot;&quot;&quot;    self._balance_pending = False    if self._split is None:        return    if not self._split.winfo_exists():        return    self.parent.update_idletasks()    if not self._split.winfo_ismapped():        return    # Répartition verticale des grandes zones.    self._balance_split(self._split)    self.parent.update_idletasks()    # Répartition horizontale des grandes zones.    self._balance_split(self._middle)    self.parent.update_idletasks()    # Répartition des visualiseurs dans chaque groupe.    for group in self._groups.values():        self._balance_split(group)&#10;&#10;Je conserverais pour le moment le paramètre facultatif fixed_sizes de _balance_split(). Il pourrait encore servir dans d'autres contextes." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

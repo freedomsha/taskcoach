@@ -20,6 +20,11 @@ from .tkframemanager_elements import (
 )
 from .ttkframemanager_floating import ManagedFrame, TtkFloatingFrame
 from .ttkframemanager_guides import DockingGuides
+from .ttkframemanager_layouttree import (
+    PaneNode,
+    SplitNode,
+    build_layout_tree,
+)
 from .ttkauibook import AuiNotebook
 from .aui_tk_constants import *
 
@@ -119,6 +124,10 @@ class TtkGridLayout:
             self.parent = parent
         self._balance_pending = False
         self._layout_signature = None
+        self._tree = None
+        self._tree_widget = None
+        self._splitters = []
+        self._slots = {}
         self.rebuild()
 
     @property
@@ -243,7 +252,8 @@ class TtkGridLayout:
         )
 
     def add(self, widget, pane):
-        """
+        """Enregistre un panneau dans la disposition.
+
         Ajoute un widget.
 
         Args:
@@ -253,8 +263,13 @@ class TtkGridLayout:
         Returns:
 
         """
-        # Retirer le widget s'il est déjà présent
-        self.remove(widget, rebuild=False)
+        # # Retirer le widget s'il est déjà présent
+        # self.remove(widget, rebuild=False)
+        for entry in self._entries:
+            if entry["widget"] is widget:
+                entry["pane"] = pane
+                self.rebuild()
+                return
         # Ajouter le widget à la grille
         self._entries.append(
             {"widget": widget, "pane": pane, "order": len(self._entries)}
@@ -460,21 +475,27 @@ class TtkGridLayout:
     def _balance_layout(self):
         """Dimensionne les séparateurs du plus général au plus local-particulier.
 
+        Équilibre récursivement les séparateurs.
+
+        Seuls les PanedWindow sont équilibrés, pas les visualiseurs.
         Seuls les visualiseurs appartiennent désormais
         au système de PanedWindow.
         """
         self._balance_pending = False
 
-        if self._split is None:
+        # if self._split is None:
+        if self._tree_widget is None:
             return
 
-        if not self._split.winfo_exists():
+        # if not self._split.winfo_exists():
+        if not self._tree_widget.winfo_exists():
             return
 
         # Laisse Tkinter terminer les calculs de géométrie.
         self.parent.update_idletasks()
 
-        if not self._split.winfo_ismapped():
+        # if not self._split.winfo_ismapped():
+        if not self._tree_widget.winfo_ismapped():
             # Le premier affichage déclenchera le calcul.
             return
 
@@ -510,18 +531,102 @@ class TtkGridLayout:
         #             height=height,
         #         )
 
-        # 1. Répartir verticalement les grandes zones.
-        # self._balance_split(self._split, fixed_sizes)
-        self._balance_split(self._split)
-        self.parent.update_idletasks()
+        # Les séparateurs sont enregistrés dans l'ordre
+        # de construction, du parent vers les descendants.
+        for splitter in self._splitters:
+            if splitter.winfo_exists():
+                # # 1. Répartir verticalement les grandes zones.
+                # # self._balance_split(self._split, fixed_sizes)
+                # self._balance_split(self._split)
+                self._balance_split(splitter)
+                self.parent.update_idletasks()
 
-        # 2. Répartir horizontalement gauche/centre/droite.
-        self._balance_split(self._middle)
-        self.parent.update_idletasks()
+        # Il n'existe alors plus de traitement spécifique pour _middle, _groups["top"], _groups["right"], etc.
+        # # 2. Répartir horizontalement gauche/centre/droite.
+        # self._balance_split(self._middle)
+        # self.parent.update_idletasks()
+        #
+        # # 3. Répartir les visualiseurs de chaque groupe.
+        # for group in self._groups.values():
+        #     self._balance_split(group)
 
-        # 3. Répartir les visualiseurs de chaque groupe.
-        for group in self._groups.values():
-            self._balance_split(group)
+    # Cette méthode transforme récursivement l'arbre logique en widgets.
+    def _render_node(self, node, parent, entries):
+        """Construit récursivement les widgets de disposition.
+
+        Les visualiseurs conservent leur parent Tkinter initial.
+        Seuls les PanedWindow et leurs emplacements sont créés
+        dans la nouvelle hiérarchie graphique.
+
+        Args:
+            node: PaneNode ou SplitNode.
+            parent: Parent graphique du nouvel emplacement.
+            entries: Panneaux indexés par leur nom.
+        """
+        if isinstance(node, PaneNode):
+            entry = entries[node.name]
+            widget = entry["widget"]
+
+            slot = ttk.Frame(parent)
+            slot.rowconfigure(0, weight=1)
+            slot.columnconfigure(0, weight=1)
+
+            widget.grid(
+                in_=slot,
+                row=0,
+                column=0,
+                sticky="nsew",
+            )
+
+            widget.lift()
+
+            self._slots[widget] = slot
+
+            return slot
+
+        if isinstance(node, SplitNode):
+            splitter = self._splitter(
+                parent,
+                node.orient,
+            )
+
+            self._splitters.append(splitter)
+
+            children = [
+                self._render_node(
+                    child,
+                    splitter,
+                    entries,
+                )
+                for child in node.children
+            ]
+
+            self._arrange(splitter, children)
+
+            return splitter
+
+        raise TypeError(
+            f"Type de nœud inconnu : {type(node)}"
+        )
+
+    def _destroy_tree(self):
+        """Détruit la disposition sans détruire les visualiseurs."""
+
+        for widget in list(self._slots):
+            try:
+                widget.grid_forget()
+            except tk.TclError:
+                pass
+
+        if self._tree_widget is not None:
+            if self._tree_widget.winfo_exists():
+                self._tree_widget.destroy()
+
+        self._tree_widget = None
+        self._tree = None
+
+        self._slots.clear()
+        self._splitters.clear()
 
     # # version pour grid
     # def rebuild(self):
@@ -608,92 +713,162 @@ class TtkGridLayout:
 
     # Version pour PanedWindows
     def rebuild(self):
-        """Projette les directions AUI dans des séparateurs imbriqués."""
-        if self._split is None:
-            if not self._entries:
-                return
-            self._split = self._splitter(self.parent, tk.VERTICAL)
-            self._split.grid(sticky="nsew", row=0, column=0)
-            self.parent.rowconfigure(0, weight=1)
-            self.parent.columnconfigure(0, weight=1)
-            self._middle = self._splitter(self._split, tk.HORIZONTAL)
-            self._groups = {}
-            for side in ("top", "bottom", "left", "center", "right"):
-                horizontal = side in ("top", "bottom")
-                self._groups[side] = self._splitter(
-                    self._split if horizontal else self._middle,
-                    tk.HORIZONTAL if horizontal else tk.VERTICAL)
-            self._split.bind(
-                "<Map>",
-                lambda event: self._schedule_balance(),
-                add="+",
-            )
+        """Projette les directions AUI dans des séparateurs imbriqués.
 
-        groups = {side: [] for side in self._groups}
-        used = set()
-        for entry in sorted(self._entries, key=self._sort_key):
-            widget = entry["widget"]
-            side = self._direction(entry["pane"])
-            group = self._groups[side]
-            slot = self._slots.get(widget)
-            if slot is None or slot.master is not group:
-                if slot is not None:
-                    widget.grid_forget()
-                    slot.destroy()
-                slot = self._slots[widget] = ttk.Frame(group)
-                slot.rowconfigure(0, weight=1)
-                slot.columnconfigure(0, weight=1)
-                widget.grid(in_=slot, row=0, column=0, sticky="nsew")
-                widget.lift()
-            groups[side].append(slot)
-            used.add(widget)
-        for widget in self._slots.keys() - used:
-            self._slots.pop(widget).destroy()
-        for side, slots in groups.items():
-            self._arrange(self._groups[side], slots)
-        middle = [self._groups[s] for s in ("left", "center", "right") if groups[s]]
-        self._arrange(self._middle, middle)
-        rows = [self._groups["top"]] if groups["top"] else []
-        if middle:
-            rows.append(self._middle)
-        if groups["bottom"]:
-            rows.append(self._groups["bottom"])
-        self._arrange(self._split, rows)
-        signature = tuple(
-            (
-                str(entry["widget"]),
-                self._direction(entry["pane"]),
-                self._sort_key(entry),
-            )
-            for entry in sorted(
-                self._entries,
-                key=self._sort_key
-            )
+        Cette méthode est appelée après chaque ajout, suppression ou modification.
+
+        Synchronise les PanedWindow avec les coordonnées AUI.
+
+        L'arbre est recalculé depuis les AuiPaneInfo.
+
+        La disposition graphique est reconstruite uniquement
+        lorsqu'une modification de sa structure est détectée.
+        """
+        entries = {
+            entry["pane"].name: entry
+            for entry in self._entries
+        }
+        # if self._split is None:
+        #     if not self._entries:
+        #         return
+        #     self._split = self._splitter(self.parent, tk.VERTICAL)
+        #     self._split.grid(sticky="nsew", row=0, column=0)
+        #     self.parent.rowconfigure(0, weight=1)
+        #     self.parent.columnconfigure(0, weight=1)
+        #     self._middle = self._splitter(self._split, tk.HORIZONTAL)
+        #     self._groups = {}
+        #     for side in ("top", "bottom", "left", "center", "right"):
+        #         horizontal = side in ("top", "bottom")
+        #         self._groups[side] = self._splitter(
+        #             self._split if horizontal else self._middle,
+        #             tk.HORIZONTAL if horizontal else tk.VERTICAL)
+        #     self._split.bind(
+        #         "<Map>",
+        #         lambda event: self._schedule_balance(),
+        #         add="+",
+        #     )
+        tree = build_layout_tree(
+            entry["pane"]
+            for entry in self._entries
         )
 
-        if signature != self._layout_signature:
+        # groups = {side: [] for side in self._groups}
+        # used = set()
+        # for entry in sorted(self._entries, key=self._sort_key):
+        #     widget = entry["widget"]
+        #     side = self._direction(entry["pane"])
+        #     group = self._groups[side]
+        #     slot = self._slots.get(widget)
+        #     if slot is None or slot.master is not group:
+        #         if slot is not None:
+        #             widget.grid_forget()
+        #             slot.destroy()
+        #         slot = self._slots[widget] = ttk.Frame(group)
+        #         slot.rowconfigure(0, weight=1)
+        #         slot.columnconfigure(0, weight=1)
+        #         widget.grid(in_=slot, row=0, column=0, sticky="nsew")
+        #         widget.lift()
+        #     groups[side].append(slot)
+        #     used.add(widget)
+        # for widget in self._slots.keys() - used:
+        #     self._slots.pop(widget).destroy()
+        # for side, slots in groups.items():
+        #     self._arrange(self._groups[side], slots)
+        # middle = [self._groups[s] for s in ("left", "center", "right") if groups[s]]
+        # self._arrange(self._middle, middle)
+        # rows = [self._groups["top"]] if groups["top"] else []
+        # if middle:
+        #     rows.append(self._middle)
+        # if groups["bottom"]:
+        #     rows.append(self._groups["bottom"])
+        # self._arrange(self._split, rows)
+        # signature = tuple(
+        #     (
+        #         str(entry["widget"]),
+        #         self._direction(entry["pane"]),
+        #         self._sort_key(entry),
+        #     )
+        #     for entry in sorted(
+        #         self._entries,
+        #         key=self._sort_key
+        #     )
+        # )
+        signature = (
+            tree,
+            tuple(sorted(
+                (name, str(entry["widget"]))
+                for name, entry in entries.items()
+            )),
+        )
+
+        # if signature != self._layout_signature:
+        #     self._layout_signature = signature
+        #     self._schedule_balance()
+
+        # Préserver les séparateurs et leurs dimensions lorsque
+        # la structure ainsi que les widgets sont inchangés.
+        if signature == self._layout_signature:
+            return
+
+        self._destroy_tree()
+
+        self._tree = tree
+
+        if tree is None:
             self._layout_signature = signature
-            self._schedule_balance()
+            return
+
+        self._tree_widget = self._render_node(
+            tree,
+            self.parent,
+            entries,
+        )
+
+        self.parent.rowconfigure(0, weight=1)
+        self.parent.columnconfigure(0, weight=1)
+
+        self._tree_widget.grid(
+            row=0,
+            column=0,
+            sticky="nsew",
+        )
+
+        self._tree_widget.bind(
+            "<Map>",
+            lambda event: self._schedule_balance(),
+            add="+",
+        )
+
+        self._layout_signature = signature
+
+        self._schedule_balance()
 
     def clear(self):
         """
-        Retire tous les widgets.
+        Retire tous les widgets/tous les panneaux de la disposition.
         """
-        for entry in list(self._entries):
-            try:
-                entry["widget"].grid_forget()
-            except tk.TclError:
-                pass
+        # for entry in list(self._entries):
+        #     try:
+        #         entry["widget"].grid_forget()
+        #     except tk.TclError:
+        #         pass
+        self._destroy_tree()
         self._entries.clear()
-        if self._split is not None:
-            self._split.destroy()
-            self._split = None
-            self._slots.clear()
-        if self.canvas is not None and self.canvas.winfo_exists():
-            self.canvas.configure(
-                scrollregion=self.canvas.bbox("all") or (0, 0, 0, 0)
-            )
-            self._schedule_scrollbar_update()
+        # if self._split is not None:
+        #     self._split.destroy()
+        #     self._split = None
+        #     self._slots.clear()
+        self._layout_signature = None
+        # if self.canvas is not None and self.canvas.winfo_exists():
+        if self.canvas is not None:
+            if self.canvas.winfo_exists():
+                self.canvas.configure(
+                    scrollregion=(
+                            self.canvas.bbox("all")
+                            or (0, 0, 0, 0)
+                    )
+                )
+                self._schedule_scrollbar_update()
 
     def destroy(self):
         """Annule les tâches différées puis détruit l'enveloppe graphique.
@@ -1939,8 +2114,9 @@ class AuiManager:
                 pane.minimize_mode = minimize_mode
 
         # Remplace les informations de docks uniquement si des docks ont été lus.
-        if restored_docks:
-            self._docks = restored_docks
+        # if restored_docks:
+        #    # Si la nouvelle perspective ne contient aucune taille de dock, les anciennes restent en mémoire.
+        self._docks = restored_docks
 
         # Met à jour l'affichage uniquement si demandé.
         if update:
@@ -1998,7 +2174,7 @@ class AuiManager:
         position = {
             "left": "left",
             "right": "right",
-            "top": "bottom",
+            "top": "top",
             "bottom": "bottom",
         }.get(position, "center")
         return TtkPanePlacement("global", position, getattr(pane, "dock_pos", "last"))

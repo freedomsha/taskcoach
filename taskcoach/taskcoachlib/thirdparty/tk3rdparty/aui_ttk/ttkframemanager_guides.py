@@ -249,11 +249,42 @@ class DockingGuides:
             return False
         panes = list(self.manager._panes)
         if anchor is None:
-            peers = [p for p in panes if p is not pane and p.dock_direction == direction]
-            # Ajouter après le dernier groupe (layer, row, pos) existant.
-            layer, row, pos = max(((p.dock_layer, p.dock_row, p.dock_pos)
-                                   for p in peers), default=(0, 0, -1))
-            pane.Direction(direction).Layer(layer).Row(row).Position(pos + 1)
+            # peers = [p for p in panes if p is not pane and p.dock_direction == direction]
+            # # Ajouter après le dernier groupe (layer, row, pos) existant.
+            # layer, row, pos = max(((p.dock_layer, p.dock_row, p.dock_pos)
+            #                        for p in peers), default=(0, 0, -1))
+            # pane.Direction(direction).Layer(layer).Row(row).Position(pos + 1)
+            if direction == AUI_DOCK_CENTER:
+                peers = [
+                    p for p in panes
+                    if p is not pane
+                       and p.dock_direction == AUI_DOCK_CENTER
+                ]
+
+                position = max(
+                    (p.dock_pos for p in peers),
+                    default=-1,
+                ) + 1
+
+                pane.Direction(direction)
+                pane.Layer(0)
+                pane.Row(0)
+                pane.Position(position)
+            else:
+                layer = max(
+                    (
+                        p.dock_layer
+                        for p in panes
+                        if p is not pane
+                           and not p.IsFloating()
+                    ),
+                    default=-1,
+                ) + 1
+
+                pane.Direction(direction)
+                pane.Layer(layer)
+                pane.Row(0)
+                pane.Position(0)
         else:
             if anchor not in panes or anchor is pane or anchor.IsFloating() or not anchor.IsShown():
                 return False
