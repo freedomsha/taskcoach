@@ -124,6 +124,29 @@ def viewerTypes() -> List[str]:
     return tuple(types)
 
 
+def supportedViewerClasses():
+    """Retourne les classes actuellement utilisables avec Tkinter.
+
+    Cette liste évolue progressivement pendant la conversion
+    des visualiseurs depuis wxPython.
+    """
+    return (
+        tasktk.Taskviewer,
+        efforttk.Effortviewer,
+        efforttk.EffortViewerForSelectedTasks,
+        categorytk.Categoryviewer,
+
+        # À activer après validation de leur conversion :
+        # notetk.Noteviewer,
+        # tasktk.TaskStatsViewer,
+        # tasktk.SquareTaskViewer,
+        # tasktk.TimelineViewer,
+        # tasktk.CalendarViewer,
+        # tasktk.HierarchicalCalendarViewer,
+        # tasktk.TaskInterdepsViewer,
+    )
+
+
 # --- CLASSE CONVERTIE ---
 #  la classe addViewers n'a pas besoin de l'argument parent dans son constructeur __init__().
 #  La raison en est que l'objet viewer_container lui-même
@@ -195,12 +218,16 @@ class addViewers:
     #         self._add_viewer(viewer_class)
 
     def __add_all_viewers(self):
-        """Open viewers as saved previously in the settings.
+        """Restaure les visualiseurs compatibles avec Tkinter.
+
+        Open viewers as saved previously in the settings.
 
         Ouvrez les visionneuses telles qu'elles ont été enregistrées
         précédemment dans les paramètres.
 
         Crée les visualiseurs demandés par les paramètres.
+        Le nombre d'instances est déterminé par les paramètres
+        ou par la spécialisation addOneViewer.
 
         La méthode _number_of_viewers_to_add() peut être
         spécialisée par addOneViewer pour ne créer qu'une
@@ -209,26 +236,26 @@ class addViewers:
         log.info(
             "addViewers.__add_all_viewers : Ouvre toutes les visionneuses."
         )
-        # self._add_viewer(notetk.Noteviewer)  # Il échoue parce que ne fournit pas d'implémentations pour les méthodes abstraites requises, comme décrit dans l'erreur console.
-
-        # self._add_viewer(category.Categoryviewer)
-        self._add_viewer(
-            tasktk.Taskviewer
-        )  # 24/11/2025 échoue, passe le 03/12
-        # self._add_viewer(tasktk.TaskStatsViewer)  # 03/12/2025
-        # self._add_viewer(tasktk.SquareTaskViewer)  # 03/12/2025 il faut trouver une alternative au module squaremap(wxpython)
-        # self._add_viewer(tasktk.TimelineViewer)
-        # self._add_viewer(task.CalendarViewer)
-        # self._add_viewer(task.HierarchicalCalendarViewer)
-        # try:
-        #     import igraph
-        # except ImportError:
-        #     pass
-        # else:
-        #     self._add_viewer(task.TaskInterdepsViewer)
-        self._add_viewer(efforttk.Effortviewer)
-        self._add_viewer(efforttk.EffortViewerForSelectedTasks)
-        self._add_viewer(categorytk.Categoryviewer)
+        # # self._add_viewer(notetk.Noteviewer)  # Il échoue parce que ne fournit pas d'implémentations pour les méthodes abstraites requises, comme décrit dans l'erreur console.
+        #
+        # # self._add_viewer(category.Categoryviewer)
+        # self._add_viewer(
+        #     tasktk.Taskviewer
+        # )  # 24/11/2025 échoue, passe le 03/12
+        # # self._add_viewer(tasktk.TaskStatsViewer)  # 03/12/2025
+        # # self._add_viewer(tasktk.SquareTaskViewer)  # 03/12/2025 il faut trouver une alternative au module squaremap(wxpython)
+        # # self._add_viewer(tasktk.TimelineViewer)
+        # # self._add_viewer(task.CalendarViewer)
+        # # self._add_viewer(task.HierarchicalCalendarViewer)
+        # # try:
+        # #     import igraph
+        # # except ImportError:
+        # #     pass
+        # # else:
+        # #     self._add_viewer(task.TaskInterdepsViewer)
+        # self._add_viewer(efforttk.Effortviewer)
+        # self._add_viewer(efforttk.EffortViewerForSelectedTasks)
+        # self._add_viewer(categorytk.Categoryviewer)
         # self._add_viewer(notetk.Noteviewer)  # Il échoue parce que ne fournit pas d'implémentations pour les méthodes abstraites requises, comme décrit dans l'erreur console.
         #
         # # viewer_classes: List[Type[Viewer]] = [task.Taskviewer, category.Categoryviewer, effort.Effortviewer, note.Noteviewer]
@@ -387,48 +414,80 @@ class addViewers:
     def _viewer_classes(self) -> List[Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]]:
         """Retourne la liste des classes de visualiseurs à ajouter.
 
-        Retourne les classes de visualiseurs prises en charge.
+        Retourne les classes de visualiseurs prises en charge par Tkinter.
 
         Les visualiseurs dont la conversion Tkinter n'est pas
         encore terminée ne sont pas inclus dans cette liste.
         """
-        # viewer_classes: List[Type[ttk.Frame]] = []
-        viewer_classes: List[Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]] = []
-        for viewer_type in viewerTypes():
-            number_of_viewers = self._number_of_viewers_to_add(
-                globals()[viewer_type.replace("viewer", "")].__dict__[
-                    viewer_type.capitalize()
-                ]
-            )
-            log.debug("addViwers._viewer_classes : ajout de %s classes de type %s.", number_of_viewers, viewer_type)
-            for _ in range(number_of_viewers):
-                viewer_classes.append(
-                    globals()[viewer_type.replace("viewer", "")].__dict__[
-                        viewer_type.capitalize()
-                    ]
-                )
-        log.info("addViewers._viewer_classes : retourne la liste des visionneuses : %s !",
-                 viewer_classes)
-        return viewer_classes
+        # # viewer_classes: List[Type[ttk.Frame]] = []
+        # viewer_classes: List[Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]] = []
+        # for viewer_type in viewerTypes():
+        #     number_of_viewers = self._number_of_viewers_to_add(
+        #         globals()[viewer_type.replace("viewer", "")].__dict__[
+        #             viewer_type.capitalize()
+        #         ]
+        #     )
+        #     log.debug("addViwers._viewer_classes : ajout de %s classes de type %s.", number_of_viewers, viewer_type)
+        #     for _ in range(number_of_viewers):
+        #         viewer_classes.append(
+        #             globals()[viewer_type.replace("viewer", "")].__dict__[
+        #                 viewer_type.capitalize()
+        #             ]
+        #         )
+        # log.info("addViewers._viewer_classes : retourne la liste des visionneuses : %s !",
+        #          viewer_classes)
+        # return viewer_classes
+        return supportedViewerClasses()
 
     # def _number_of_viewers_to_add(self, viewer_class: Type[ttk.Frame]) -> int:
-    def _number_of_viewers_to_add(self, viewer_class: Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]) -> int:
+    def _number_of_viewers_to_add(self, viewer_class: Type[tk.Frame | ttk.Frame | tk.LabelFrame | ttk.LabelFrame]) -> int:
         """Détermine le nombre de visualiseurs à ajouter pour une classe donnée."""
         return self.__settings.getint(
             "view", viewer_class.__name__.lower() + "count"
         )
 
     # def _viewer_kwargs(self, viewer_class: Type[ttk.Frame]) -> Dict[str, Any]:
-    def _viewer_kwargs(self, viewer_class: Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]) -> Dict[str, Any]:
-        """Retourne les arguments de mots-clés pour initialiser le visualiseur."""
-        # return dict()
-        # # return dict(viewerContainer=self.__viewer_container) if issubclass(viewer_class, effort.EffortViewerForSelectedTasks) else dict()
-        # # kwargs = super()._viewer_kwargs(viewer_class)
-        # kwargs = {}  #super()._viewer_kwargs(viewer_class) # Remove super call
-        # kwargs.update(self.__kwargs)
-        # return kwargs
-        # return {}
-        return {"settingsSection": viewer_class.__name__.lower()}
+    def _viewer_kwargs(self, viewer_class: Type[tk.Frame | ttk.Frame | tk.LabelFrame | ttk.LabelFrame]) -> Dict[str, Any]:
+        """Retourne les arguments de mots-clés pour initialiser le visualiseur.
+
+        Prépare les paramètres d'une instance de visualiseur.
+
+        Chaque instance dispose d'un identifiant distinct
+        pour ses réglages et sa perspective AUI.
+        """
+        # # return dict()
+        # # # return dict(viewerContainer=self.__viewer_container) if issubclass(viewer_class, effort.EffortViewerForSelectedTasks) else dict()
+        # # # kwargs = super()._viewer_kwargs(viewer_class)
+        # # kwargs = {}  #super()._viewer_kwargs(viewer_class) # Remove super call
+        # # kwargs.update(self.__kwargs)
+        # # return kwargs
+        # # return {}
+        # return {"settingsSection": viewer_class.__name__.lower()}
+        section = viewer_class.__name__.lower()
+
+        used_names = {
+            viewer.settingsSection()
+            for viewer in self.__viewer_container
+        }
+
+        instance_number = 0
+
+        while True:
+            name = (
+                section
+                if instance_number == 0
+                else f"{section}{instance_number}"
+            )
+
+            if name not in used_names:
+                break
+
+            instance_number += 1
+
+        return {
+            "settingsSection": section,
+            "instanceNumber": instance_number,
+        }
 
     # Analysons le code et fournissons la version correcte.
 

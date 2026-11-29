@@ -1169,6 +1169,7 @@ class Viewer(tk.Frame, patterns.Observer):
     def settingsSection(self):
         """Retourner la section Paramètres de cette visionneuse."""
         section = self.__settingsSection
+        # Gestion de la numérotation des instances
         if self.__use_separate_settings_section and self.__instanceNumber > 0:
             section += str(self.__instanceNumber)
             if not self.settings.has_section(section):

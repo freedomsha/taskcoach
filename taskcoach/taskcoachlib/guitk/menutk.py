@@ -63,6 +63,9 @@ from taskcoachlib.guitk.uicommand import (
     settings_uicommandtk,
 )  # Ceci doit être converti
 from taskcoachlib.guitk.viewer import categorytk, efforttk, notetk, tasktk
+from taskcoachlib.guitk.viewer.factorytk import (
+    supportedViewerClasses,
+)
 from pubsub import (
     pub,
 )  # Ceci doit être converti ou remplacé par un autre mécanisme
@@ -524,6 +527,12 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             AssertionError:
                 Si le sous-menu est mal initialisé ou incohérent.
         """
+        # Elle impose plusieurs contraintes :
+        # - Le sous-menu doit être une instance de tk.Menu.
+        # - Il doit posséder une méthode mainWindow().
+        # - Il doit référencer la même fenêtre principale que son menu parent.
+        # - Il doit posséder une méthode accelerators().
+        # Il est donc préférable d'utiliser ta classe Menu plutôt que directement tk.Menu.
         # --- Vérification 1 : type du sous-menu ---
         if not isinstance(subMenu, tk.Menu):
             raise AssertionError(
@@ -1444,6 +1453,14 @@ class ViewMenu(Menu):
             ),
             # "viewnewviewer",
         )
+        self.appendMenu(  # Nouveau sous-menu des viewers visibles
+            _("&Visible viewers"),
+            ViewerVisibilityMenu(
+                self,
+                parent_window,
+                viewerContainer,
+            ),
+        )
         activateNextViewer = uicommand.ActivateViewer(
             viewer=viewerContainer,
             menuText=_("&Activate next viewer\tCtrl+PgDn"),
@@ -1537,6 +1554,46 @@ class ViewMenu(Menu):
             )
         )
         log.debug("ViewMenu initialisé avec succès !")
+
+
+class ViewerVisibilityMenu(Menu):
+    """Menu dynamique de visibilité des visualiseurs.
+
+    Permet de masquer et de réafficher les visualiseurs
+    existants sans les détruire ni modifier leur position
+    dans la perspective AUI.
+    """
+
+    def __init__(
+        self,
+        parent,
+        parent_window,
+        viewerContainer,
+    ):
+        """Initialise le menu et son actualisation dynamique.
+
+        Args:
+            parent: Menu parent.
+            parent_window: Fenêtre principale Tkinter.
+            viewerContainer: Conteneur des visualiseurs.
+        """
+        super().__init__(
+            parent,
+            parent_mainwindow=parent_window,
+        )
+
+        self._viewerContainer = viewerContainer
+        self._viewer_variables = []
+
+        self.configure(
+            postcommand=self.updateMenuItems,
+        )
+
+    def updateMenuItems(self):
+        """Actualise les entrées avant l'ouverture du menu."""
+        self._viewerContainer.populateViewerVisibilityMenu(
+            self
+        )
 
 
 class ViewViewerMenu(Menu):
@@ -1649,7 +1706,17 @@ class ViewViewerMenu(Menu):
             )
         except ImportError:
             pass
-        self.appendUICommands(*viewViewerCommands)
+        # self.appendUICommands(*viewViewerCommands)
+
+        supported = supportedViewerClasses()
+
+        self.appendUICommands(
+            *[
+                command
+                for command in viewViewerCommands
+                if command.viewerClass in supported
+            ]
+        )
         log.debug("ViewViewerMenu : devrait être ajouté !")
 
 

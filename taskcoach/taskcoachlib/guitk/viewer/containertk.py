@@ -160,6 +160,7 @@ except ModuleNotFoundError:
         sys.path.insert(0, taskcoach_dir)
     from taskcoachlib import operating_system
 
+from taskcoachlib.i18n import _
 # import taskcoachlib.guitk.menutk
 from pubsub import pub  # pip install PyPubSub
 from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
@@ -274,28 +275,50 @@ class ViewerContainer(ttk.LabelFrame):
         self._notify_active_viewer = True
 
     def advanceSelection(self, forward):
-        """Active la visionneuse suivante si forward est True, sinon la visionneuse précédente."""
+        """Active la visionneuse suivante si forward est True,
+        sinon la visionneuse précédente."""
         if len(self.viewers) <= 1:
             return  # Pas assez de visionneuses pour avancer la sélection
 
-        active_viewer = self.activeViewer()
-        current_index = (
-            self.viewers.index(active_viewer) if active_viewer else 0
-        )
-        minimum_index, maximum_index = 0, len(self.viewers) - 1
+        visible_viewers = []
 
-        if forward:
-            new_index = (
-                current_index + 1
-                if minimum_index <= current_index < maximum_index
-                else minimum_index
-            )
-        else:
-            new_index = (
-                current_index - 1
-                if minimum_index < current_index <= maximum_index
-                else maximum_index
-            )
+        for viewer in self.viewers:
+            pane = self.manager.GetPane(viewer)
+
+            if pane.IsOk() and pane.IsShown():
+                visible_viewers.append(viewer)
+
+        if not visible_viewers:
+            return
+
+        active_viewer = self.activeViewer()
+
+        if active_viewer not in visible_viewers:
+            self.activateViewer(visible_viewers[0])
+            return
+
+        # current_index = (
+        #     self.viewers.index(active_viewer) if active_viewer else 0
+        # )
+        current_index = visible_viewers.index(active_viewer)
+        minimum_index, maximum_index = 0, len(self.viewers) - 1
+        offset = 1 if forward else -1
+
+        # if forward:
+        #     new_index = (
+        #         current_index + 1
+        #         if minimum_index <= current_index < maximum_index
+        #         else minimum_index
+        #     )
+        # else:
+        #     new_index = (
+        #         current_index - 1
+        #         if minimum_index < current_index <= maximum_index
+        #         else maximum_index
+        #     )
+        new_index = (
+            current_index + offset
+        ) % len(visible_viewers)
 
         self.activateViewer(self.viewers[new_index])
 
@@ -571,6 +594,46 @@ class ViewerContainer(ttk.LabelFrame):
     def hideViewer(self, viewer):
         """Masque un visualiseur sans le supprimer."""
         return self.showViewer(viewer, False)
+
+    def populateViewerVisibilityMenu(self, menu):
+        """Actualise le menu de visibilité des visualiseurs.
+
+        Seuls les visualiseurs déjà instanciés sont proposés,
+        indépendamment de leur état d'affichage ou de flottement.
+
+        Args:
+            menu: Sous-menu Tkinter à actualiser.
+        """
+        menu.delete(0, "end")
+        menu._viewer_variables = []
+
+        for viewer in self.viewers:
+            pane = self.manager.GetPane(viewer)
+
+            if not pane.IsOk():
+                continue
+
+            variable = tk.BooleanVar(
+                master=menu,
+                value=pane.IsShown(),
+            )
+
+            # Conserver une référence aux variables Tkinter.
+            menu._viewer_variables.append(variable)
+
+            menu.add_checkbutton(
+                label=f"{viewer.title()} ({pane.name})",
+                variable=variable,
+                command=lambda v=viewer, var=variable: (
+                    self.showViewer(v, var.get())
+                ),
+            )
+
+        if not menu._viewer_variables:
+            menu.add_command(
+                label=_("No viewer available"),
+                state=tk.DISABLED,
+            )
 
     def selectViewer(self, viewer):
         """Sélectionne un visualiseur."""
