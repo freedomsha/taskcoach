@@ -367,7 +367,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             viewer.settingsSection()
             for viewer in self.viewer_container
         ]
-        pane_names.extend(("status_bar", "toolbar"))
+        # pane_names.extend(("status_bar", "toolbar"))
+        # Ces composants ne sont plus des panneaux AUI.
 
         for pane_name in pane_names:
             pane = self.manager.GetPane(pane_name)
@@ -453,10 +454,14 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         """
         Crée et associe une barre de statut à la fenêtre principale.
 
-        Cette méthode importe le module `statustk` et utilise la classe `StatusBar` pour
-        initialiser la barre de statut. La barre de statut est associée à la fenêtre principale
-        et est utilisée pour afficher des messages d'état, des informations sur les tâches,
-        etc.
+        La barre d'état occupe toute la largeur de la fenêtre
+        principale et conserve sa hauteur naturelle.
+        Cette méthode importe le module `statustk`
+        et utilise la classe `StatusBar`
+        pour initialiser la barre de statut.
+        La barre de statut est associée à la fenêtre principale
+        et est utilisée pour afficher des messages d'état,
+        des informations sur les tâches, etc.
 
         Modules importés :
             taskcoachlib.gui.status : Fournit la classe `StatusBar` pour gérer la barre de statut.
@@ -467,18 +472,26 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         """
         log.info("MainWindow._create_status_bar : Création de la barre de statut :")
         self.status_bar = statustk.StatusBar(
-            self.manager.pane_parent, self.viewer_container
+            # self.manager.pane_parent,
+            self._main_layout,
+            self.viewer_container,
         )
 
         # Ajout de la barre de statut au manager AUI
-        self.addPane(
-            self.status_bar,
-            caption=_("Status"),
-            name="status_bar",
-            floating=False,
-            dock_direction=AUI_DOCK_BOTTOM,
+        # self.addPane(
+        #     self.status_bar,
+        #     caption=_("Status"),
+        #     name="status_bar",
+        #     floating=False,
+        #     dock_direction=AUI_DOCK_BOTTOM,
+        # )  # Plus nécessaire de passer par addPane().
+        self.status_bar.grid(
+            row=3,
+            column=0,
+            columnspan=3,
+            sticky="ew",
         )
-        log.info("MainWindow._create_status_bar : Barre de statut créée !")
+        log.info("MainWindow._create_status_bar : Terminé, barre de statut créée !")
 
     def __create_menu_bar(self) -> None:
         """
@@ -629,7 +642,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info("MainWindow._init_window : Fenêtre principale initialisée !")
 
     def __init_window_components(self):
-        """
+        """Applique les réglages et restaure les visualiseurs.
+
         Initialise les composants principaux de la fenêtre (barre d'outils, barre d'état)
         et restaure la perspective de la fenêtre.
 
@@ -652,17 +666,22 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             "MainWindow.__init_window_components: ✅ Initialisation des composants principaux de la fenêtre et restauration de la perspective de la fenêtre :"
         )
         # Affichage de la barre d'outils
-        self.showToolBar(self.settings.getvalue("view", "toolbar"))
+        self.showToolBar(
+            self.settings.getvalue("view", "toolbar")
+        )
 
         # Affichage de la barre de statut
-        self.parent.after(100, lambda: self.showStatusBar(
-            self.settings.getboolean("view", "statusbar")))
+        # self.parent.after(100, lambda: self.showStatusBar(  # after(100, ... n'est plus nécessaire.
+        self.showStatusBar(
+            self.settings.getboolean("view", "statusbar")
+        )
+        # )
 
         # Restauration de la perspective
         self.__restore_perspective()
 
-        # Réinitialisation de la position de la toolbar
-        self.parent.after(100, self._resetToolbarPosition)
+        # # Réinitialisation de la position de la toolbar
+        # self.parent.after(100, self._resetToolbarPosition)
         log.info(
             "MainWindow.__init_window_components: ✅ Initialisation des composants principaux de la fenêtre terminée et perspective de la fenêtre restaurée !"
         )
@@ -754,17 +773,17 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         # S'assurer que tous les panneaux sont visibles
         try:
             for pane in self.manager.GetAllPanes():
-                if pane.name == "toolbar" and pane.IsDocked():
-                    pane.Top().Position(0)
+                # if pane.name == "toolbar" and pane.IsDocked():
+                #     pane.Top().Position(0)
                 if not pane.IsShown():
                     pane.Show()
                 if hasattr(pane.window, "title"):
                     pane.Caption(pane.window.title())
-                if pane.name == "toolbar":
-                    # Récupère la hauteur demandée par le widget Tkinter.
-                    # best_size = pane.window.winfo_height()
-                    best_size = pane.window.winfo_reqheight()
-                    pane.MinSize((-1, best_size))
+                # if pane.name == "toolbar":
+                #     # Récupère la hauteur demandée par le widget Tkinter.
+                #     # best_size = pane.window.winfo_height()
+                #     best_size = pane.window.winfo_reqheight()
+                #     pane.MinSize((-1, best_size))
         except Exception as e:
             log.warning(f"Erreur lors de la mise à jour des panneaux : {e}")
 
@@ -1178,6 +1197,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         """
         Affiche ou masque la barre de statut.
 
+        grid_remove() conserve les paramètres de placement
+        pour permettre une restauration ultérieure.
+
         Args:
             value (bool): True pour afficher, False pour masquer.
         """
@@ -1185,24 +1207,30 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             "MainWindow.showStatusBar : Affichage de la barre de statut : %s :",
             value
         )
-
-        # if hasattr(self, 'status_bar') and self.status_bar:
-        #     # Pour Tkinter, on utilise pack_forget ou pack
-        #     if value:
-        #         self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
-        #     else:
-        #         self.status_bar.pack_forget()
-        pane = self.manager.GetPane("status_bar")
-
-        if not pane.IsOk():
-            log.warning(
-                "MainWindow.showStatusBar : pane status_bar introuvable"
-            )
+        if self.status_bar is None:
             return
 
-        pane.Show(bool(value))
-        self.manager.Update()
-        self.parent.update_idletasks()
+        # # if hasattr(self, 'status_bar') and self.status_bar:
+        # #     # Pour Tkinter, on utilise pack_forget ou pack
+        # #     if value:
+        # #         self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+        # #     else:
+        # #         self.status_bar.pack_forget()
+        # pane = self.manager.GetPane("status_bar")
+        #
+        # if not pane.IsOk():
+        #     log.warning(
+        #         "MainWindow.showStatusBar : pane status_bar introuvable"
+        #     )
+        #     return
+        #
+        if value:
+            self.status_bar.grid()
+        else:
+            self.status_bar.grid_remove()
+        # pane.Show(bool(value))
+        # self.manager.Update()
+        # self.parent.update_idletasks()
         log.info("MainWindow.showStatusBar : Barre de statut affichée (%s) !", value)
 
     def createToolBarUICommands(self):
@@ -1254,6 +1282,23 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         # Retourne explicitement une liste d’instances de UICommand
         return uiCommands
 
+    def setToolbarPosition(self, side):
+        """Déplace la barre d'outils sans la reconstruire.
+
+        Les positions latérales seront autorisées lorsque
+        AuiToolBar prendra réellement en charge l'orientation
+        verticale.
+        """
+        if side not in ("top", "bottom"):
+            raise ValueError(
+                "Position de barre d'outils non prise en charge : "
+                f"{side}"
+            )
+
+        self._toolbar_side = side
+
+        self._place_toolbar()
+
     def getToolBarPerspective(self):
         """
         Retourne la perspective actuelle de la barre d'outils.
@@ -1283,7 +1328,11 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
     def showToolBar(self, value) -> None:
         # def showToolBar(self, show: bool | int | tuple = True) -> None:
         """
-        Affiche ou cache la barre d'outils.
+        Affiche, cache ou reconstruit la barre d'outils.
+
+        La barre d'outils est indépendante des panneaux AUI.
+        Elle conserve sa hauteur naturelle et ne possède
+        aucun séparateur redimensionnable.
 
         Cette méthode permet de gérer l'affichage de la barre d'outils dans la fenêtre principale de l'application.
         Si une barre d'outils existe déjà, elle est détachée et supprimée avant d'en créer une nouvelle si nécessaire.
@@ -1298,7 +1347,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         Si la valeur est False, la barre d'outils est simplement masquée.
 
         Args:
-            value: Si False, cache la barre. Sinon, affiche avec la taille spécifiée.
+            value: Taille des icônes ou valeur fausse pour
+                masquer la barre d'outils.Si False, cache la barre.
+                Sinon, affiche avec la taille spécifiée.
 
         Actions :
             1. Vérifie si une barre d'outils existe déjà :
@@ -1323,38 +1374,57 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info(f"MainWindow.showToolBar : Affichage de la barre d'outils (%s) :",
                   value)
 
-        # Vérifier si une barre d'outils existe déjà
-        currentToolbar = self.manager.GetPane("toolbar")
-        if currentToolbar.IsOk():
-            self.manager.DetachPane(currentToolbar.window)
-            log.debug("MainWindow.showToolBar : Destruction de la barre d'outils actuelles %s.",
-                      currentToolbar)
-            currentToolbar.window.destroy()
+        # # Vérifier si une barre d'outils existe déjà
+        # currentToolbar = self.manager.GetPane("toolbar")
+        # if currentToolbar.IsOk():
+        #     self.manager.DetachPane(currentToolbar.window)
+        #     log.debug("MainWindow.showToolBar : Destruction de la barre d'outils actuelles %s.",
+        #               currentToolbar)
+        #     currentToolbar.window.destroy()
+
+        # Supprimer l'ancienne barre avant une reconstruction.
+        if self.toolbar is not None:
+            if self.toolbar.winfo_exists():
+                self.toolbar.destroy()
+
+            self.toolbar = None
+
+        if not value:
+            return
 
         if value:
-            # Création de la nouvelle barre d'outils
-            bar = toolbarttk.MainToolBar(
-                self.manager.pane_parent, self, self.settings, size=value
+            # Création de la nouvelle barre d'outils avec le nouveau parent
+            # bar = toolbarttk.MainToolBar(
+            self.toolbar = toolbarttk.MainToolBar(
+                # self.manager.pane_parent,
+                self._main_layout,
+                self,
+                self.settings,
+                size=value
             )
 
-            # Ajout au manager AUI
-            self.addPane(
-                bar,
-                caption=_("Toolbar"),
-                name="toolbar",
-                floating=False,
-                dock_direction=aui.AUI_DOCK_TOP,  # Mettre la toolbar en haut
-            )
+            # # Ajout au manager AUI
+            # self.addPane(
+            #     bar,
+            #     caption=_("Toolbar"),
+            #     name="toolbar",
+            #     floating=False,
+            #     dock_direction=aui.AUI_DOCK_TOP,  # Mettre la toolbar en haut
+            # )
+
+            self.toolbar.SetGripperVisible(False)
+
+            self._place_toolbar()
 
             # Masquer la poignée
-            self.parent.after(100, lambda: bar.SetGripperVisible(False))
-            log.debug("MainWindow.showToolBar : Barre d'outils à afficher : %s",
-                      bar)
+            # self.parent.after(100, lambda: bar.SetGripperVisible(False))
+            # log.debug("MainWindow.showToolBar : Barre d'outils à afficher : %s",
+            #           bar)
 
-        self.manager.Update()
-        # # Second update()
-        self.parent.update_idletasks()
         # self.manager.Update()
+        # # # Second update()
+        # self.parent.update_idletasks()
+        # # self.manager.Update()
         log.info("MainWindow.showToolBar : Barre d'outils affichée (%s) !",
                  value)
 
@@ -1376,6 +1446,35 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             log.exception("MainWindow.onCloseToolBar : Erreur : %s",
                           e, exc_info=True)
         log.info("MainWindow.onCloseToolBar : Barre d'outils fermée !")
+
+    def _place_toolbar(self):
+        """Positionne la barre d'outils dans l'enveloppe fixe."""
+        if self.toolbar is None:
+            return
+
+        self.toolbar.grid_forget()
+
+        positions = {
+            "top": {
+                "row": 0,
+                "column": 0,
+                "columnspan": 3,
+                "sticky": "ew",
+            },
+            "bottom": {
+                "row": 2,
+                "column": 0,
+                "columnspan": 3,
+                "sticky": "ew",
+            },
+        }
+
+        position = positions.get(
+            self._toolbar_side,
+            positions["top"],
+        )
+
+        self.toolbar.grid(**position)
 
     def _resetToolbarPosition(self):
         """Réinitialise la position de la toolbar."""

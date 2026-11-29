@@ -458,7 +458,11 @@ class TtkGridLayout:
 
 
     def _balance_layout(self):
-        """Dimensionne les séparateurs du plus général au plus local."""
+        """Dimensionne les séparateurs du plus général au plus local-particulier.
+
+        Seuls les visualiseurs appartiennent désormais
+        au système de PanedWindow.
+        """
         self._balance_pending = False
 
         if self._split is None:
@@ -474,40 +478,41 @@ class TtkGridLayout:
             # Le premier affichage déclenchera le calcul.
             return
 
-        fixed_sizes = {}
-
-        # Ne pas étirer verticalement les barres
-        # d'outils et d'état comme des visualiseurs.
-        for side in ("top", "bottom"):
-            entries = [
-                entry for entry in self._entries
-                if self._direction(entry["pane"]) == side
-            ]
-
-            if entries and all(
-                    entry["pane"].name in ("toolbar", "status_bar")
-                    for entry in entries
-            ):
-                group = self._groups[side]
-
-                height = max(
-                    entry["widget"].winfo_reqheight()
-                    for entry in entries
-                )
-
-                height = max(24, height)
-
-                fixed_sizes[str(group)] = height
-
-                self._split.paneconfigure(
-                    group,
-                    minsize=height,
-                    stretch="never",
-                    height=height,
-                )
+        # fixed_sizes = {}
+        #
+        # # Ne pas étirer verticalement les barres
+        # # d'outils et d'état comme des visualiseurs.
+        # for side in ("top", "bottom"):
+        #     entries = [
+        #         entry for entry in self._entries
+        #         if self._direction(entry["pane"]) == side
+        #     ]
+        #
+        #     if entries and all(
+        #             entry["pane"].name in ("toolbar", "status_bar")
+        #             for entry in entries
+        #     ):
+        #         group = self._groups[side]
+        #
+        #         height = max(
+        #             entry["widget"].winfo_reqheight()
+        #             for entry in entries
+        #         )
+        #
+        #         height = max(24, height)
+        #
+        #         fixed_sizes[str(group)] = height
+        #
+        #         self._split.paneconfigure(
+        #             group,
+        #             minsize=height,
+        #             stretch="never",
+        #             height=height,
+        #         )
 
         # 1. Répartir verticalement les grandes zones.
-        self._balance_split(self._split, fixed_sizes)
+        # self._balance_split(self._split, fixed_sizes)
+        self._balance_split(self._split)
         self.parent.update_idletasks()
 
         # 2. Répartir horizontalement gauche/centre/droite.

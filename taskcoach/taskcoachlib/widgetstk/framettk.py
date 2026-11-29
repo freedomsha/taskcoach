@@ -7,6 +7,7 @@ AUI Tkinter du paquet ``taskcoachlib.thirdparty.tk3rdparty.aui_ttk``.
 
 import logging
 import tkinter as tk
+from tkinter import ttk
 
 from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_constants as aui
 from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import (
@@ -61,7 +62,9 @@ class AuiManagedFrameWithDynamicCenterPane:
                     exc_info=True,
                 )
 
-        self.manager = AuiManager(self.root)
+        # self.manager = AuiManager(self.root)
+        self._create_main_layout()
+        self.manager = AuiManager(self._aui_host)
         self._center_pane = None
         self._panes_by_name = {}
         self.bindEvents()
@@ -76,6 +79,49 @@ class AuiManagedFrameWithDynamicCenterPane:
         vide afin de préserver l'interface de la classe d'origine.
         """
         return None
+
+
+    def _create_main_layout(self):
+        """Construit l'enveloppe fixe de la fenêtre principale.
+
+        La barre d'outils et la barre d'état sont indépendantes
+        du gestionnaire AUI. Seule la zone centrale est extensible
+        horizontalement et verticalement.
+
+        Les emplacements périphériques restent disponibles pour
+        une future barre d'outils repositionnable.
+        """
+        self.root.rowconfigure(0, weight=1)
+        self.root.columnconfigure(0, weight=1)
+
+        self._main_layout = ttk.Frame(self.root)
+        self._main_layout.grid(
+            row=0, column=0, sticky="nsew"
+        )
+
+        # Seule la cellule centrale reçoit l'espace supplémentaire.
+        for row in range(4):
+            self._main_layout.rowconfigure(
+                row, weight=int(row == 1)
+            )
+
+        for column in range(3):
+            self._main_layout.columnconfigure(
+                column, weight=int(column == 1)
+            )
+
+        # Conteneur exclusivement réservé aux visualiseurs AUI.
+        self._aui_host = ttk.Frame(self._main_layout)
+        self._aui_host.grid(
+            row=1, column=1, sticky="nsew"
+        )
+
+        self._aui_host.rowconfigure(0, weight=1)
+        self._aui_host.columnconfigure(0, weight=1)
+
+        self.toolbar = None
+        self.status_bar = None
+        self._toolbar_side = "top"
 
     def _pane_info(self, caption, name, floating=False):
         """Construit la description AUI d'un nouveau panneau.
