@@ -163,6 +163,7 @@ except ModuleNotFoundError:
 # import taskcoachlib.guitk.menutk
 from pubsub import pub  # pip install PyPubSub
 from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_CENTER, AUI_DOCK_RIGHT
 
 log = logging.getLogger(__name__)
 
@@ -398,12 +399,53 @@ class ViewerContainer(ttk.LabelFrame):
             .Floatable(True)
         )
 
-        # Le premier viewer occupe le centre ; les suivants sont dockés à droite.
-        if not self.viewers:
-            # pane_info.CenterPane()
+        # # Le premier viewer occupe le centre ; les suivants sont dockés à droite.
+        # if not self.viewers:
+        #     # pane_info.CenterPane()
+        #     pane_info.Center().Resizable()
+        # else:
+        #     pane_info.Right().Position(len(self.viewers) - 1)
+        # # La position d'un visualiseur ne devrait pas dépendre du nombre total
+        # # de visualiseurs, mais du nombre et de la position des panneaux
+        # # appartenant au même dock.
+        existing = [
+            pane
+            for pane in self.manager.GetAllPanes()
+            if pane.IsOk()
+               and not pane.IsToolbar()
+        ]
+
+        has_center = any(
+            pane.dock_direction == AUI_DOCK_CENTER
+            for pane in existing
+        )
+
+        if not has_center:
             pane_info.Center().Resizable()
+            pane_info.Layer(0).Row(0).Position(0)
+
         else:
-            pane_info.Right().Position(len(self.viewers) - 1)
+            direction = AUI_DOCK_RIGHT
+            layer = 0
+            row = 0
+
+            peers = [
+                pane
+                for pane in existing
+                if pane.dock_direction == direction
+                   and pane.dock_layer == layer
+                   and pane.dock_row == row
+            ]
+
+            position = max(
+                (pane.dock_pos for pane in peers),
+                default=-1,
+            ) + 1
+
+            pane_info.Direction(direction)
+            pane_info.Layer(layer)
+            pane_info.Row(row)
+            pane_info.Position(position)
 
         if floating:
             pane_info.Float()
@@ -489,6 +531,46 @@ class ViewerContainer(ttk.LabelFrame):
             self._active_viewer = self.viewers[0] if self.viewers else None
             if self._active_viewer is not None:
                 self.activateViewer(self._active_viewer)
+
+    def showViewer(self, viewer, show=True):
+        """Affiche ou masque un visualiseur sans le détruire.
+
+        Les paramètres AUI sont conservés afin de permettre
+        sa réintégration à son emplacement précédent.
+        """
+        if viewer not in self.viewers:
+            return False
+
+        pane = self.manager.GetPane(viewer)
+
+        if not pane.IsOk():
+            return False
+
+        self.manager.ShowPane(viewer, bool(show))
+
+        if not show and self._active_viewer is viewer:
+            self._active_viewer = None
+
+            for candidate in self.viewers:
+                candidate_pane = self.manager.GetPane(
+                    candidate
+                )
+
+                if (
+                        candidate_pane.IsOk()
+                        and candidate_pane.IsShown()
+                ):
+                    self.activateViewer(candidate)
+                    break
+
+        elif show:
+            self.activateViewer(viewer)
+
+        return True
+
+    def hideViewer(self, viewer):
+        """Masque un visualiseur sans le supprimer."""
+        return self.showViewer(viewer, False)
 
     def selectViewer(self, viewer):
         """Sélectionne un visualiseur."""

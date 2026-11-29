@@ -197,7 +197,14 @@ class addViewers:
     def __add_all_viewers(self):
         """Open viewers as saved previously in the settings.
 
-        Ouvrez les visionneuses telles qu'elles ont été enregistrées précédemment dans les paramètres.
+        Ouvrez les visionneuses telles qu'elles ont été enregistrées
+        précédemment dans les paramètres.
+
+        Crée les visualiseurs demandés par les paramètres.
+
+        La méthode _number_of_viewers_to_add() peut être
+        spécialisée par addOneViewer pour ne créer qu'une
+        seule instance du visualiseur demandé.
         """
         log.info(
             "addViewers.__add_all_viewers : Ouvre toutes les visionneuses."
@@ -241,16 +248,20 @@ class addViewers:
         #         )  # Dynamically get the viewer class
         #         self._add_viewer(viewer_class)
 
-        # # C'est cela qui démarre les viewers tkinter :
+        # C'est cela qui démarre les viewers tkinter :
         # for viewer_type in viewerTypes():
-        #     viewer_count = self._number_of_viewers_to_add(
-        #         getattr(task, viewer_type.replace("viewer", "").capitalize() + "viewer")
-        #     )  # Dynamically get the viewer class
-        #     for _ in range(viewer_count):
-        #         viewer_class = getattr(
-        #             task, viewer_type.replace("viewer", "").capitalize() + "viewer"
-        #         )  # Dynamically get the viewer class
-        #         self._add_viewer(viewer_class)
+        for viewer_type in self._viewer_classes():
+            viewer_count = self._number_of_viewers_to_add(
+                # getattr(task, viewer_type.replace("viewer", "").capitalize() + "viewer")
+                viewer_type
+            )  # Dynamically get the viewer class
+            # for _ in range(viewer_count):
+            for _ in range(max(0, viewer_count)):
+                # viewer_class = getattr(
+                #     task, viewer_type.replace("viewer", "").capitalize() + "viewer"
+                # )  # Dynamically get the viewer class
+                # self._add_viewer(viewer_class)
+                self._add_viewer(viewer_type)
 
         # # Importations dynamiques : la fabrique essaie de lire et de
         # # démarrer différentes classes au moment de l’exécution.
@@ -374,7 +385,13 @@ class addViewers:
 
     # def _viewer_classes(self) -> List[Type[ttk.Frame]]:
     def _viewer_classes(self) -> List[Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]]:
-        """Retourne la liste des classes de visualiseurs à ajouter."""
+        """Retourne la liste des classes de visualiseurs à ajouter.
+
+        Retourne les classes de visualiseurs prises en charge.
+
+        Les visualiseurs dont la conversion Tkinter n'est pas
+        encore terminée ne sont pas inclus dans cette liste.
+        """
         # viewer_classes: List[Type[ttk.Frame]] = []
         viewer_classes: List[Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame]] = []
         for viewer_type in viewerTypes():
@@ -435,7 +452,7 @@ class addOneViewer(addViewers):
         task_file: Any,
         settings,
         # viewer_class: Type[ttk.Frame],
-        viewer_class: Type[tk.Frame|ttk.Frame|tk.LabelFrame|ttk.LabelFrame],
+        viewer_class: Type[tk.Frame | ttk.Frame | tk.LabelFrame | ttk.LabelFrame],
         **kwargs: Any,
     ):
         log.debug(
@@ -459,6 +476,9 @@ class addOneViewer(addViewers):
         kwargs.update(self.__kwargs)
         return kwargs
 
+    def _viewer_classes(self):
+        """Retourne uniquement la classe demandée."""
+        return (self.__viewer_class,)
 
 # --- DÉMONSTRATION ---
 if __name__ == "__main__":

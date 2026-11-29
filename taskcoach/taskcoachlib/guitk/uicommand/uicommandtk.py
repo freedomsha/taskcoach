@@ -6381,10 +6381,18 @@ class Search(ViewerCommand, settings_uicommandtk.SettingsCommand):
         return self.searchControl
 
     def bindKeyDownInViewer(self, retries=10):
-        """Lie l'événement `CCtrl+F` à la méthode `onViewerKeyDown`
+        """Lie Ctrl+F au champ de recherche du visualiseur.
+
+        Lie l'événement `CCtrl+F` à la méthode `onViewerKeyDown`
         pour détecter la combinaison de touches Ctrl+F.
 
         Lie Ctrl+F dans le viewer pour donner le focus à la recherche.
+
+        Le widget du visualiseur peut ne pas être encore créé
+        lors de l'initialisation de sa barre d'outils.
+
+        Un seul rappel différé est alors programmé à chaque
+        tentative, avec un nombre maximal de relances.
         """
         widget = self.viewer.getWidget()
         log.debug(f"Search.bindKeyDownInViewer : le widget est {widget}")
@@ -6399,20 +6407,37 @@ class Search(ViewerCommand, settings_uicommandtk.SettingsCommand):
                 return
             try:  # Risque de boucle infinie si getWidget() reste sur None !
                 # self.viewer.after_idle(self.bindKeyDownInViewer)
-                self.viewer.after(
-                    100,
-                    lambda: self.bindKeyDownInViewer(retries - 1),
-                )
+                # Viewer hérite d'un véritable widget Tkinter,
+                # contrairement au contrôleur MainWindow.
+                if isinstance(self.viewer, tk.Misc):
+                    if self.viewer.winfo_exists():
+                        self.viewer.after(
+                            100,
+                            lambda: self.bindKeyDownInViewer(retries - 1),
+                        )
+                return
             except AttributeError:
                 pass
-            main_window = self.mainWindow()
+            # Cette correction évite d'utiliser MainWindow comme un widget Tkinter.
+            #
+            # Elle ne nécessite aucune modification dans toolbarttk.py
+            # ni dans uicommandcontainertk.py.
+            # main_window = self.mainWindow()
+            #
+            # if main_window is not None:
+            #     # main_window.after_idle(self.bindKeyDownInViewer)
+            #     # AttributeError: 'MainWindow' object has no attribute 'after_idle'
+            #     self.bindKeyDownInSearchCtrl()
+            #     main_window.after(
+            #         100,
+            #         lambda: self.bindKeyDownInViewer(retries - 1),
+            #     )
+            # return
 
-            if main_window is not None:
-                main_window.after_idle(self.bindKeyDownInViewer)
-                main_window.after(
-                    100,
-                    lambda: self.bindKeyDownInViewer(retries - 1),
-                )
+        if not isinstance(widget, tk.Misc):
+            return
+
+        if not widget.winfo_exists():
             return
         # try:
         #     window = widget.GetMainWindow()

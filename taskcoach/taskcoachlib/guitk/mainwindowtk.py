@@ -726,7 +726,15 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         perspective = self.settings.get("view", "perspective").strip()
 
         # ne vérifie la cohérence du nombre de visualiseurs que si une perspective existe réellement.
-        if not perspective:
+        # if not perspective:
+        if not perspective or perspective == "layout2|":
+            # TODO : Il faudra examiner ultérieurement le comportement
+            #  de la sauvegarde lorsqu'un panneau est retiré
+            #  ou lorsque le gestionnaire AUI est désinitialisé.
+            #
+            # Ton journal indique que la perspective était vide au démarrage
+            # de cette session, mais il ne permet pas d'établir à lui seul
+            # pourquoi elle avait été enregistrée ainsi.
             log.info(
                 "Aucune perspective enregistrée : "
                 "conservation de la disposition initiale."
@@ -775,8 +783,10 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             for pane in self.manager.GetAllPanes():
                 # if pane.name == "toolbar" and pane.IsDocked():
                 #     pane.Top().Position(0)
-                if not pane.IsShown():
-                    pane.Show()
+                # if not pane.IsShown():
+                #     # Forcer tous les panneaux à être visibles après le chargement de la perspective.
+                #     # TODO : Justement, il faut forcer leur affichage lors de leurs réintroduction dans le code !
+                #     pane.Show()
                 if hasattr(pane.window, "title"):
                     pane.Caption(pane.window.title())
                 # if pane.name == "toolbar":
@@ -1129,12 +1139,12 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
     def onIconify(self, event=None):
         """
-        Gère la minimisation de la fenêtre.
+        Gère la minimisation de la fenêtre princpale.
         """
-        log.info("MainWindow.onIconify : minimisation de la fenêtre principale :")
         if event is not None and event.widget is not self.parent:
             # La disparition d'un visualiseur ne signifie pas que la fenêtre principale a été minimisée.
             return
+        log.info("MainWindow.onIconify : minimisation de la fenêtre principale :")
         try:
             if self.parent.state() == "iconic":
                 if self.settings.getboolean("window", "hidewheniconized"):

@@ -27,13 +27,15 @@ class PaneNode:
 
 @dataclass(frozen=True)
 class SplitNode:
-    """Branche contenant plusieurs éléments redimensionnables."""
+    """Branche contenant plusieurs éléments redimensionnables de disposition."""
 
     orient: str
     children: tuple
+    key: tuple = ()
 
 
-def make_split(orient, children):
+# def make_split(orient, children):
+def make_split(orient, children, key=()):
     """Construit une branche uniquement lorsqu'elle est nécessaire.
 
     Les éléments absents sont ignorés. Une branche vide retourne
@@ -52,7 +54,7 @@ def make_split(orient, children):
     if len(children) == 1:
         return children[0]
 
-    return SplitNode(orient, children)
+    return SplitNode(orient, children, key)
 
 
 def build_layout_tree(panes):
@@ -115,6 +117,7 @@ def build_layout_tree(panes):
         return make_split(
             orientation,
             [PaneNode(pane.name) for pane in members],
+            key=("dock", *key),
         )
 
     def docks(direction, layer=None, reverse=False):
@@ -137,6 +140,7 @@ def build_layout_tree(panes):
     tree = make_split(
         "horizontal",
         docks(AUI_DOCK_CENTER),
+        key=("center",),
     )
 
     # Les couches supérieures enveloppent les couches inférieures.
@@ -154,6 +158,7 @@ def build_layout_tree(panes):
                 tree,
                 *docks(AUI_DOCK_RIGHT, layer, reverse=True),
             ],
+            key=("layer", layer, "horizontal"),
         )
 
         tree = make_split(
@@ -163,6 +168,7 @@ def build_layout_tree(panes):
                 middle,
                 *docks(AUI_DOCK_BOTTOM, layer, reverse=True),
             ],
+            key=("layer", layer, "vertical"),
         )
 
     return tree
