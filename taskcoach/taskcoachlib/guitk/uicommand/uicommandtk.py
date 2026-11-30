@@ -1280,7 +1280,7 @@ class FileQuit(base_uicommandtk.UICommand):
             # app_instance.quitApplication()  # Or cette méthode retourne True,
             # mais ne détruit pas elle-même la fenêtre principale.
             # Je privilégierais une seule porte d'entrée pour la fermeture :
-            self.mainWindow().onCLose()
+            self.mainWindow().onClose()
         else:
             log.error("Impossible d'obtenir l'instance de TkinterApplication.")
 
