@@ -752,6 +752,29 @@ class TtkGridLayout:
             for entry in self._entries
         )
 
+        log.debug(
+            "TtkGridLayout.rebuild : arbre=%r",
+            tree,
+        )
+
+
+        for entry in self._entries:
+            pane = entry["pane"]
+
+            log.debug(
+                "AUI : name=%s, direction=%s, "
+                "layer=%s, row=%s, pos=%s, "
+                "shown=%s, floating=%s, proportion=%s",
+                pane.name,
+                pane.dock_direction,
+                pane.dock_layer,
+                pane.dock_row,
+                pane.dock_pos,
+                pane.IsShown(),
+                pane.IsFloating(),
+                pane.dock_proportion,
+            )
+
         # groups = {side: [] for side in self._groups}
         # used = set()
         # for entry in sorted(self._entries, key=self._sort_key):
@@ -1161,6 +1184,13 @@ class AuiManager:
                 index += 1
                 name = f"{base}_{index}"
             pane.name = name
+
+        # Un nom AUI doit identifier un seul panneau.
+        if any(existing.name == pane.name for existing in self._panes):
+            raise ValueError(
+                f"AuiManager.AddPane1 : "
+                f"Un panneau nommé {pane.name!r} existe déjà."
+            )
 
         # Ajout du panneau à la liste des panneaux
         self._panes.append(pane)

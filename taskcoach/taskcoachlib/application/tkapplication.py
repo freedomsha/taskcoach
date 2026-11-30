@@ -694,11 +694,17 @@ class TkinterApplication(
         self.settings.set("file", "lastfile", self.taskFile.lastFilename())
         # self.mainwindow.save_settings()
         # self.mainwindow.saveSettings()  # Crée une boucle !
+        # Récupérer les réglages de la fenêtre principale
+        # avant sa destruction.
+        if self.mainwindow is not None:
+            self.mainwindow.saveSettings()
         # La méthode saveSettings est une méthode d'instance de la classe MainWindow,
         # pas une méthode statique de la classe guitk.MainWindow.
         # guitk.MainWindow.saveSettings(self)
         # self.saveSettings()
-        self.settings.save()
+        # Enregistrer les réglages actualisés sur disque.
+        self.settings.save()  # enregistre bien les paramètres présents en mémoire
+        # Mais il lui faut la disposition de spanneaux.
 
         # Suppression des composants wxPython
         if hasattr(self, "taskBarIcon") and self.taskBarIcon is not None:

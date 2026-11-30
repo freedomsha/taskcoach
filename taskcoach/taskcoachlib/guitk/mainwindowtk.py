@@ -742,18 +742,31 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
             self.manager.Update()
             return
-        # Vérification des différences de nombre de viewers
-        try:
-            for viewer_type in factorytk.viewerTypes():
-                if self.__perspective_and_settings_viewer_count_differ(viewer_type):
-                    perspective = ""
-                    log.warning(
-                        "__restore_perspective : Incompatibilité entre la perspective et les viewers"
-                    )
-                    break
-        except Exception as e:
-            log.warning(f"Erreur lors de la vérification des viewers : {e}")
-            perspective = ""
+        # TODO : à réintégrer une fois que tous les viewers seront réintégrés :
+        # # Vérification des différences de nombre de viewers
+        # try:
+        #     for viewer_type in factorytk.viewerTypes():
+        #         if self.__perspective_and_settings_viewer_count_differ(viewer_type):
+        #             perspective = ""
+        #             log.warning(
+        #                 "__restore_perspective : Incompatibilité entre la perspective et les viewers"
+        #             )
+        #             break
+        # except Exception as e:
+        #     log.warning(f"Erreur lors de la vérification des viewers : {e}")
+        #     perspective = ""
+        restored = self.manager.LoadPerspective(perspective)
+
+        if not restored:
+            log.warning(
+                "Perspective non reconnue : "
+                "conservation de la disposition initiale."
+            )
+        else:
+            log.debug(
+                "Perspective AUI restaurée : %s",
+                perspective,
+            )
 
         try:
             self.manager.LoadPerspective(perspective)
@@ -955,7 +968,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
     def __save_perspective(self):
         """Sauvegarde la perspective actuelle de la fenêtre.
 
-        Soit la disposition des panneaux AUI Tkinter,
+        Soit la disposition native des panneaux AUI Tkinter,
         c'est-à-dire l'organisation des différents volets et composants
         (barre d'outils, visionneuses, etc.)."""
         # Sauvegarder :
@@ -967,12 +980,18 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         # # # Récupérer le viewer actif
         try:
             perspective = self.manager.SavePerspective()
+            if not perspective or perspective == "layout2|":
+                log.warning(
+                    "Perspective vide : ancienne disposition conservée."
+                )
+                return
             self.settings.set("view", "perspective", perspective)
+            log.debug(
+                "MainWindow.__save_perspective : perspective AUI sauvegardée : %s !",
+                perspective,
+            )
         except Exception as e:
-            log.warning(f"Erreur lors de la sauvegarde de la perspective : {e}")
-        log.debug(
-            "MainWindow.__save_perspective : perspective AUI sauvegardée !"
-        )
+            log.exception("Erreur lors de la sauvegarde de la perspective.")
 
     def __save_position(self) -> None:
         """Sauvegarde la position et la taille actuelles de la fenêtre.

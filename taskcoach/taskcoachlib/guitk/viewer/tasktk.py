@@ -4341,17 +4341,17 @@ class Taskviewer(
                     task.get_tree_children(), parent_item=item_id
                 )
 
-    # def settingsSection(self):
-    @classmethod
-    def settingsSection(cls) -> str:
-        """
-        Retourne la section de paramétrage de la vue.
-        Cette méthode de classe est utilisée par la fabrique de visionneuses.
-        """
-        # Do some custom logic here, if needed
-        # ...
-        # return super().settingsSection()  # Call the superclass implementation
-        return "taskviewer"  # TODO :
+    # # def settingsSection(self):
+    # @classmethod
+    # def settingsSection(cls) -> str:
+    #     """
+    #     Retourne la section de paramétrage de la vue.
+    #     Cette méthode de classe est utilisée par la fabrique de visionneuses.
+    #     """
+    #     # Do some custom logic here, if needed
+    #     # ...
+    #     return super().settingsSection()  # Call the superclass implementation
+    #     # return "taskviewer"  # Non, utiliser la version de basetk.py reste la meilleure solution.
 
     # def refresh(self):
     def refresh(self, *args, **kwargs):

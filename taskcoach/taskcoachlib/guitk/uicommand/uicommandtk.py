@@ -1276,8 +1276,11 @@ class FileQuit(base_uicommandtk.UICommand):
 
         app_instance = TkinterApplication.getInstance()
         if app_instance:
-            # app_instance.quit()  # Termine proprement l'application
-            app_instance.quitApplication()
+            # # app_instance.quit()  # Termine proprement l'application
+            # app_instance.quitApplication()  # Or cette méthode retourne True,
+            # mais ne détruit pas elle-même la fenêtre principale.
+            # Je privilégierais une seule porte d'entrée pour la fermeture :
+            self.mainWindow().onCLose()
         else:
             log.error("Impossible d'obtenir l'instance de TkinterApplication.")
 
@@ -1305,9 +1308,10 @@ class FileExit(IOCommand):
         log.info(f"FileExit.doCommand appelée pour {self.menuText}.")
         from taskcoachlib.application import TkinterApplication
 
-        # self.app.quitApplication()
-        self.mainWindow().quitApplication()
-        TkinterApplication.getInstance().quitApplication()
+        # # self.app.quitApplication()
+        # self.mainWindow().quitApplication()
+        # TkinterApplication.getInstance().quitApplication()
+        self.mainWindow().onClose()
 
 
 # --- Commands for Edit Menu ---
