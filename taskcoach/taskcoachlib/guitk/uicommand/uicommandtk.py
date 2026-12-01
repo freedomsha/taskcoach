@@ -203,11 +203,13 @@ Explication des classes :
 # HideCurrentColumn: La logique de détection de colonne basée sur la souris doit être entièrement réécrite pour ttk.Treeview ou le widget de tableau utilisé.
 # PopupButtonMixin: Finaliser les méthodes de positionnement (menuX, menuY, menuXY) dans mixin_uicommandtk.py.
 # Méthodes Abstraites des Mixins: Confirmer que les classes qui utilisent UICommandContainerMixin implémentent bien appendUICommand et add_h_separator.
+import inspect
 import logging
+from pathlib import Path
 import tkinter as tk
 from abc import abstractclassmethod
 from logging import disable
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import re
 import operator
 import threading
@@ -264,6 +266,102 @@ from taskcoachlib.guitk.artprovidertk import getIcon
 from taskcoachlib.widgetstk import dialogtk, searchctrltk
 
 log = logging.getLogger(__name__)
+
+
+def _show_dialog(dialog_window):
+    """Affiche un dialogue Tk ou un éditeur doté de son propre Show."""
+    show = getattr(dialog_window, "Show", None)
+    if callable(show):
+        show()
+    else:
+        dialog_window.deiconify()
+        dialog_window.lift()
+
+
+def _close_application(main):
+    """Déclenche un seul parcours de fermeture."""
+    close = getattr(main, "onClose", None)
+    if callable(close):
+        try:
+            inspect.signature(close).bind(explicit_quit=True)
+        except TypeError:
+            return close()
+        return close(explicit_quit=True)
+
+    from taskcoachlib.application.tkapplication import TkinterApplication
+
+    app = TkinterApplication.getInstance()
+    if app is not None:
+        return app.quitApplication(force=False)
+
+
+def _text_has_selection(widget):
+    """Vérifie la sélection dans un Text, un Entry ou un Spinbox."""
+    try:
+        if isinstance(widget, tk.Text):
+            return bool(widget.tag_ranges("sel"))
+        return bool(widget.selection_present())
+    except tk.TclError:
+        return False
+
+
+class Separator:
+    """Séparateur de menu ou de barre d'outils."""
+
+    menuText = ""
+    is_separator = isSeparator = True
+    is_command = isCommand = False
+
+    def addToMenu(self, menu, window, position=None):
+        return menu.insert_separator("end" if position is None else position)
+
+    def appendToToolBar(self, toolbar):
+        widget = ttk.Separator(toolbar, orient=tk.VERTICAL)
+        widget.pack(side=tk.LEFT, fill=tk.Y, padx=2)
+        return widget
+
+
+class Spacer(int):
+    """Espace extensible reconnu par la barre d'outils."""
+
+    is_spacer = isSpacer = True
+    is_command = isCommand = False
+
+    def __new__(cls, width=1):
+        return super().__new__(cls, width)
+
+
+class DisabledLabel:
+    """Libellé informatif dans un menu."""
+
+    is_command = isCommand = False
+
+    def __init__(self, menuText):
+        self.menuText = menuText
+
+    def addToMenu(self, menu, window, position=None):
+        return menu.insert_command(
+            "end" if position is None else position,
+            label=self.menuText,
+            state=tk.DISABLED,
+        )
+
+
+class SubMenu:
+    """Cascade regroupant des entrées dans un menu Tk."""
+
+    is_command = isCommand = False
+
+    def __init__(self, menuText, menu):
+        self.menuText = menuText
+        self.menu = menu
+
+    def addToMenu(self, menu, window, position=None):
+        return menu.insert_cascade(
+            "end" if position is None else position,
+            label=self.menuText,
+            menu=self.menu,
+        )
 
 
 class IOCommand(base_uicommandtk.UICommand):
@@ -597,13 +695,16 @@ class FileEditTemplates(
 
     def doCommand(self, event=None):
         """Affiche la boîte de dialogue pour éditer les modèles existants."""
-        templateDialog = dialog.templatestk.TemplatesDialog(
-            self.mainWindow(), self.settings, title=_("Edit templates")
-        )
         # templateDialog = dialog.templatestk.TemplatesDialog(
-        #     self.mainWindow(), self.settings
+        #     self.mainWindow(), self.settings, title=_("Edit templates")
         # )
-        # templateDialog.Show()
+        # # templateDialog = dialog.templatestk.TemplatesDialog(
+        # #     self.mainWindow(), self.settings
+        # # )
+        # # templateDialog.Show()
+        template_dialog = templatestk.TemplatesDialog(self.mainWindow(), self.settings)
+        _show_dialog(template_dialog)
+        return template_dialog
 
 
 class FilePurgeDeletedItems(
@@ -645,7 +746,7 @@ class FilePurgeDeletedItems(
     
                         Do you still want to purge?"""),
             )
-            == "YES"
+            # == "YES"
         ):
             self.iocontroller.purgeDeletedItems()
 
@@ -918,21 +1019,32 @@ class FileExportCommand(IOCommand, settings_uicommandtk.SettingsCommand):
     """
 
     def doCommand(self, event=None):
+        """Exporte les données après validation du dialogue.
+
+        Exécute la commande d'exportation.
+        Ouvre la boîte de dialogue pour définir les options d'exportation
+        et appelle la fonction d'exportation correspondante.
         """
-        Exécute la commande d'exportation. Ouvre la boîte de dialogue pour définir les options d'exportation et appelle la fonction d'exportation correspondante.
-        """
-        # TODO
-        # exportDialog = self.getExportDialogClass()(
-        #     self.mainWindow(), settings=self.settings
-        # )  # pylint: disable=E1101
-        # # if wx.ID_OK == exportDialog.ShowModal():
-        # if tk.YES == exportDialog.ShowModal():
-        #     exportOptions = exportDialog.options()
-        #     selectedViewer = exportOptions.pop("selectedViewer")
-        #     # pylint: disable=W0142
-        #     self.exportFunction()(selectedViewer, **exportOptions)
-        # exportDialog.Destroy()
-        pass
+        main = self.mainWindow()
+        dialog_class = self.getExportDialogClass()
+
+        class ExportDialogWithResult(dialog_class):
+            result = None
+
+            def on_ok(self):
+                options = self.options()
+                viewer = options.pop("selectedViewer", None)
+                if callable(viewer):
+                    viewer = viewer()
+                if viewer is None:
+                    return
+                super().on_ok()
+                self.result = viewer, options
+
+        export_dialog = ExportDialogWithResult(main, self.settings, main)
+        if export_dialog.result is not None:
+            viewer, options = export_dialog.result
+            return self.exportFunction()(viewer, **options)
 
     @staticmethod
     def getExportDialogClass():
@@ -1090,7 +1202,8 @@ class FileExportAsICalendar(FileExportCommand):
 
     @staticmethod
     def getExportDialogClass():
-        return dialog.export.ExportAsICalendarDialog
+        # return dialog.export.ExportAsICalendarDialog
+        return exporttk.ExportAsICalendarDialog
 
     @staticmethod
     def exportableViewer(aViewer) -> bool:
@@ -1162,29 +1275,52 @@ class FileImportCSV(IOCommand):
         )
 
     def doCommand(self, event=None):
+        """Importe un CSV après validation du mappage des champs.
+
+        Exécute la commande d'importation de CSV.
+        Ouvre une boîte de dialogue pour sélectionner un fichier CSV
+        et lance l'importation.
         """
-        Exécute la commande d'importation de CSV. Ouvre une boîte de dialogue pour sélectionner un fichier CSV et lance l'importation.
-        """
-        # TODO :
-        # while True:
-        #     filename = wx.FileSelector(_("Import CSV"), wildcard="*.csv")
-        #     if filename:
-        #         if len(open(filename, "rb").read()) == 0:
-        #             wx.MessageBox(
-        #                 _(
-        #                     "The selected file is empty. "
-        #                     "Please select a different file."
-        #                 ),
-        #                 _("Import CSV"),
-        #             )
-        #             continue
-        #         wizard = CSVImportWizard(filename, None, wx.ID_ANY, _("Import CSV"))
-        #         if wizard.RunWizard():
-        #             self.iocontroller.importCSV(**wizard.GetOptions())
-        #             break
-        #     else:
-        #         break
-        pass
+        parent = self.mainWindow()
+        title = _("Import CSV")
+        filename = filedialog.askopenfilename(
+            parent=parent, title=title, filetypes=[(_("CSV files"), "*.csv")]
+        )
+        if not filename:
+            return
+        try:
+            empty = Path(filename).stat().st_size == 0
+        except OSError as error:
+            messagebox.showerror(title, str(error), parent=parent)
+            return
+        if empty:
+            messagebox.showinfo(title, _("The selected file is empty."), parent=parent)
+            return
+
+        class ImportWizardWithResult(CSVImportWizard):
+            result = None
+
+            def show_next(self):
+                if self.current_page is not self.mappingPage:
+                    super().show_next()
+                    if self.current_page is self.mappingPage:
+                        self.next_button.configure(text=_("Import"))
+                    return
+                valid, message = self.mappingPage.CanGoNext()
+                if not valid:
+                    messagebox.showinfo(title, message, parent=self)
+                    return
+                self.result = self.GetOptions()
+                self.destroy()
+
+            def show_prev(self):
+                super().show_prev()
+                self.next_button.configure(text=_("Next"))
+
+        wizard = ImportWizardWithResult(parent, filename)
+        wizard.wait_window()
+        if wizard.result is not None:
+            return self.iocontroller.importCSV(**wizard.result)
 
 
 class FileImportTodoTxt(IOCommand):
@@ -1206,16 +1342,22 @@ class FileImportTodoTxt(IOCommand):
         # print("tclib.gui.uicommand.uicommand.FileImportTodoTxt command initialized")  # Débogage
 
     def doCommand(self, event=None):
-        """
+        """Importe un fichier Todo.txt si le contrôleur le permet.
+
         Exécute la commande d'importation de Todo.txt.
 
         Ouvre une boîte de dialogue pour sélectionner un fichier Todo.txt et lance l'importation.
         """
-        # TODO
-        # filename = wx.FileSelector(_("Import Todo.txt"), wildcard="*.txt")
-        # if filename:
-        #     self.iocontroller.importTodoTxt(filename)
-        pass
+        import_todo = getattr(self.iocontroller, "importTodoTxt", None)
+        if not callable(import_todo):
+            return
+        filename = filedialog.askopenfilename(
+            parent=self.mainWindow(),
+            title=_("Import Todo.txt"),
+            filetypes=[(_("Text files"), "*.txt")],
+        )
+        if filename:
+            return import_todo(filename)
 
 
 class FileSynchronize(IOCommand, settings_uicommandtk.SettingsCommand):
@@ -1263,31 +1405,35 @@ class FileQuit(base_uicommandtk.UICommand):
         # print("tclib.gui.uicommand.uicommand.FileQuit command initialized")  # Débogage
 
     def doCommand(self, event=None):
-        """
-        Exécute la commande pour quitter l'application. Ferme la fenêtre principale de l'application.
-        """
-        log.debug(
-            f"FileQuit.doCommand : Essaie de forcer à fermer {self.mainWindow()} pour {self.menuText}."
-        )
-        # self.mainWindow().Close(force=True)
-        # self.mainWindow().onClose(force=True)
-        # self.mainWindow().quitApplication()  # Ne fonctionne pas
-        from taskcoachlib.application.tkapplication import TkinterApplication
+        """Demande la fermeture de l'application.
 
-        app_instance = TkinterApplication.getInstance()
-        if app_instance:
-            # # app_instance.quit()  # Termine proprement l'application
-            # app_instance.quitApplication()  # Or cette méthode retourne True,
-            app_instance.quitApplication(force=False)  # Or cette méthode retourne True,
-            # mais ne détruit pas elle-même la fenêtre principale.
-            # Je privilégierais une seule porte d'entrée pour la fermeture :
-            self.mainWindow().onClose(explicit_quit=True)
-        else:
-            log.error("Impossible d'obtenir l'instance de TkinterApplication.")
+        Exécute la commande pour quitter l'application.
+        Ferme la fenêtre principale de l'application.
+        """
+        # log.debug(
+        #     f"FileQuit.doCommand : Essaie de forcer à fermer {self.mainWindow()} pour {self.menuText}."
+        # )
+        # # self.mainWindow().Close(force=True)
+        # # self.mainWindow().onClose(force=True)
+        # # self.mainWindow().quitApplication()  # Ne fonctionne pas
+        # from taskcoachlib.application.tkapplication import TkinterApplication
+        #
+        # app_instance = TkinterApplication.getInstance()
+        # if app_instance:
+        #     # # app_instance.quit()  # Termine proprement l'application
+        #     # app_instance.quitApplication()  # Or cette méthode retourne True,
+        #     app_instance.quitApplication(force=False)  # Or cette méthode retourne True,
+        #     # mais ne détruit pas elle-même la fenêtre principale.
+        #     # Je privilégierais une seule porte d'entrée pour la fermeture :
+        #     self.mainWindow().onClose(explicit_quit=True)
+        # else:
+        #     log.error("Impossible d'obtenir l'instance de TkinterApplication.")
 
         log.debug(
-            "FileQuit.doCommand : self.mainWindow={self.mainWindow()} est fermé."
+            "FileQuit.doCommand : ferme self.mainWindow=%s !",
+            self.mainWindow()
         )
+        return _close_application(self.mainWindow())
 
 
 class FileExit(IOCommand):
@@ -1306,15 +1452,17 @@ class FileExit(IOCommand):
         )
 
     def doCommand(self, event=None):
-        log.info(f"FileExit.doCommand appelée pour {self.menuText}.")
-        from taskcoachlib.application import TkinterApplication
-
-        # Conserver la confirmation des modifications non enregistrées.
-        # # self.app.quitApplication()
-        # self.mainWindow().quitApplication()
-        TkinterApplication.getInstance().quitApplication(force=False)
-        # Fermeture
-        self.mainWindow().onClose(explicit_quit=True)
+        """Demande la fermeture de l'application."""
+        # log.info(f"FileExit.doCommand appelée pour {self.menuText}.")
+        # from taskcoachlib.application import TkinterApplication
+        #
+        # # Conserver la confirmation des modifications non enregistrées.
+        # # # self.app.quitApplication()
+        # # self.mainWindow().quitApplication()
+        # TkinterApplication.getInstance().quitApplication(force=False)
+        # # Fermeture
+        # self.mainWindow().onClose(explicit_quit=True)
+        return _close_application(self.mainWindow())
 
 
 # --- Commands for Edit Menu ---
@@ -1677,17 +1825,19 @@ class EditCut(mixin_uicommandtk.NeedsSelectionMixin, ViewerCommand):
         #     # window_with_focus = self.winfo_toplevel().focus_get()  # AttributeError: 'EditCut' object has no attribute 'winfo_toplevel'
         #     window_with_focus = self.Tk.focus_get()  # AttributeError: 'EditCut' object has no attribute 'tk'
         if self.windowIsTextCtrl(window_with_focus):
-            # Pour un widget de texte, vérifier s'il y a une sélection
-            try:
-                # Tente de récupérer la sélection. Si cela échoue, il n'y a pas de sélection.
-                selected_text = window_with_focus.get("sel.first", "sel.last")
-                return bool(selected_text)
-            except tk.TclError:  # 'sel.first' not recognized
-                return False
-                # return True  # TODO : évite de bloquer l'UI si erreur
-        else:
-            # La logique pour les autres éléments doit être déterminée par NeedSelectionMixin
-            return super().enabled(event)
+            # # Pour un widget de texte, vérifier s'il y a une sélection
+            # try:
+            #     # Tente de récupérer la sélection. Si cela échoue, il n'y a pas de sélection.
+            #     selected_text = window_with_focus.get("sel.first", "sel.last")
+            #     return bool(selected_text)
+            # except tk.TclError:  # 'sel.first' not recognized
+            #     return False
+            #     # return True  # TODO : évite de bloquer l'UI si erreur
+            return _text_has_selection(window_with_focus)
+        # else:
+        #     pass
+        #     # La logique pour les autres éléments doit être déterminée par NeedSelectionMixin
+        return super().enabled(event)
 
     def windowIsTextCtrl(self, the_window) -> bool:
         """
@@ -1803,15 +1953,17 @@ class EditCopy(mixin_uicommandtk.NeedsSelectionMixin, ViewerCommand):
             # return False
             return True
         if self.windowIsTextCtrl(window_with_focus):
-            # Pour un widget de texte, vérifier s'il y a une sélection
-            try:
-                selected_text = window_with_focus.get("sel.first", "sel.last")
-                return bool(selected_text)
-            except tk.TclError:
-                return False
-        else:
-            # La logique pour les autres éléments doit être déterminée par NeedSelectionMixin
-            return super().enabled(event)
+            # # Pour un widget de texte, vérifier s'il y a une sélection
+            # try:
+            #     selected_text = window_with_focus.get("sel.first", "sel.last")
+            #     return bool(selected_text)
+            # except tk.TclError:
+            #     return False
+            return _text_has_selection(window_with_focus)
+        # else:
+        #     pass
+        #     # La logique pour les autres éléments doit être déterminée par NeedSelectionMixin
+        return super().enabled(event)
 
     def windowIsTextCtrl(self, the_window) -> bool:
         """
@@ -2059,14 +2211,18 @@ class EditPreferences(settings_uicommandtk.SettingsCommand):
         # editor = dialog.preferences.Preferences(
         #     parent=self.mainWindow(), title=_("Preferences"), settings=self.settings
         # )  # TODO : vérifier si c'est bien mainWindow() !
-        editor = dialog.preferencestk.PreferencesPage(
+        # editor = dialog.preferencestk.PreferencesPage(
+        editor = preferencestk.PreferencesDialog(
             parent=main,
             settings=self.settings,
-            title=_("Preferences"),
+            # title=_("Preferences"),
         )  # TODO : vérifier si c'est bien mainWindow() !
         # editor.Show(show=show)
         if show:
+            _show_dialog(editor)
+        else:
             editor.withdraw()
+        return editor
 
 
 class EditSyncPreferences(IOCommand):
@@ -2108,8 +2264,11 @@ class EditSyncPreferences(IOCommand):
         )
         # editor.Show(show=show)  # Méthode Show est une méthode wxpython. Adaptée ici à Tkinter
         if show:
-            # self.wait_window(editor)  # Affiche le dialogue modal  # TODO : remplacer self !
+            # self.wait_window(editor)  # Affiche le dialogue modal
+            _show_dialog(editor)
+        else:
             editor.withdraw()
+        return editor
 
 
 class EditToolBarPerspective(settings_uicommandtk.SettingsCommand):
@@ -2158,8 +2317,10 @@ class EditToolBarPerspective(settings_uicommandtk.SettingsCommand):
             self.mainWindow(),
             _("Customize toolbar"),
         )
-        # editor.Show(show=True)
-        editor.withdraw()
+        # # editor.Show(show=True)
+        # editor.withdraw()
+        _show_dialog(editor)
+        return editor
 
 
 class SelectAll(mixin_uicommandtk.NeedsItemsMixin, ViewerCommand):
@@ -2183,25 +2344,33 @@ class SelectAll(mixin_uicommandtk.NeedsItemsMixin, ViewerCommand):
         # print("tclib.gui.uicommand.uicommand.SelectAll command initialized")  # Débogage
 
     def doCommand(self, event=None):
-        """
+        """Sélectionne le texte actif ou les éléments du viewer.
+
         Exécute la commande pour sélectionner tous les éléments visibles dans la visionneuse.
         """
-        # # windowWithFocus = wx.Window.FindFocus()
-        # window_with_focus = self.mainWindow().focus_get()
-        # # if self.windowIsTextCtrl(windowWithFocus):
-        # #     windowWithFocus.SetSelection(-1, -1)  # Sélectionne tout le texte
-        # # else:
-        # #     self.viewer.select_all()
-        main_window = self.mainWindow()  # Récupère la fenêtre principale
-        window_with_focus = self._safe_focus_get(main_window)  # Focus sécurisé
-
-        if self.windowIsTextCtrl(window_with_focus):
-            window_with_focus.tag_add(
-                "sel", "1.0", "end"
-            )  # Sélectionne tout le texte
+        # # # windowWithFocus = wx.Window.FindFocus()
+        # # window_with_focus = self.mainWindow().focus_get()
+        # # # if self.windowIsTextCtrl(windowWithFocus):
+        # # #     windowWithFocus.SetSelection(-1, -1)  # Sélectionne tout le texte
+        # # # else:
+        # # #     self.viewer.select_all()
+        # main_window = self.mainWindow()  # Récupère la fenêtre principale
+        # window_with_focus = self._safe_focus_get(main_window)  # Focus sécurisé
+        widget = self._safe_focus_get(self.mainWindow())
+        if isinstance(widget, tk.Text):
+            widget.tag_add("sel", "1.0", "end-1c")  # Sélectionne tout le texte
+        # if self.windowIsTextCtrl(window_with_focus):
+        elif self.windowIsTextCtrl(widget):
+            # window_with_focus.tag_add(
+            #     "sel", "1.0", "end"
+            # )  # Sélectionne tout le texte
+            widget.selection_range(0, tk.END)
         else:
             self.viewer.select_all()
-        pass
+
+    def enabled(self, event=None):
+        widget = self._safe_focus_get(self.mainWindow())
+        return self.windowIsTextCtrl(widget) or super().enabled(event)
 
     @staticmethod
     def windowIsTextCtrl(the_window) -> bool:
@@ -2475,10 +2644,10 @@ class RenameViewer(ViewerCommand):
         #     activeViewer.setTitle(viewerNameDialog.GetValue())
         if viewer_name_dialog is not None:
             activeViewer.setTitle(viewer_name_dialog)
-        # # Nettoyage de la boîte de dialogue :
-        # viewerNameDialog.Destroy()
-        viewer_name_dialog.destroy()  # Retirer si problème
-        pass
+        # # # Nettoyage de la boîte de dialogue :
+        # # viewerNameDialog.Destroy()
+        # viewer_name_dialog.destroy()  # Retirer si problème
+        return viewer_name_dialog
 
     def enabled(self, event=None):
         """
@@ -2522,7 +2691,7 @@ class HideCurrentColumn(ViewerCommand):
     Action pour masquer la colonne actuellement sélectionnée dans la visionneuse.
     """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, menu=None, **kwargs):
         """
         Initialise la commande pour masquer la colonne sélectionnée.
 
@@ -2530,6 +2699,7 @@ class HideCurrentColumn(ViewerCommand):
             *args : Arguments supplémentaires.
             **kwargs : Arguments nommés supplémentaires.
         """
+        self._column_menu = menu
         super().__init__(
             menuText=_("&Hide this column"),
             helpText=_("Hide the selected column"),
@@ -2538,84 +2708,56 @@ class HideCurrentColumn(ViewerCommand):
         )
 
     def doCommand(self, event=None):
-        """
-        Masque la colonne sélectionnée dans la visionneuse.
+        """Masque la colonne ciblée dans la visionneuse si le viewer l'autorise."""
+        # columnPopupMenu = event.GetEventObject()
+        index = self._column_index(event)
+        # self.viewer.hideColumn(columnPopupMenu.columnIndex)
+        if self._can_hide(index):
+            self.viewer.hideColumn(index)
 
-        Exécute la commande pour masquer la colonne sélectionnée dans la visionneuse.
-
-        Args :
-            event : L'événement déclencheur.
-        """
-        columnPopupMenu = event.GetEventObject()
-        self.viewer.hideColumn(columnPopupMenu.columnIndex)
-
-    def enabled(self, event=None) -> bool:
+    # def enabled(self, event=None) -> bool:
+    def enabled(self, event=None):
         """
         Vérifie si la commande peut être exécutée,
         en déterminant la colonne actuelle basée sur la position de la souris.
 
         Args :
             event : L'événement pour lequel la disponibilité de la commande est vérifiée.
-
-        Returns :
-            (bool) : True si la colonne peut être masquée, sinon False.
         """
-        # # Unfortunately the event (an UpdateUIEvent) does not give us any
-        # # information to determine the current column, so we have to find
-        # # the column ourselves. We use the current mouse position to do so.
-        # widget = (
-        widget = self.viewer.get_widget()
-        #     self.viewer.getWidget()
-        # )  # Must use method to make sure viewer dispatch works!
-        # # Utilise une méthode pour garantir que la vue est bien dispatchée.
-        # x, y = widget.ScreenToClient(wx.GetMousePosition())
-        # # Position actuelle de la souris.
-        # # Use wx.Point because CustomTreeCtrl assumes a wx.Point instance:
-        # columnIndex = widget.HitTest(wx.Point(x, y))[2]
-        # # Détermine la colonne à partir de la position de la souris.
+        # Returns :
+        #     (bool) : True si la colonne peut être masquée, sinon False.
         #
-        # # Corrige un problème où -1 est retourné parfois pour la première colonne :
-        # # The TreeListCtrl returns -1 for the first column sometimes,
-        # # don't understand why. Work around as follows:
-        # if columnIndex == -1:
-        #     columnIndex = 0
-        # return self.viewer.isHideableColumn(columnIndex)
+        index = self._column_index(event)
+        return self._can_hide(index)
 
-        # Pour convertir HideCurrentColumn.enabled pour Tkinter,
-        # le défi principal est de remplacer la logique de positionnement de la souris et le HitTest de wxPython.
-        #
-        # En Tkinter (en supposant que votre viewer utilise un ttk.Treeview),
-        # on utilise winfo_pointerxy pour la souris
-        # et identify_column pour trouver l'index de la colonne.
+    def _can_hide(self, index):
+        return (
+            index is not None
+            and index < len(self.viewer.visibleColumns())
+            and self.viewer.isHideableColumn(index)
+        )
+
+    def _column_index(self, event):
+        """Utilise en priorité la colonne mémorisée par le menu contextuel."""
+        for target in (self._column_menu, event):
+            for name in ("columnIndex", "column_index"):
+                index = getattr(target, name, None)
+                if isinstance(index, int) and index >= 0:
+                    return index
+
         widget = self.viewer.getWidget()
-
-        # Récupère la position absolue de la souris sur l'écran
-        pointer_x, pointer_y = widget.winfo_pointerxy()
-
-        # Convertit la position écran en position relative au widget (équivalent ScreenToClient)
-        x = pointer_x - widget.winfo_rootx()
-        y = pointer_y - widget.winfo_rooty()
-
-        # Identifie la colonne sous la souris.
-        # identify_column renvoie une chaîne du type '#1', '#2', etc.
-        column_id = widget.identify_column(x)
-
-        if not column_id:
-            return False
-
-        # Méthode à retirer peut-être pour garder la forme '#N'
+        if not hasattr(widget, "identify_column"):
+            return None
         try:
-            # On extrait le numéro et on convertit en index 0-based
-            # '#1' -> 0, '#2' -> 1, etc.
-            column_index = int(column_id.replace("#", "")) - 1
-        except (ValueError, IndexError):
-            column_index = 0
-
-        # On s'assure que l'index n'est pas négatif (cas de la colonne fantôme ou erreur)
-        if column_index < 0:
-            column_index = 0
-
-        return self.viewer.isHideableColumn(column_index)
+            x = widget.winfo_pointerx() - widget.winfo_rootx()
+            column = widget.identify_column(x)
+            if column:
+                index = int(column.removeprefix("#")) - 1
+                if index >= 0:
+                    return index
+        except (tk.TclError, ValueError):
+            return None
+        return None
         # Points clés de la conversion :
         #
         #     Coordonnées de la souris :
@@ -3254,7 +3396,7 @@ class Edit(mixin_uicommandtk.NeedsSelectionMixin, ViewerCommand):
 
     # Changements majeurs effectués :
     #
-    #     Recherche du Parent (findEditCtrl) :
+    #     Recherche du Parent (findEditCtrl):
     #
     #         En Tkinter, winfo_parent() renvoie le chemin sous forme de chaîne
     #         (ex: ".frame.button").
@@ -3748,6 +3890,7 @@ class TaskTemplateNew(TaskNew):
 # --- PopupButtonMixin a été converti car il utilisait des fonctionnalités
 # wxPython qui n'ont pas d'équivalent direct dans Tkinter ---
 class TaskNewFromTemplateButton(
+    mixin_uicommandtk.PopupButtonMixin,
     TaskListCommand,
     settings_uicommandtk.SettingsCommand,
 ):
@@ -3765,6 +3908,21 @@ class TaskNewFromTemplateButton(
     # Important
     # Après avoir effectué cette modification, il est crucial de tester la fonctionnalité de création de tâches à partir de modèles pour s'assurer qu'elle fonctionne toujours correctement. Si vous rencontrez d'autres problèmes, n'hésitez pas à me le faire savoir.
     # De plus, si PopupButtonMixin est toujours nécessaire pour d'autres boutons, assurez-vous qu'il est correctement adapté à Tkinter et qu'il ne reçoit pas d'arguments inattendus.
+    def doCommand(self, event=None):
+        """Affiche les modèles sous le bouton ou à la position du pointeur."""
+        main = self.mainWindow()
+        if main is None:
+            return
+        if not hasattr(self, "_template_menu"):
+            self._template_menu = self.createPopupMenu()
+        widget = getattr(self, "_widget", None)
+        if widget is not None and widget.winfo_ismapped():
+            x = widget.winfo_rootx()
+            y = widget.winfo_rooty() + widget.winfo_height()
+        else:
+            x, y = main.winfo_pointerxy()
+        self._template_menu.tk_popup(x, y)
+
     def createPopupMenu(self):
         """
         Crée le menu contextuel pour la commande.
@@ -3778,7 +3936,8 @@ class TaskNewFromTemplateButton(
         from taskcoachlib.guitk import menutk
 
         return menutk.TaskTemplateMenu(
-            self, self.mainWindow(), self.taskList, self.settings
+            # self, self.mainWindow(), self.taskList, self.settings
+            self.mainWindow(), self.mainWindow(), self.taskList, self.settings
         )
 
     def getMenuText(self):
@@ -4064,6 +4223,17 @@ class TaskMarkCompleted(
         return super().enabled(event) and any(
             [canBeMarkedCompleted(task) for task in self.viewer.curselection()]
         )
+
+
+class TaskPriorityParentMenu(mixin_uicommandtk.NeedsSelectedTasksMixin, ViewerCommand):
+    """Commande passive représentant le sous-menu de priorité."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("menuText", _("Priority"))
+        super().__init__(*args, **kwargs)
+
+    def doCommand(self, event=None):
+        """Le choix d'une priorité est traité par les entrées du sous-menu."""
 
 
 class TaskMaxPriority(
@@ -5344,7 +5514,8 @@ class NoteNew(
                 self.notes, categories=self.categoriesForTheNewNote()
             )
             newNoteCommand.do()
-            noteDialog = dialog.editortk.NoteEditor(
+            # noteDialog = dialog.editortk.NoteEditor(
+            noteDialog = editor.NoteEditor(
                 self.mainWindow(),
                 newNoteCommand.items,
                 self.settings,
@@ -5352,7 +5523,9 @@ class NoteNew(
                 self.mainWindow().taskFile,
                 bitmap=self.bitmap,
             )
-        noteDialog.Show(show)
+        # noteDialog.Show(show)
+        if show:
+            _show_dialog(noteDialog)
         return noteDialog  # à des fins de tests
 
     def categoriesForTheNewNote(self):
@@ -5541,10 +5714,11 @@ class AddAttachment(
         Args :
             event : L'événement déclenchant la commande.
         """
-        print(
-            f"uicommand.AddAttachment.doCommand : 📌 [DEBUG] Ajout d’un attachement : {attachment}"
+        log.debug(
+            "uicommand.AddAttachment.doCommand : 📌 [DEBUG] Ajout d’un attachement."
         )
-        filename = widgetstk.dialogtk.AttachmentSelector()
+        # filename = widgetstk.dialogtk.AttachmentSelector()
+        filename = dialogtk.AttachmentSelector(parent=self.mainWindow())
         if not filename:
             return
         attachmentBase = self.settings.get("file", "attachmentbase")

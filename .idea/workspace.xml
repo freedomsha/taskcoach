@@ -12,19 +12,7 @@
   <component name="ChangeListManager">
     <list default="true" id="5dfc5557-eb63-4670-85c4-09b187663bdf" name="Changes" comment="fix: refactor Noteviewer presentation method to return correct sorter and update related methods&#10;&#10;Essais de résolution des quelques coquilles !">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/application/tkapplication.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/application/tkapplication.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/config/arguments.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/config/arguments.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/dialog/editor.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/dialog/editor.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/mainwindowtk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/mainwindowtk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/menutk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/menutk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/toolbarttk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/toolbarttk.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/basetk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/basetk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/containertk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/containertk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/notetk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/notetk.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/i18n/__init__.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/i18n/__init__.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_floating.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_floating.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_guides.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/thirdparty/tk3rdparty/aui_ttk/ttkframemanager_guides.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -871,14 +859,6 @@
       <option name="presentableId" value="Default" />
       <updated>1719646752457</updated>
     </task>
-    <task id="LOCAL-00950" summary="fix: refactor presentation method in Noteviewer to return base viewer presentation">
-      <option name="closed" value="true" />
-      <created>1795454676203</created>
-      <option name="number" value="00950" />
-      <option name="presentableId" value="LOCAL-00950" />
-      <option name="project" value="LOCAL" />
-      <updated>1795454676204</updated>
-    </task>
     <task id="LOCAL-00951" summary="Je propose trois corrections ciblées :&#10;1.&#10;tasktk.py — dans isTreeViewer(), utiliser presentation().treeMode() seulement si la présentation expose treeMode; sinon, lire le réglage treemode. Ça couvre le démarrage avant création de la présentation, sans comparer à [] ni retourner None.&#10;2.&#10;mixintk.py — faire retourner à hasFilter() la combinaison des filtres de catégories et de tâches (super().hasFilter() or ...), en vérifiant que la présentation expose hasFilter() pendant l’initialisation.&#10;3.&#10;efforttk.py — retirer la garde hasattr(self, &quot;presentation&quot;), qui est toujours vraie pour une méthode de classe et ne protège pas contre une présentation vide. La méthode doit toujours retourner un tuple de commandes, comme attendu par l’assemblage de la barre d’outils.&#10;Je laisserais basetk.py inchangé pour l’instant : son fallback à [] permet à isTreeViewer() de gérer l’initialisation, même si on pourrait ensuite remplacer ce fallback par un mécanisme d’état plus explicite.">
       <option name="closed" value="true" />
       <created>1795455129556</created>
@@ -1263,7 +1243,15 @@
       <option name="project" value="LOCAL" />
       <updated>1796130681354</updated>
     </task>
-    <option name="localTasksCounter" value="999" />
+    <task id="LOCAL-00999" summary="fix: refactor Noteviewer presentation method to return correct sorter and update related methods&#10;&#10;Essais de résolution des quelques coquilles !">
+      <option name="closed" value="true" />
+      <created>1796137258966</created>
+      <option name="number" value="00999" />
+      <option name="presentableId" value="LOCAL-00999" />
+      <option name="project" value="LOCAL" />
+      <updated>1796137258966</updated>
+    </task>
+    <option name="localTasksCounter" value="1000" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
