@@ -47,20 +47,24 @@ class CategorizableContainer(base.Collection):
     @patterns.eventSource
     def extend(self, items, event=None):
         log.info(
-            f"CategorizableContainer.extend: pour {self}, items : {items}."
+            "CategorizableContainer.extend: pour %s, items : %s.",
+            self, items,
         )
         super().extend(items, event=event)
         log.debug(
-            f"CategorizableContainer.extend : ajoute {items} à {super()} avec event={event}."
+            "CategorizableContainer.extend : ajoute %s à %s avec event=%.",
+            items, super(), event,
         )
         for item in self._compositesAndAllChildren(items):
             for category in item.categories():
                 log.debug(
-                    f"CategorizableContainer.extend : ajoute le catégorisable {item} à {category} avec event={event}."
+                    "CategorizableContainer.extend : ajoute le catégorisable %s à %s avec event=%s.",
+                    item, category, event,
                 )
                 category.addCategorizable(item, event=event)
         log.info(
-            f"CategorizableContainer.extend: après traitement de {self}, items : {items} !"
+            "CategorizableContainer.extend: après traitement de %s, items : %s !",
+            self, items
         )
 
     @patterns.eventSource

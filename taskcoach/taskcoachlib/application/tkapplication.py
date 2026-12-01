@@ -76,14 +76,14 @@ import calendar
 # Notez que ces modules sont supposés avoir été mis à jour pour fonctionner
 # avec tkinter.
 from taskcoachlib import (
-    # i18n,
+    i18n,
     meta,
     operating_system,
     patterns,
     # persistencetk,
 )
 from taskcoachlib.persistence import taskfile, autosaver
-# from taskcoachlib.i18n import _
+from taskcoachlib.i18n import _
 from taskcoachlib.application.interface import ApplicationInterface
 from taskcoachlib.config.settings import Settings
 from taskcoachlib.domain import date
@@ -383,6 +383,7 @@ class TkinterApplication(
 
         # Initialisation des réglages
         self.__init_config(loadSettings)
+        # La réactivation linguistique doit se faire après l'initialisation des paramètres, avant la création des menus et des dialogues.
         self.__init_language()
         self.__init_domain_objects()
         self.__init_application()
@@ -547,8 +548,9 @@ class TkinterApplication(
         log.info("init_config : passé avec succès !")
 
     def __init_language(self):
-        # i18n.Translator(self.determine_language(self._options, self.settings))  # Problème import wx
-        pass
+        """ Initialisation de la langue de l'application."""
+        i18n.Translator(self.determine_language(self._options, self.settings))  # Problème import wx
+        # pass
 
     @staticmethod
     def determine_language(options, settings, locale=locale):

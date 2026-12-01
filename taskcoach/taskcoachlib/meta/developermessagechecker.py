@@ -95,7 +95,7 @@ class DeveloperMessageChecker(threading.Thread):
         dialog = self.__create_dialog(message, url)
         if get_gui() == "wx":
             dialog.Show(show)
-        elif get_gui()  == "tk":
+        elif get_gui() == "tk":
             if show:
                 dialog.deiconify()
             else:

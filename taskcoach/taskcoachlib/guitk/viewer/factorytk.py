@@ -137,7 +137,7 @@ def supportedViewerClasses():
         categorytk.Categoryviewer,
 
         # À activer après validation de leur conversion :
-        # notetk.Noteviewer,
+        notetk.Noteviewer,
         # tasktk.TaskStatsViewer,
         # tasktk.SquareTaskViewer,
         # tasktk.TimelineViewer,

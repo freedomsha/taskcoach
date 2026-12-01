@@ -71,7 +71,7 @@ class VersionChecker(threading.Thread):
             wx.CallAfter(self.showDialog, dialog, latestVersion, message)
         elif get_gui() == "tk":
             import tkinter as tk
-            tk.after_idle(self.showDialog, dialog, latestVersion, message)
+            tk.Tk.after_idle(self.showDialog, dialog, latestVersion, message)
 
     def showDialog(self, VersionDialog, latestVersion, message=""):
         if get_gui() == "wx":

@@ -84,10 +84,15 @@ class NoteOwner(object, metaclass=owner.DomainObjectOwnerMetaclass):
     # (notes dans ce cas) fournies par la métaclasse.
     """Classe Mixin pour les (autres) objets de domaine pouvant contenir des notes.
 
-    NoteOwner est une classe mixin qui peut être utilisée pour les objets de domaine qui peuvent posséder des notes.
-    En utilisant la métaclasse DomainObjectOwnerMetaclass, NoteOwner bénéficie de fonctionnalités de gestion des objets possédés, ce qui facilite l'ajout et la suppression de notes associées à ces objets de domaine.
+    NoteOwner est une classe mixin qui peut être utilisée pour les objets de
+    domaine qui peuvent posséder des notes.
+    En utilisant la métaclasse DomainObjectOwnerMetaclass,
+    NoteOwner bénéficie de fonctionnalités de gestion des objets possédés,
+    ce qui facilite l'ajout et la suppression de notes associées à ces objets de domaine.
 
-    Les classes qui héritent de NoteOwner sont surtout Task et Category, mais d'autres classes de domaine pourraient également en bénéficier si elles ont besoin de gérer des notes associées.
+    Les classes qui héritent de NoteOwner sont surtout Task et Category,
+    mais d'autres classes de domaine pourraient également en bénéficier
+    si elles ont besoin de gérer des notes associées.
     """
 
     # __metaclass__ = base.DomainObjectOwnerMetaclass

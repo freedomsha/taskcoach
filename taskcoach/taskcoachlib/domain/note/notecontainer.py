@@ -16,8 +16,11 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import logging
 import uuid
 from taskcoachlib.domain import categorizable
+
+log = logging.getLogger(__name__)
 
 
 class NoteContainer(categorizable.CategorizableContainer):
@@ -39,6 +42,12 @@ class NoteContainer(categorizable.CategorizableContainer):
 
     # pass
     def __init__(self, *args, **kwargs):
+        log.debug(
+            "NoteContainer.__init__ : Initialisation de NoteContainer"
+            " via CategorizableContainer avec args=%s et kwargs=%s.",
+            args, kwargs,
+        )
         super().__init__(*args, **kwargs)
         # self._note = None
         self.id = str(uuid.uuid4())
+        log.debug("NoteContainer.__init__ : initialisé avec l'id %s !", self.id)

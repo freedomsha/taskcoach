@@ -37,7 +37,7 @@ class SnarlNotifier(AbstractNotifier):
         # Hum. Snarl needs a file.
         fd, filename = tempfile.mkstemp(".png")
         os.close(fd)
-        # bitmap.SaveFile(filename, wx.BITMAP_TYPE_PNG)
+        # bitmap.SaveFile(filename, wx.BITMAP_TYPE_PNG)  # TODO : à réintégrer sans wx ou à condition
         try:
             # snarl.snShowMessage(
             #     title.encode("UTF-8"),

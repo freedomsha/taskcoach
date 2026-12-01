@@ -16,7 +16,10 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import logging
 from taskcoachlib import patterns
+
+log = logging.getLogger(__name__)
 
 
 class Collection(patterns.CompositeSet):
@@ -47,5 +50,6 @@ class Collection(patterns.CompositeSet):
         """
         for domainObject in self:
             if domainObjectId == domainObject.id():
+                log.debug("Collection.getObjectById : objet %s trouvé avec l'ID %s.", domainObject, domainObjectId)
                 return domainObject
         raise IndexError

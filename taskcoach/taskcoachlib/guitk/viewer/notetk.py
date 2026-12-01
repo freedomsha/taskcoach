@@ -167,7 +167,7 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
                      basetk.TreeViewer):
     # + ABC ?
     """
-    Vue des notes pour Tkinter.
+    Vue de base des notes pour Tkinter.
     """
     SorterClass = note.NoteSorter
     defaultTitle = _("Notes")
@@ -535,10 +535,14 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
         """
         Charge les données de notes dans le Treeview.
         """
+        # Efface-détruit
         self.tree.delete(*self.tree.get_children())
+        # Instancier la liste de notes associées à l'attachement.
         notes = self.taskFile.notes()
         for note_obj in notes:
-            values = (note_obj.subject, note_obj.description, str(note_obj.created), str(note_obj.modified))
+            # values = (note_obj.subject, note_obj.description, str(note_obj.created) or "", str(note_obj.modified))
+            values = (note_obj.subject(), note_obj.description(), str(note_obj.creationDateTime()), str(note_obj.modificationDateTime()))
+            # Ajoute chaque note au Treeview
             self.tree.insert("", "end", text=str(id(note_obj)), values=values)
 
     def createColumns(self) -> List[uicommand.base_uicommandtk.UICommand]:
@@ -574,42 +578,49 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
     def isShowingNotes(self) -> bool:  # Comme wxpython
         return True
 
-    # S'agit-il de la variante de curselectionIsInstanceOf ?
-    # def curselection(self) -> List[domain.note]:
-    def curselection(self):
-        """
-        Retourne la sélection actuelle. Simulation.
-        """
-        # return [self.taskFile.notes()[0]]
-        # CORRECTION : On ne peut pas utiliser [0] sur self.taskFile.notes()
-        # car c'est un 'NoteContainer', pas une liste.
-        # A la place, nous utilisons self.presentation() qui renvoie le NoteSorter,
-        # qui lui est itérable (se comporte comme une liste).
+    # # S'agit-il de la variante de curselectionIsInstanceOf ?
+    # # def curselection(self) -> List[domain.note]:
+    # def curselection(self):
+    #     """
+    #     Retourne la sélection actuelle. Simulation.
+    #     """
+    #     # return [self.taskFile.notes()[0]]
+    #     # CORRECTION : On ne peut pas utiliser [0] sur self.taskFile.notes()
+    #     # car c'est un 'NoteContainer', pas une liste.
+    #     # A la place, nous utilisons self.presentation() qui renvoie le NoteSorter,
+    #     # qui lui est itérable (se comporte comme une liste).
+    #
+    #     try:
+    #         # # self.presentation() est surchargée par la classe Noteviewer
+    #         # # et renvoie le NoteSorter.
+    #         # presentation_data = self.presentation()
+    #         presentation_data = list(self.presentation())
+    #
+    #         # statusMessages() a besoin d'une liste (pour len()),
+    #         # donc nous simulons en renvoyant le premier élément dans une liste.
+    #         if presentation_data and len(presentation_data) > 0:
+    #             return [presentation_data[0]]
+    #
+    #     except Exception as e:
+    #         # Si self.presentation() échoue ou est vide pendant l'initialisation
+    #         # pass
+    #         log.error("BaseNoteViewer.curselection Failed to retrieve note selection: %s", e)
+    #
+    #     # Toujours renvoyer une liste vide si rien n'est sélectionné ou trouvé
+    #     return []
+    #     # Sinon :
+    #     return super().curselection()
 
-        try:
-            # self.presentation() est surchargée par la classe Noteviewer
-            # et renvoie le NoteSorter.
-            presentation_data = self.presentation()
-
-            # statusMessages() a besoin d'une liste (pour len()),
-            # donc nous simulons en renvoyant le premier élément dans une liste.
-            if presentation_data and len(presentation_data) > 0:
-                return [presentation_data[0]]
-
-        except Exception as e:
-            # Si self.presentation() échoue ou est vide pendant l'initialisation
-            # pass
-            log.error("BaseNoteViewer.curselection Failed to retrieve note selection: %s", str(e))
-
-        # Toujours renvoyer une liste vide si rien n'est sélectionné ou trouvé
-        return []
-
-    # def presentation(self) -> List[domain.note]:
-    def presentation(self):
-        """
-        Retourne la liste complète des notes. Simulation.
-        """
-        return self.taskFile.notes()
+    # # def presentation(self) -> List[domain.note]:
+    # def presentation(self):
+    #     """
+    #     Retourne la liste complète des notes.
+    #     """
+    #     # return self.taskFile.notes()  # Cette méthode est incompatible avec SortableViewerMixin, car elle retourne directement le conteneur brut.
+    #     # TODO: Il faut certainement la remplacer par :
+    #     #  Mais cette correction ne fonctionnera que si createSorter()
+    #     #  existe réellement sur la classe concernée.
+    #     return self.createSorter(self.domainObjectsToView())
 
     def statusMessages(self) -> Tuple[str, str]:
         """
@@ -661,6 +672,9 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
         """
         return "noteviewer"
 
+    def createSorter(self, collection):
+        return note.sorter.NoteSorter(collection)
+
 
 # **Classe abstraite :**
 # La classe hérite de `ABC` (et potentiellement d'autres classes abstraites comme `BaseNoteViewer` ou `mixintk.FilterableViewerForCategorizablesMixin`). Ces classes parent contiennent des méthodes marquées avec `@abstractmethod`, indiquant qu'elles doivent être implémentées dans toute sous-classe non abstraite. `Noteviewer`
@@ -676,29 +690,33 @@ class Noteviewer(mixintk.FilterableViewerForCategorizablesMixin, BaseNoteViewer)
     """
     # Assurez-vous que SorterClass est bien la classe NoteSorter que vous avez convertie
     SorterClass = note.sorter.NoteSorter
+    defaultTitle = _("Notes")
+    defaultBitmap = "note_icon"
 
     # def presentation(self):
     #     """
     #     Surcharge la méthode pour s'assurer que le trieur (Sorter) est créé et retourné.
-    #
-    #     Retourne la présentation courante gérée par le viewer de base.
     #     """
-    #     # if not hasattr(self, '_sorter') or self._sorter is None:
-    #     #     # self.domainObjectsToView() retourne l'objet NoteContainer
-    #     #     # SorterClass est NoteSorter (défini plus haut dans la classe)
-    #     #     container = self.domainObjectsToView()
-    #     #     self._sorter = self.SorterClass(container, **self.sorterOptions())
-    #     #     # Le trieur doit également s'enregistrer pour observer les changements
-    #     #     # du conteneur (NoteContainer) pour mettre à jour la vue si nécessaire.
-    #     # return self._sorter
-    #     return basetk.Viewer.presentation(self)
+    #     # Retourne la présentation courante gérée par le viewer de base.
+    #     # """
+    #     # # if not hasattr(self, '_sorter') or self._sorter is None:
+    #     # #     # self.domainObjectsToView() retourne l'objet NoteContainer
+    #     # #     # SorterClass est NoteSorter (défini plus haut dans la classe)
+    #     # #     container = self.domainObjectsToView()
+    #     # #     self._sorter = self.SorterClass(container, **self.sorterOptions())
+    #     # #     # Le trieur doit également s'enregistrer pour observer les changements
+    #     # #     # du conteneur (NoteContainer) pour mettre à jour la vue si nécessaire.
+    #     # # return self._sorter
+    #     # return basetk.Viewer.presentation(self)
+    #     return self.createSorter(self.domainObjectsToView())
 
     # La méthode createSorter doit retourner le Sorter
     # Si vous n'avez pas cette méthode, le mixin la fournit par défaut.
     # Surchargez-la si le mixin par défaut ne fonctionne pas :
-    # def createSorter(self, collection):
-    #     """Crée un trieur pour organiser la présentation."""
-    #     return self.SorterClass(collection, **self.sorterOptions())
+    def createSorter(self, collection):
+        """Crée un trieur pour organiser la présentation."""
+        # return self.SorterClass(collection, **self.sorterOptions())
+        return self.SorterClass(collection)
     #
     # def bitmap(self):
     #     """
@@ -744,7 +762,11 @@ class Noteviewer(mixintk.FilterableViewerForCategorizablesMixin, BaseNoteViewer)
     #     Retourne un booléen indiquant si cet objet est un conteneur de visionneuse.
     #     """
     #     return True
-    pass
+
+    @classmethod
+    def settingsSection(cls):
+        return "noteviewer"
+    # pass
 
 
 # if __name__ == '__main__':
