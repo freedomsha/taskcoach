@@ -16,10 +16,27 @@ from .aui_tk_constants import (
 
 @dataclass(frozen=True)
 class DockTarget:
-    """Destination : groupe global, ou insertion avant/après un panneau."""
+    """Destination d'un panneau lors d'un déplacement.
+
+    Destination : groupe global, ou insertion avant/après un panneau.
+
+    direction:
+        Direction AUI de destination.
+
+    anchor:
+        Panneau de référence pour une insertion locale.
+
+    before:
+        Insertion avant ou après le panneau de référence.
+
+    split_direction:
+        Direction graphique d'une nouvelle séparation
+        autour du panneau central.
+    """
     direction: int
     anchor: object = None
     before: bool = False
+    split_direction: int | None = None
 
 
 def _rect(widget):
@@ -178,11 +195,47 @@ class DockingGuides:
                 add(self._guide_rect(*positions[arrow]), DockTarget(direction), arrow, host)
 
         anchor, bounds = self._local_anchor(pane, host, x, y)
-        if anchor is None or not self._allowed(pane, anchor.dock_direction):
+        # if anchor is None or not self._allowed(pane, anchor.dock_direction):
+        #     return targets
+        if anchor is None:
+            return targets
+        if (
+                anchor.dock_direction != AUI_DOCK_CENTER
+                and not self._allowed(pane, anchor.dock_direction)
+        ):
             return targets
         l, t, r, b = bounds
         ax, ay = (l + r) // 2, (t + b) // 2
         gap = 38
+        if anchor.dock_direction == AUI_DOCK_CENTER:
+            offsets = (
+                (-gap, 0, "left", AUI_DOCK_LEFT),
+                (gap, 0, "right", AUI_DOCK_RIGHT),
+                (0, -gap, "top", AUI_DOCK_TOP),
+                (0, gap, "bottom", AUI_DOCK_BOTTOM),
+            )
+
+            for dx, dy, arrow, direction in offsets:
+                if not self._allowed(pane, direction):
+                    continue
+
+                add(
+                    self._guide_rect(ax + dx, ay + dy),
+                    DockTarget(
+                        direction=direction,
+                        anchor=anchor,
+                        before=direction in (
+                            AUI_DOCK_LEFT,
+                            AUI_DOCK_TOP,
+                        ),
+                        split_direction=direction,
+                    ),
+                    arrow,
+                    bounds,
+                )
+
+            return targets
+        # Calcul des orientations
         horizontal = anchor.dock_direction in (AUI_DOCK_TOP, AUI_DOCK_BOTTOM)
         offsets = ((-gap, 0, 'left'), (gap, 0, 'right')) if horizontal else (
             (0, -gap, 'top'), (0, gap, 'bottom'))
@@ -190,6 +243,65 @@ class DockingGuides:
             add(self._guide_rect(ax + dx, ay + dy),
                 DockTarget(anchor.dock_direction, anchor, index == 0), arrow, bounds)
         return targets
+
+    def _split_center(self, pane, target):
+        """Insère un panneau autour d'un panneau central unique.
+
+        Crée une couche intérieure réservée au nouveau dock.
+        Les couches périphériques sont décalées vers l'extérieur
+        afin de préserver leur disposition relative.
+
+        La perspective reste exprimée dans le format wxAUI.
+        """
+        anchor = target.anchor
+        direction = target.split_direction
+        panes = list(self.manager._panes)
+
+        if (
+                anchor not in panes
+                or anchor is pane
+                or anchor.IsFloating()
+                or not anchor.IsShown()
+                or anchor.dock_direction != AUI_DOCK_CENTER
+        ):
+            return False
+
+        if not self._allowed(pane, direction):
+            return False
+
+        # Cette première implémentation traite un centre unique.
+        # Plusieurs panneaux centraux nécessiteront une autre
+        # stratégie de traduction des coordonnées AUI.
+        centers = [
+            other
+            for other in panes
+            if other is not pane
+               and other.dock_direction == AUI_DOCK_CENTER
+        ]
+
+        if len(centers) != 1:
+            return False
+
+        # Libérer la couche 0 pour le nouveau dock intérieur.
+        # Inclure les panneaux masqués ou flottants afin de
+        # conserver leurs coordonnées lors de leur réaffichage.
+        for other in panes:
+            if (
+                    other is not pane
+                    and other.dock_direction != AUI_DOCK_CENTER
+                    and not other.IsToolbar()
+                    and other.name not in self.CHROME
+            ):
+                other.Layer(other.dock_layer + 1)
+
+        pane.Direction(direction)
+        pane.Layer(0)
+        pane.Row(0)
+        pane.Position(0)
+
+        self.manager.DockPane(pane)
+
+        return True
 
     def update(self, pane, x, y):
         """Actualise les guides et renvoie la destination effectivement survolée."""
@@ -244,6 +356,8 @@ class DockingGuides:
 
     def _apply(self, pane, target):
         """Traduit une destination vers les coordonnées AUI historiques."""
+        if target.split_direction is not None:
+            return self._split_center(pane, target)
         direction, anchor = target.direction, target.anchor
         if not self._allowed(pane, direction):
             return False
