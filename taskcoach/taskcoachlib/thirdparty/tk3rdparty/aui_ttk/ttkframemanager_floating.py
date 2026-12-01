@@ -63,7 +63,7 @@ class TtkFloatingFrame(tk.Toplevel):
             pane: Descripteur du panneau à afficher dans cette fenêtre.
         """
         super().__init__(parent)
-        self.manager = manager
+        self.manager = manager  # Ancien owner_mgr
         self.pane = pane
         self._content = None
         self.title(getattr(pane, "caption", "") or getattr(pane, "name", "Panneau"))
@@ -131,4 +131,5 @@ class TtkFloatingFrame(tk.Toplevel):
         self.manager.DockPane(self.pane)
 
 
+# Compatibilité avec les anciens imports.
 AuiFloatingFrame = TtkFloatingFrame

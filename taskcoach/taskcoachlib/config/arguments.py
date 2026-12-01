@@ -107,7 +107,8 @@ class ApplicationArgumentParser:
         self.parser.add_argument(
             "-p",
             "--po",
-            nargs=1,
+            # nargs=1,  # argparse renvoie une liste à cause de nargs=1,
+            # et TkinterApplication la transmet à Translator, qui appelle language.endswith(".po").
             dest="pofile",
             action="store",
             help="Use the specified POFILE for translation of the GUI.",

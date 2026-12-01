@@ -1278,9 +1278,10 @@ class FileQuit(base_uicommandtk.UICommand):
         if app_instance:
             # # app_instance.quit()  # Termine proprement l'application
             # app_instance.quitApplication()  # Or cette méthode retourne True,
+            app_instance.quitApplication(force=False)  # Or cette méthode retourne True,
             # mais ne détruit pas elle-même la fenêtre principale.
             # Je privilégierais une seule porte d'entrée pour la fermeture :
-            self.mainWindow().onClose()
+            self.mainWindow().onClose(explicit_quit=True)
         else:
             log.error("Impossible d'obtenir l'instance de TkinterApplication.")
 
@@ -1308,10 +1309,12 @@ class FileExit(IOCommand):
         log.info(f"FileExit.doCommand appelée pour {self.menuText}.")
         from taskcoachlib.application import TkinterApplication
 
+        # Conserver la confirmation des modifications non enregistrées.
         # # self.app.quitApplication()
         # self.mainWindow().quitApplication()
-        # TkinterApplication.getInstance().quitApplication()
-        self.mainWindow().onClose()
+        TkinterApplication.getInstance().quitApplication(force=False)
+        # Fermeture
+        self.mainWindow().onClose(explicit_quit=True)
 
 
 # --- Commands for Edit Menu ---
@@ -5753,7 +5756,7 @@ class DialogCommand(base_uicommandtk.UICommand):
         # self.dialog.Show()
         self.dialog.withdraw()
 
-    def onClose(self, event=None):
+    def onClose(self, explicit_quit=False, event=None):
         """
         Gère la fermeture de la boîte de dialogue.
 
@@ -5762,6 +5765,7 @@ class DialogCommand(base_uicommandtk.UICommand):
         - Propage l'événement pour un traitement ultérieur (si nécessaire).
 
         Args :
+            explicit_quit : Attribut pour réserver le masquage à la fermeture ordinaire.
             event : L'événement de fermeture ou de bouton de la boîte de dialogue.
         """
         self.closed = True

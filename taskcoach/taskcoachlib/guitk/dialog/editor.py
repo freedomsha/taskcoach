@@ -1811,8 +1811,10 @@ class AttachmentsPage(PageWithViewer):
         # 2. Création et retour du Viewer
         return LocalAttachmentViewer(
             self,  # Parent (la page elle-même)
-            taskFile,
-            settings,
+            # taskFile,
+            taskFile=taskFile,
+            # settings,
+            settings=settings,
             settingsSection=settingsSection,
             use_separate_settings_section=False,
             owner=item,  # Passage de l'objet propriétaire au viewer

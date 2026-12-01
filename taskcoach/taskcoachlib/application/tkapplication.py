@@ -568,6 +568,10 @@ class TkinterApplication(
                 language = None
         if not language:
             language = "en_US"
+        log.info(
+            "TkinterApplication.determine_language : retourne le language %s",
+            language,
+        )
         return language
 
     def __init_domain_objects(self):

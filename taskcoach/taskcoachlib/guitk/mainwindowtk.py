@@ -952,6 +952,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         # Logique spécifique à AUI/wxPython réimplémentée pour Tkinter.
         try:
             for viewer_type in factorytk.viewerTypes():
+                # for viewer_type in factorytk.supportedViewerClasses():
                 if hasattr(self, 'viewer_container'):
                     count = len([v for v in self.viewer_container if v.__class__.__name__.lower() == viewer_type])
                 else:

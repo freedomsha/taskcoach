@@ -320,7 +320,13 @@ class ViewerContainer(ttk.LabelFrame):
             current_index + offset
         ) % len(visible_viewers)
 
-        self.activateViewer(self.viewers[new_index])
+        # self.activateViewer(self.viewers[new_index])
+        # Ctrl+Page suivante peut activer un visualiseur masqué.
+        # advanceSelection() calcule l’index dans visible_viewers,
+        # puis l’applique à self.viewers. Un test isolé a confirmé qu’avec
+        # Tâches, Efforts masqué et Catégories, le raccourci
+        # depuis Tâches active Efforts.
+        self.activateViewer(visible_viewers[new_index])
 
     def isViewerContainer(self):
         """Indique s'il s'agit d'un conteneur de visionneuse."""

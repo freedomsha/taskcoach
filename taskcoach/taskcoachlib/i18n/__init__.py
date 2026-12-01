@@ -69,6 +69,7 @@ class Translator(metaclass=patterns.Singleton):
             language, pyFilename
         )  # imp déprécié. Remplacer par importlib.machinery.SourceFileLoader
         os.remove(pyFilename)
+        module.exec_module(module)
         return module, language
 
     # @staticmethod

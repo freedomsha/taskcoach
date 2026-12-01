@@ -423,7 +423,8 @@ class Viewer(tk.Frame, patterns.Observer):
         for popupMenu in self._popupMenus:
             if popupMenu:
                 popupMenu.clearMenu()  # A adapter si la classe menu est conservée
-                popupMenu.Destroy()
+                # popupMenu.Destroy()  # Version wxPython à convertir
+                popupMenu.destroy()  # C'est mieux.
                 # pass
         pub.unsubscribe(self.onBeginIO, "taskfile.aboutToRead")
         pub.unsubscribe(self.onBeginIO, "taskfile.aboutToClear")

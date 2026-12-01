@@ -6,6 +6,7 @@ Leur hit-test utilise les coordonnées écran, pas le widget sous la souris.
 Les placements relatifs suivent l'orientation réelle du groupe cible.
 """
 from dataclasses import dataclass
+from typing import Optional
 import tkinter as tk
 
 from .aui_tk_constants import (
@@ -36,7 +37,8 @@ class DockTarget:
     direction: int
     anchor: object = None
     before: bool = False
-    split_direction: int | None = None
+    # split_direction: int | None = None  # déclenche un TypeError à l’import sous Python 3.8 et 3.9,
+    split_direction: Optional[int] = None
 
 
 def _rect(widget):

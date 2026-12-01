@@ -692,7 +692,8 @@ class MainToolBar(ToolBar):
         # self.Bind(
         #     wx.EVT_SIZE, self._OnSize
         # )  # Je pense qu'il y a une erreur ici !
-        self.parent.bind("<Configure>", self._OnSize)
+        # self.parent.bind("<Configure>", self._OnSize)
+        # Le canvas de AuiToolBar possède déjà sa propre liaison <Configure>, qui appelle OnPaint() quand sa taille change.
         self._is_resizing = False
         self._resize_timer = None
         self._resize_delay_ms = 50  # régler si nécessaire

@@ -664,13 +664,16 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
     def newSubItemCommandClass(self) -> Type[command.NewSubNoteCommand]:  # Comme wxpython
         return command.NewSubNoteCommand
 
-    @classmethod
-    def settingsSection(cls) -> str:
-        """
-        Retourne la section de paramétrage de la vue.
-        Cette méthode de classe est utilisée par la fabrique de visionneuses.
-        """
-        return "noteviewer"
+    # @classmethod
+    # def settingsSection(cls) -> str:
+    #     """
+    #     Retourne la section de paramétrage de la vue.
+    #     Cette méthode de classe est utilisée par la fabrique de visionneuses.
+    #     """
+    #     return "noteviewer"
+    # Hérite directement de Viewer.settingsSection(self),
+    # qui utilise la section configurée et ajoute le numéro d’instance.
+    # Les deux panneaux auront ainsi les noms noteviewer et noteviewer1.
 
     def createSorter(self, collection):
         return note.sorter.NoteSorter(collection)
@@ -763,10 +766,13 @@ class Noteviewer(mixintk.FilterableViewerForCategorizablesMixin, BaseNoteViewer)
     #     """
     #     return True
 
-    @classmethod
-    def settingsSection(cls):
-        return "noteviewer"
-    # pass
+    # @classmethod
+    # def settingsSection(cls):
+    #     return "noteviewer"
+    # # pass
+    # Hérite directement de Viewer.settingsSection(self),
+    # qui utilise la section configurée et ajoute le numéro d’instance.
+    # Les deux panneaux auront ainsi les noms noteviewer et noteviewer1.
 
 
 # if __name__ == '__main__':

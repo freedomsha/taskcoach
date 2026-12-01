@@ -63,9 +63,14 @@ from taskcoachlib.guitk.uicommand import (
     settings_uicommandtk,
 )  # Ceci doit être converti
 from taskcoachlib.guitk.viewer import categorytk, efforttk, notetk, tasktk
-from taskcoachlib.guitk.viewer.factorytk import (
-    supportedViewerClasses,
-)
+# from taskcoachlib.guitk.viewer.factorytk import (
+#     supportedViewerClasses,
+# )  # Un import circulaire peut bloquer le démarrage.
+# # Si factorytk est chargé en premier, il importe categorytk, qui charge menutk.
+# # Le menu tente alors d’importer supportedViewerClasses depuis factorytk
+# # avant que la fonction soit définie, ce qui lève ImportError.
+# # Déplace cet import dans ViewViewerMenu.__init__(),
+# # juste avant l’appel à supportedViewerClasses().
 from pubsub import (
     pub,
 )  # Ceci doit être converti ou remplacé par un autre mécanisme
@@ -1707,7 +1712,9 @@ class ViewViewerMenu(Menu):
         except ImportError:
             pass
         # self.appendUICommands(*viewViewerCommands)
-
+        from taskcoachlib.guitk.viewer.factorytk import (
+            supportedViewerClasses,
+        )  # Déplacé de l'import général !
         supported = supportedViewerClasses()
 
         self.appendUICommands(
@@ -2193,7 +2200,8 @@ class StartEffortForTaskMenu(DynamicMenu):
         # log.info("Initialisation du menu contextuel : %s", self.__class__.__name__)
 
         self.tasks = tasks
-        super().__init__(taskBarIcon, parentMenu, labelInParentMenu)
+        # super().__init__(taskBarIcon, parentMenu, labelInParentMenu)
+        super().__init__(taskBarIcon, taskBarIcon.winfo_toplevel(), parentMenu=parentMenu, labelInParentMenu=labelInParentMenu)
         log.info(
             "StartEffortForTaskMenu : Menu début d'effort de tâche créé !"
         )
@@ -2227,6 +2235,7 @@ class StartEffortForTaskMenu(DynamicMenu):
             self.addMenuItemForTask(trackableRootTask, self)
 
     def addMenuItemForTask(self, task, menuItem):  # pylint: disable=W0621
+        """Ajoute un élément de menu pour une tâche donnée."""
         uiCommand = uicommand.EffortStartForTask(
             task=task, taskList=self.tasks
         )
