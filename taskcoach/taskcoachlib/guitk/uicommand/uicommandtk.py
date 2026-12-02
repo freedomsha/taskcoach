@@ -280,6 +280,7 @@ def _show_dialog(dialog_window):
 
 def _close_application(main):
     """Déclenche un seul parcours de fermeture."""
+    # self.mainWindow().onClose(explicit_quit=True)
     close = getattr(main, "onClose", None)
     if callable(close):
         try:
@@ -1041,7 +1042,7 @@ class FileExportCommand(IOCommand, settings_uicommandtk.SettingsCommand):
                 super().on_ok()
                 self.result = viewer, options
 
-        export_dialog = ExportDialogWithResult(main, self.settings, main)
+        export_dialog = ExportDialogWithResult(main.root, self.settings, main)
         if export_dialog.result is not None:
             viewer, options = export_dialog.result
             return self.exportFunction()(viewer, **options)
@@ -1284,7 +1285,8 @@ class FileImportCSV(IOCommand):
         parent = self.mainWindow()
         title = _("Import CSV")
         filename = filedialog.askopenfilename(
-            parent=parent, title=title, filetypes=[(_("CSV files"), "*.csv")]
+            # parent=parent, title=title, filetypes=[(_("CSV files"), "*.csv")]
+            parent=parent.root, title=title, filetypes=[(_("CSV files"), "*.csv")]
         )
         if not filename:
             return

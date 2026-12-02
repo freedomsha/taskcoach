@@ -31,21 +31,40 @@ avec ce programme. Si ce n'est pas le cas, consultez <http://www.gnu.org/license
 # La gestion des événements onViewerChanged est maintenant implémentée
 # via une liaison <<ComboboxSelected>> pour mettre à jour dynamiquement les colonnes affichées.
 #
-# L'exemple à la fin du fichier vous permet de tester la fenêtre de dialogue d'exportation HTML.
+# L'exemple à la fin du fichier vous permet de tester la fenêtre de dialogue
+# d'exportation HTML.
 
-#  Le fichier export.py de base définit plusieurs contrôles réutilisables (ViewerPicker, ColumnPicker, SelectionOnlyCheckBox, etc.) ainsi que les dialogues spécifiques à chaque format d'exportation.
+#  Le fichier export.py de base définit plusieurs contrôles réutilisables
+#  (ViewerPicker, ColumnPicker, SelectionOnlyCheckBox, etc.)
+#  ainsi que les dialogues spécifiques à chaque format d'exportation.
 #
-# Votre version partielle, exporttk.py, a déjà posé les bases de la structure Tkinter. Je vais maintenant la compléter en ajoutant les classes de contrôle et les dialogues d'exportation manquants (CSV, iCalendar, Todo.txt, et les utilitaires de cases à cocher), en m'assurant que la gestion des options et la persistance des paramètres (options() et saveSettings()) sont correctement implémentées pour Tkinter.
+# Votre version partielle, exporttk.py, a déjà posé les bases de la structure Tkinter.
+# Je vais maintenant la compléter en ajoutant les classes de contrôle
+# et les dialogues d'exportation manquants (CSV, iCalendar, Todo.txt,
+# et les utilitaires de cases à cocher), en m'assurant que
+# la gestion des options et la persistance des paramètres (options()
+# et saveSettings()) sont correctement implémentées pour Tkinter.
 #
-# J'ai aussi ajouté des classes de simulation (MockSettings, MockWindow) pour que l'exemple d'utilisation à la fin du fichier soit fonctionnel et démontre l'interaction entre les contrôles.
+# J'ai aussi ajouté des classes de simulation (MockSettings, MockWindow)
+# pour que l'exemple d'utilisation à la fin du fichier soit fonctionnel
+# et démontre l'interaction entre les contrôles.
 
-# J'ai complété la conversion en incluant toutes les classes de contrôle et de dialogue présentes dans export.py.
+# J'ai complété la conversion en incluant toutes les classes de contrôle
+# et de dialogue présentes dans export.py.
 #
-#     Les contrôles SelectionOnlyCheckBox, SeparateDateAndTimeColumnsCheckBox et SeparateCSSCheckBox sont maintenant des composants Tkinter autonomes qui gèrent l'initialisation et la sauvegarde des paramètres (settings.getboolean/settings.setboolean).
+#     Les contrôles SelectionOnlyCheckBox, SeparateDateAndTimeColumnsCheckBox
+#     et SeparateCSSCheckBox sont maintenant des composants Tkinter autonomes
+#     qui gèrent l'initialisation et la sauvegarde des paramètres
+#     (settings.getboolean/settings.setboolean).
 #
-#     Les dialogues spécialisés (ExportAsCSVDialog, ExportAsICalendarDialog, ExportAsHTMLDialog, ExportAsTodoTxtDialog) sont implémentés et utilisent les contrôles complétés.
+#     Les dialogues spécialisés (ExportAsCSVDialog, ExportAsICalendarDialog,
+#     ExportAsHTMLDialog, ExportAsTodoTxtDialog) sont implémentés et
+#     utilisent les contrôles complétés.
 #
-#     L'intégration des événements (comme la mise à jour des colonnes lors du changement de viewer dans ExportAsCSVDialog et ExportAsHTMLDialog) est assurée par un callback direct dans la classe ViewerPicker, ce qui est une approche plus idiomatique en Tkinter.
+#     L'intégration des événements (comme la mise à jour des colonnes
+#     lors du changement de viewer dans ExportAsCSVDialog et ExportAsHTMLDialog)
+#     est assurée par un callback direct dans la classe ViewerPicker,
+#     ce qui est une approche plus idiomatique en Tkinter.
 
 # L'erreur TypeError: 'str' object is not callable se produit dans le constructeur de tk.Toplevel (la classe parente de ExportDialog) à cause de la façon dont Tkinter gère l'héritage et l'initialisation dans certaines versions de Python.
 #
@@ -417,8 +436,9 @@ class ExportDialog(tk.Toplevel):
 
     def activeViewer(self):
         """Retourne le viewer actuellement actif dans la fenêtre principale."""
-        # return self.window.viewer.activeViewer()
-        return self.window.activeViewer()
+        # # return self.window.viewer.activeViewer()
+        # return self.window.activeViewer()
+        return self.window.viewer_container.activeViewer()
 
     def options(self):
         """Retourne un dictionnaire contenant les options sélectionnées

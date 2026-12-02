@@ -240,10 +240,10 @@ class IOController(object):
     # def openAfterStart(self, commandLineArgs):
     def openAfterStart(self, commandLineArgs, earlyLockResult=None):
         """Open either the file specified on the command line, or the file
-            the user was working on previously, or none at all.
+        the user was working on previously, or none at all.
 
-            Ouvre le fichier spécifié en ligne de commande ou le dernier fichier
-            ouvert par l'utilisateur, ou aucun fichier du tout.
+        Ouvre le fichier spécifié en ligne de commande ou le dernier fichier
+        ouvert par l'utilisateur, ou aucun fichier du tout.
 
         Args :
             commandLineArgs (list): Liste d'arguments de ligne de commande.
@@ -680,11 +680,13 @@ class IOController(object):
             return False
 
     def mergeDiskChanges(self):
-        """La méthode mergeDiskChanges permet de fusionner les modifications apportées au fichier de tâches
+        """La méthode mergeDiskChanges permet de fusionner les modifications
+        apportées au fichier de tâches
         sur le disque avec le fichier courant.
 
         Si le fichier a été modifié depuis la dernière sauvegarde,
-        elle affiche une boîte de dialogue pour demander à l'utilisateur de confirmer la sauvegarde.
+        elle affiche une boîte de dialogue pour demander à l'utilisateur de
+        confirmer la sauvegarde.
         """
         self.__taskFile.mergeDiskChanges()
 
@@ -1187,11 +1189,13 @@ class IOController(object):
     def importCSV(self, **kwargs):
         """Importe des données au format CSV dans la tâche en cours d'édition.
 
-        Les données sont lues à partir d'un fichier CSV en utilisant la classe "CSVReader" de l'objet "persistence".
+        Les données sont lues à partir d'un fichier CSV en utilisant
+        la classe "CSVReader" de l'objet "persistence".
 
         Les tâches et les catégories sont stockées dans l'objet "self.__taskFile".
 
-        Les paramètres supplémentaires peuvent être passés à la méthode "read" de la classe "CSVReader".
+        Les paramètres supplémentaires peuvent être passés à la méthode "read"
+        de la classe "CSVReader".
         """
         persistence.CSVReader(
             self.__taskFile.tasks(), self.__taskFile.categories()

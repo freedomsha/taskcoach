@@ -42,10 +42,18 @@ class CSVReader(object):
         self.categoryList = categoryList
 
     def createReader(self, fp, dialect, hasHeaders):
+        """ Crée un lecteur CSV à partir d'un fichier ouvert,
+        d'un dialecte et d'une indication de présence d'en-têtes.
+
+        Args:
+            fp: Un objet de fichier ouvert pour la lecture.
+            dialect: Le dialecte CSV à utiliser.
+            hasHeaders: Indique si le fichier contient des en-têtes.
+        """
         reader = csv.reader(fp, dialect=dialect)
         if hasHeaders:
-            reader.next()  # TODO : how ?
-            # next(reader)
+            # reader.next()  # TODO : how ?
+            next(reader, None)
         return reader
 
     def read(self, **kwargs):
