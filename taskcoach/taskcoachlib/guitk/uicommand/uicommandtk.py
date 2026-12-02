@@ -1282,11 +1282,11 @@ class FileImportCSV(IOCommand):
         Ouvre une boîte de dialogue pour sélectionner un fichier CSV
         et lance l'importation.
         """
-        parent = self.mainWindow()
+        parent = self.mainWindow().root
         title = _("Import CSV")
         filename = filedialog.askopenfilename(
-            # parent=parent, title=title, filetypes=[(_("CSV files"), "*.csv")]
-            parent=parent.root, title=title, filetypes=[(_("CSV files"), "*.csv")]
+            parent=parent, title=title, filetypes=[(_("CSV files"), "*.csv")]
+            # parent=parent.root, title=title, filetypes=[(_("CSV files"), "*.csv")]
         )
         if not filename:
             return
@@ -1310,7 +1310,8 @@ class FileImportCSV(IOCommand):
                     return
                 valid, message = self.mappingPage.CanGoNext()
                 if not valid:
-                    messagebox.showinfo(title, message, parent=self)
+                    # messagebox.showinfo(title, message, parent=self)
+                    messagebox.showinfo(title, message, parent=parent)
                     return
                 self.result = self.GetOptions()
                 self.destroy()
