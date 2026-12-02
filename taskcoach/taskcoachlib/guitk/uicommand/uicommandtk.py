@@ -4868,7 +4868,7 @@ class EffortStart(
         return super().enabled(event) and any(
             not task.completed() and not task.isBeingTracked()
             for task in self.viewer.curselection()
-        )
+        )  # AttributeError: 'NoneType' object has no attribute 'completed'
 
 
 class EffortStartForEffort(

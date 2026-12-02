@@ -125,32 +125,37 @@ class ViewerPicker(ttk.Frame):
             side="left", padx=5, pady=5
         )
 
-        self.viewer_names = [v.name for v in self.exportable_viewers]
-        self.viewer_map = {v.title(): v for v in self.exportable_viewers}
-        initial_title = (
-            active_viewer.title()
+        # self.viewer_names = [v.name for v in self.exportable_viewers]
+        # self.viewer_map = {v.title(): v for v in self.exportable_viewers}
+        # initial_title = (
+        #     active_viewer.title()
+        #     if active_viewer in exportable_viewers
+        #     else exportable_viewers[0].title()
+        # )
+        initial_index = (
+            exportable_viewers.index(active_viewer)
             if active_viewer in exportable_viewers
-            else exportable_viewers[0].title()
+            else 0
         )
-        # self.viewer_var = tk.StringVar(value=self.active_viewer.name)
-        self.viewer_var = tk.StringVar(value=initial_title)
+
+        # # self.viewer_var = tk.StringVar(value=self.active_viewer.name)
+        # self.viewer_var = tk.StringVar(value=initial_title)
 
         self.combobox = ttk.Combobox(
             self,
-            textvariable=self.viewer_var,
-            # values=self.viewer_names, state="readonly")
-            values=list(self.viewer_map.keys()),
+            # textvariable=self.viewer_var,
+            values=[viewer.title() for viewer in self.exportable_viewers],
             state="readonly",
         )
         self.combobox.pack(side="left", fill="x", expand=True, padx=5, pady=5)
+        self.combobox.current(initial_index)
         self.combobox.bind("<<ComboboxSelected>>", self.onViewerChanged)
 
     @property
     def selectedViewer(self):
         """Retourne le viewer sélectionné."""
-        selected_name = self.viewer_var.get()
-        # return next((v for v in self.exportable_viewers if v.name == selected_name), None)
-        return self.viewer_map.get(self.viewer_var.get())
+        index = self.combobox.current()
+        return self.exportable_viewers[index] if index >= 0 else None
 
     def onViewerChanged(self, event):
         """Gère le changement de viewer."""

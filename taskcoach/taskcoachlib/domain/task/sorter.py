@@ -41,7 +41,7 @@ class Sorter(base.TreeSorter):
     )
 
     def __init__(self, *args, **kwargs):
-        log.debug(f"Initializing Sorter with args {args} and kwargs {kwargs}.")
+        log.debug(f"Sorter.__init__ : Initializing Sorter with args {args} and kwargs {kwargs}.")
         self.__treeMode = kwargs.pop("treeMode", False)
         self.__sortByTaskStatusFirst = kwargs.pop(
             "sortByTaskStatusFirst", True

@@ -806,12 +806,14 @@ class Viewer(tk.Frame, patterns.Observer):
 
         Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
         """
+        # à ... pour avoir un trieur !
         return collection
 
     def createFilter(self, collection):
         """Crée un filtre pour organiser la présentation.
         Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
         """
+        # à ... pour avoir un filtre !
         return collection
 
     def onAttributeChanged(self, newValue, sender):

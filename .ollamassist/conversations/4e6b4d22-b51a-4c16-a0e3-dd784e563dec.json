@@ -2,7 +2,7 @@
   "id" : "4e6b4d22-b51a-4c16-a0e3-dd784e563dec",
   "title" : "Peux-tu me rédiger les docstrings de AUIPaneInfo pour la cla...",
   "createdAt" : 1794309526061,
-  "updatedAt" : 1795721440096,
+  "updatedAt" : 1796219781845,
   "messages" : [ {
     "role" : "USER",
     "content" : "Peux-tu me rédiger les docstrings de AUIPaneInfo pour la classe, les méthodes et des commentaires pour les méthodes complexes ?",
@@ -35,5 +35,9 @@
     "role" : "USER",
     "content" : "quoi mettre à la place de wx.CallAfter() pour Tkinter ?```py\n            \n```",
     "timestamp" : 1795721440096
+  }, {
+    "role" : "USER",
+    "content" : "Maintenant que le dialogue reçoit la racine Tk et retrouve le visualiseur actif, ViewerPicker atteint v.name. Les visualiseurs Tkinter, dont Taskviewer, n’exposent pas cet attribut. Correction. Supprimer cette liste inutilisée. Alimenter la Combobox avec les titres et récupérer le visualiseur par son index avec combobox.current(). Deux visualiseurs de même titre restent ainsi sélectionnables.\n\nJ'ai commencé à supprimer la liste mais peux-tu m'aider pour la suite.",
+    "timestamp" : 1796219781845
   } ]
 }
