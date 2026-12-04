@@ -51,6 +51,7 @@ Il s'agit d'une conversion du module wxPython original.
 # Tant que cette couche de base n'est pas stable,
 # corriger individuellement FileMenu, ViewMenu ou TaskPopupMenu risque de
 # déplacer les problèmes plutôt que de les résoudre.
+import re
 import tkinter as tk
 from tkinter import PhotoImage, ttk
 import logging
@@ -507,14 +508,22 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             "home": "Home",
             "end": "End",
             "pageup": "Prior",
+            "pgup": "Prior",
             "pagedown": "Next",
+            "pgdn": "Next",
             "left": "Left",
             "right": "Right",
             "up": "Up",
             "down": "Down",
         }
 
-        parts = [part.strip() for part in str(accelerator).split("+")]
+        # parts = [part.strip() for part in str(accelerator).split("+")]
+        # Les commandes héritées contiennent les deux conventions :
+        # Ctrl+O et Shift-Ctrl-A.
+        parts = [
+            part.strip()
+            for part in re.split(r"[+-]", str(accelerator))
+        ]
         if not parts or not all(parts):
             return None
         key = parts[-1]
