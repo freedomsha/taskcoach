@@ -402,6 +402,11 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         # # ! La méthode ne lit que :
         # accelerator = getattr(uiCommand, "accelerator", None)
         # # donc ne prend pas en compte les raccourcis inclus dans menuText.
+        # Il faut :
+        # Extraire le raccourci de uiCommand.getMenuText().partition("\t"),
+        # utiliser le libellé et le raccourci comme options Tk distinctes,
+        # puis faire passer le rappel clavier par onCommandActivate()
+        # pour conserver le contrôle enabled().
         accelerator = self._commandAccelerator(uiCommand)
 
         if not accelerator:
@@ -852,13 +857,16 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             # La méthode appendUICommand de menutk.py doit simplement
             # appeler la méthode addToMenu de l'objet UICommand.
             # Cela permet à la classe UICommand de gérer sa propre logique d'ajout au menu.
-        except Exception as e:
-            log.error(
-                f"Menu.appendUICommand : Échec de l'ajout de UICommand '{uiCommand.menuText}' : {e}",
-                # f"Menu.appendUICommand : Échec de l'ajout de UICommand '{uiCommand}' : {e}",
-                exc_info=True,
+        except Exception:
+            log.exception(
+                "Menu.appendUICommand : Échec de l'ajout de UICommand '%s'.",
+                # uiCommand.menuText,
+                getattr(uiCommand, "menuText", uiCommand),
+                # # f"Menu.appendUICommand : Échec de l'ajout de UICommand '{uiCommand}' : {e}",
+                # exc_info=True,
             )
             # Échec de l'ajout de UICommand 'Save selected task as &template' : 'IOController' object has no attribute 'curselection'
+            return None
 
         try:
             index = self.index("end")
@@ -866,9 +874,19 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             log.exception(
                 "Menu.appendUICommand : impossible de retrouver "
                 "l'entrée ajoutée pour %r",
-                menu_text,
+                # menu_text,
+                getattr(uiCommand, "menuText", uiCommand)
             )
             return cmd
+
+        if index is None:
+            log.warning(
+                "Menu.appendUICommand : aucune entrée n'a été créée pour %r",
+                getattr(uiCommand, "menuText", uiCommand),
+            )
+            return cmd
+
+        index = int(index)
         # # Le reste de la logique pour les accélérateurs et observateurs est correcte
         # # self._accels.extend(uiCommand.accelerators())
         # # self._accels.extend(getattr(uiCommand, 'accelerators', lambda: [])())  # au cas où c'est vide !
@@ -921,8 +939,8 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         # self._menu_entries[id(uiCommand)] = {
         self._menu_entries[command_id] = {
             "command": uiCommand,
-            # "index": index,
-            "index": int(index),
+            "index": index,
+            # "index": int(index),
             # "label": uiCommand.menuText,
             "label": menu_text,
         }
@@ -941,7 +959,10 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         #         getattr(uiCommand, "menuText", uiCommand),
         #         exc_info=True,
         #     )
-        self._registerCommandAccelerator(uiCommand)
+        # self._registerCommandAccelerator(uiCommand)  # Remplacer par :
+        self.bindAccelerator(uiCommand)
+        # C’est important : après un échec de création,
+        # la méthode doit sortir sans créer une entrée interne incohérente.
 
         # Synchronisation immédiate de l'état et du texte.
         self.updateUICommandEntry(uiCommand)
@@ -3409,12 +3430,17 @@ class ColumnPopupMenuMixin(object):
             # uicommand.HideColumn(viewer=self.__window,
             #                      columnIndex=self.columnIndex),
             None,
-        ] + self.__window.getColumnUICommands()
-        # ] + self.__window.__getColumn().getColumnUICommands()  # Je ne comprend pas!
+            # ] + self.__window.getColumnUICommands()
+            # ] + self.__window.__getColumn().getColumnUICommands()  # Je ne comprend pas!
+        ] + self._viewer.getColumnUICommands()
         log.error(
             f"ColumnPopupMenuMixin.getUICommands : La méthode doit être implémentée dans la classe dérivée."
         )
         return []
+        # Utiliser self._viewer.getColumnUICommands() dans le mixin
+        # et initialiser explicitement _viewer dans ColumnPopupMenu
+        # pour les appels qui passent par cette classe.
+        # La vue Efforts transmet déjà son visualiseur.
 
 
 # TODO : Vérifier l'ordre d'héritage, car il peut être crucial.
@@ -3449,6 +3475,7 @@ class ColumnPopupMenu(
         )  # Initialise tk.Menu et UICommandContainerMixin
         # self.__window = parent  # Needed for getUICommands. Stocke la référence à la fenêtre.
         self.__window = parent_mainwindow  # Needed for getUICommands. Stocke la référence à la fenêtre.
+        self._viewer = parent
         ColumnPopupMenuMixin.__init__(self)  # Initialise ColumnPopupMenuMixin
         # Cette ligne stocke la référence à la fenêtre dans un attribut privé __window.
         # C'est important car ColumnPopupMenuMixin a besoin d'accéder à cette fenêtre

@@ -338,10 +338,15 @@ class UICommand(object):
         # --- Options communes à tous les types ---
         # Séparer label et accelerator.
         menu_text = self.getMenuText()
-        label, embedded_accelerator = menu_text.partition("\t")
+        # label, embedded_accelerator = menu_text.partition("\t")
+        # str.partition() retourne toujours trois éléments :
+        # la partie avant le séparateur, le séparateur lui-même et la partie après.
+        # Il faut donc corriger le dépaquetage.
+        label, separator, embedded_accelerator = menu_text.partition("\t")
 
         accelerator = getattr(self, "accelerator", None)
-        if not accelerator and embedded_accelerator:
+        # if not accelerator and embedded_accelerator:
+        if not accelerator and separator:
             accelerator = embedded_accelerator.strip()
 
         # # menu_item_options = {
