@@ -72,12 +72,19 @@ import tkinter as tk
 # from tkinterdnd2 import *
 # from tkinterdnd2 import *
 try:
-    import tkinterdnd2
+    # import tkinterdnd2
     from tkinterdnd2 import TkinterDnD
     RootWindow = TkinterDnD.Tk
 except ImportError:
+    TkinterDnD = None
     RootWindow = tk.Tk
 from tkinter import ttk
+
+_TK_ROOT_TYPES = (tk.Tk, tk.Toplevel)
+_TKINTERDND_ROOT_TYPES = ()
+if TkinterDnD is not None:
+    _TKINTERDND_ROOT_TYPES = (TkinterDnD.Tk,)
+    _TK_ROOT_TYPES += _TKINTERDND_ROOT_TYPES
 
 # from tkinter import Menu
 
@@ -133,25 +140,13 @@ class UICommandContainerMixin(object):
             log.warning(
                 "UICommandContainerMixin.__init__ : l'attribut _tearoff est manquant."
             )
-        if not isinstance(
-            self.__window,
-            (
-                tk.Tk,
-                tk.Frame,
-                tk.LabelFrame,
-                tk.Menu,
-                tkinterdnd2.TkinterDnD.Tk,
-            ),
-        ) or not issubclass(
-            type(self.__window),
-            (
-                tk.Tk,
-                tk.LabelFrame,
-                tk.Frame,
-                tk.Menu,
-                tkinterdnd2.TkinterDnD.Tk,
-            ),
-        ):
+        valid_container_windows = (
+            tk.Tk,
+            tk.Frame,
+            tk.LabelFrame,
+            tk.Menu,
+        ) + _TKINTERDND_ROOT_TYPES
+        if not isinstance(self.__window, valid_container_windows):
             log.warning(
                 f"UICommandContainerMixin.__init__ : parent_window={self.__window.__class__.__name__}(type={type(self.__window)}) doit être de type tk.Tk ou tk.Frame ou tk.Menu!"
             )
@@ -234,6 +229,22 @@ class UICommandContainerMixin(object):
                 # self.AppendItem(label)
                 # self.add_command(label=uiCommand.MenuText, command=uiCommand)
                 # label.Enable(False)
+            elif isinstance(uiCommand, str):
+                # Le journal montre que "Show tasks as" est un libellé de section,
+                # pas une UICommand : getModeUICommands() le renvoie avant
+                # les options « Tree » et « List ».
+                # Le mixin tentait donc de lire menuText sur une chaîne.
+                # J’ai corrigé uicommandcontainertk.py : les chaînes passées
+                # à un menu sont maintenant ajoutées comme libellés désactivés ;
+                # les séparateurs et les vraies commandes gardent leur traitement habituel.
+                # Le menu affiche ainsi le titre « Show tasks as »,
+                # puis le séparateur et les options de mode.
+                if not isinstance(self, tk.Menu):
+                    raise TypeError(
+                        "Un libellé de section texte ne peut être ajouté "
+                        "qu'à un menu Tkinter."
+                    )
+                self.add_command(label=uiCommand, state=tk.DISABLED)
             elif isinstance(uiCommand, tuple):
                 # tuple : Crée un sous-menu et y ajoute les commandes UI.
                 menuTitle, menuUICommands = uiCommand[0], uiCommand[1:]
@@ -279,22 +290,40 @@ class UICommandContainerMixin(object):
         # Pour éviter une importation circulaire, nous supposons
         # que la classe Menu est disponible dans taskcoachlib.guitk
         from taskcoachlib.guitk import menutk
-
-        if not hasattr(self, "_window") or self.__window is None:
-            log.warning(
-                "UICommandContainerMixin.appendSubMenuWithUICommands : l'attribut _window est manquant ou None."
+        #
+        # if not hasattr(self, "_window") or self.__window is None:
+        #     log.warning(
+        #         "UICommandContainerMixin.appendSubMenuWithUICommands : l'attribut _window est manquant ou None."
+        #     )
+        #     return
+        if not isinstance(self, tk.Menu):
+            raise TypeError(
+                "Les sous-menus ne peuvent être ajoutés qu'à un tk.Menu."
             )
-            return
-        self.subMenu = menutk.Menu(self.__window, tearoff=0)
+
+        parent_window = self.mainWindow()
+        if parent_window is None:
+            raise RuntimeError(
+                "Impossible de déterminer la fenêtre principale du menu parent."
+            )
+
+        # self.subMenu = menutk.Menu(self.__window, tearoff=0)
+        sub_menu = menutk.Menu(
+            parent=self,
+            parent_mainwindow=parent_window,
+            tearoff=0,
+        )
         log.warning(
-            f"UICommandContainerMixin.appendSubMenuWithUICommands : Crée la sous-menu {self.submenu} à self.__window={self.__window}."
+            # f"UICommandContainerMixin.appendSubMenuWithUICommands : Crée la sous-menu {self.submenu} à self.__window={self.__window}."
+            f"UICommandContainerMixin.appendSubMenuWithUICommands : Crée la sous-menu {sub_menu} dans self.__window={self.__window}."
         )
-        # self.add_cascade(label=menuTitle, menu=subMenu)
-        log.info(
-            f"UICommandContainerMixin.appendSubMenuWithUICommands : Ajoute le sous-menu {menuTitle} à self.__window={self.__window}."
-        )
-        self.subMenu.appendUICommands(*uiCommands)
-        self.__window.add_cascade(label=menuTitle, menu=self.subMenu)
+        # # self.add_cascade(label=menuTitle, menu=subMenu)
+        # log.info(
+        #     f"UICommandContainerMixin.appendSubMenuWithUICommands : Ajoute le sous-menu {menuTitle} à self.__window={self.__window}."
+        # )
+        sub_menu.appendUICommands(*uiCommands)
+        # self.__window.add_cascade(label=menuTitle, menu=self.subMenu)
+        self.appendMenu(menuTitle, sub_menu)
 
     def appendUICommand(self, uiCommand):
         """
@@ -344,7 +373,8 @@ class UICommandContainerMixin(object):
         à la fenêtre active (focus, sélection, etc.).
         """
         # Si __window est directement la fenêtre Tk, on la retourne
-        if isinstance(self.__window, tk.Tk):
+        # if isinstance(self.__window, tk.Tk):
+        if isinstance(self.__window, (tk.Tk, tk.Toplevel)):
             return self.__window  # Fenêtre principale trouvée
 
         # Si __window est un menu, on remonte récursivement
@@ -394,15 +424,16 @@ def assert_valid_parent_window(parent_window, owner):
         )
 
     # Vérifie que parent_window est un type Tkinter autorisé
-    # if not isinstance(parent_window, (tk.Tk, tk.Toplevel, tk.Frame, tk.LabelFrame, tk.Menu)):
-    if not isinstance(
-        parent_window, (tk.Tk, tk.Toplevel, tkinterdnd2.TkinterDnD.Tk)
-    ):
+    # # if not isinstance(parent_window, (tk.Tk, tk.Toplevel, tk.Frame, tk.LabelFrame, tk.Menu)):
+    # if not isinstance(
+    #     parent_window, (tk.Tk, tk.Toplevel, tkinterdnd2.TkinterDnD.Tk)
+    # ):
+    if not isinstance(parent_window, _TK_ROOT_TYPES):
         raise AssertionError(
             f"{owner.__class__.__name__} : parent_window invalide "
             f"({type(parent_window)}). "
             # "Types acceptés : tk.Tk, tk.Toplevel, tk.Frame, tk.LabelFrame, tk.Menu."
-            "Types acceptés : tk.Tk, tk.Toplevel, tkinterdnd2.TkinterDnD.Tk."
+            "Types acceptés : tk.Tk, tk.Toplevel et TkinterDnD.Tk si disponible."
         )
     # Il ne faut pas ajouter ViewerContainer aux types acceptés,
     # car ViewerContainer n’est pas une fenêtre Tkinter.

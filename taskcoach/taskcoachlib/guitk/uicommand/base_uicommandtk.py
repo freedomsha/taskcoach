@@ -282,6 +282,9 @@ class UICommand(object):
     def __eq__(self, other):
         return self is other
 
+    # def __hash__(self) -> int:
+    #     return hash(self.id)
+
     def uniqueName(self):
         """Retourne le nom unique de la classe de commande."""
         return self.__class__.__name__
@@ -570,9 +573,9 @@ class UICommand(object):
                 menu_index,
             )
         )  # Stocke la référence au menu. Est-ce nécessaire avec tkinter ? Oui, pour Taskcoach
-        log.debug(
-            f"Le premier menu de {menu} est {menu.entrycget(0, 'label')}."
-        )
+        # log.debug(
+        #     f"Le premier menu de {menu} est {menu.entrycget(0, 'label')}."
+        # )
         log.debug(
             f"Le menu {menu} est référencé dans {self.menuItems}."
         )  # Est-ce nécessaire avec tkinter ?

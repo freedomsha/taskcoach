@@ -2040,10 +2040,18 @@ class ViewerWithColumns(Viewer):
             (bool | None): True si le déplacement est valide, sinon False.
         """
         # return None  # TODO : A adapter
-        log.debug(f"ViewerWithColumns.validateDrag est appelé.")
+        log.debug(
+            "ViewerWithColumns.validateDrag : appelé pour déplacer %s sur %s de la colonne %s.",
+            dragItems, dropItem, columnIndex,
+        )
+        log.debug(
+            "ViewerWithColumns.validateDrage : vérifie si la colonne %s est différent de -1 et n'est pas ordering dans la liste %s.",
+            columnIndex, [visibleColumn for visibleColumn in self.visibleColumns()],
+        )
         if (
             columnIndex == -1
             or self.visibleColumns()[columnIndex].name() != "ordering"
+            # or self.visibleColumns()[columnIndex].lower() != "ordering"
         ):
             return None  # Normal behavior
 

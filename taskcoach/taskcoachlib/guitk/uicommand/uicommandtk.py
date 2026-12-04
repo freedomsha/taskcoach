@@ -458,6 +458,9 @@ class ViewerCommand(base_uicommandtk.UICommand):
             and self.viewer.settingsSection() == other.viewer.settingsSection()
         )
 
+    # def __hash__(self) -> int:
+    #     return hash(self.id)
+
 
 # Début des commandes de menu
 # --- Commands for File Menu ---
