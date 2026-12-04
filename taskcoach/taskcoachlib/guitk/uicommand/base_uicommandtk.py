@@ -324,6 +324,7 @@ class UICommand(object):
             window (tk.Tk ou tk.Toplevel) : La fenêtre parente associée.
             position (int, optionnel) : La position dans le menu.
         """
+        # Il faut séparer le texte du raccourci avant de construire menu_item_options.
         assert isinstance(
             menu, tk.Menu
         ), f"[BUG] addToMenu() appelé avec un mauvais argument : type(menu) = {type(menu)}"
@@ -335,15 +336,31 @@ class UICommand(object):
         # menu_index = menu.index("end")
         menu_index = 0  # Position initiale remise à 0 !
         # --- Options communes à tous les types ---
+        # Séparer label et accelerator.
+        menu_text = self.getMenuText()
+        label, embedded_accelerator = menu_text.partition("\t")
+
+        accelerator = getattr(self, "accelerator", None)
+        if not accelerator and embedded_accelerator:
+            accelerator = embedded_accelerator.strip()
+
+        # # menu_item_options = {
+        # #     'label': self.getMenuText(),
+        # #     'command': self.onCommandActivate,
+        # # }
         # menu_item_options = {
-        #     'label': self.getMenuText(),
-        #     'command': self.onCommandActivate,
+        #     "label": self.getMenuText(),
+        #     "command": self.onCommandActivate,  # ne pas mettre de parenthèse !
+        #     "state": "normal" if self.enabled() else "disabled",
         # }
         menu_item_options = {
-            "label": self.getMenuText(),
+            "label": label,
             "command": self.onCommandActivate,  # ne pas mettre de parenthèse !
-            "state": "normal" if self.enabled() else "disabled",
+            "state": tk.NORMAL if self.enabled() else tk.DISABLED,
         }
+
+        if accelerator:
+            menu_item_options["accelerator"] = accelerator
         log.debug(
             f"UICommand.addToMenu : création de menu_item_options={menu_item_options}."
         )

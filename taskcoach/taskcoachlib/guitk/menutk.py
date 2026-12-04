@@ -233,12 +233,19 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         # La version wxPython vérifie que _window est bien une instance valide
         # de wx.Window (ou une de ses sous-classes) ici !
         # self._menu = tk.Menu(window, tearoff=tearoff)
-        self._menu_entries = {}
+        self._menu_entries = {}  # Le dictionnaire _menu_entries doit rester
+        # indexé par id(uiCommand) car certaines commandes peuvent ne pas être hashables.
         self._accels = []
         self._observers = []
         # Identifiants des bindings clavier créés par bindAccelerator(),
         # pour pouvoir les supprimer proprement dans clearMenu().
         self._binding_ids = []
+        self._bound_sequences = set()  # Pourquoi ajouter _bound_sequences ?
+        # Une commande peut être ajoutée plusieurs fois lors de
+        # reconstructions d'un menu dynamique.
+        # Sans protection, le même raccourci peut être lié plusieurs fois :
+        # Une seule pression pourrait alors exécuter plusieurs callbacks.
+
         # Le mixin UICommandContainerMixin peut déjà définir _window ;
         # sinon, on l'aligne sur la fenêtre principale stockée ci-dessus.
         if getattr(self, "_window", None) is None:
@@ -255,6 +262,9 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         #   modifier son état ;
         #   le supprimer proprement ;
         #   éviter de le recréer plusieurs fois.
+        self._menu_update_in_progress = False
+        # Permettre de regrouper plusieurs notifications rapprochées en une seule reconstruction :
+        self._menu_update_scheduled = False
         log.info(
             f"Menu : Fin d'Initialisation de Menu ! (self est {self.__class__.__name__})"
             f"fenêtre principale = {self.__window.__class__.__name__}"
@@ -315,7 +325,13 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
                     entry["index"] -= 1
 
     def clearMenu(self):
-        """Supprimez tous les éléments du menu."""
+        """Supprimez tous les éléments du menu.
+
+        Supprime toutes les entrées et tous les bindings créés par ce menu.
+
+        Cette méthode est utilisée notamment avant la reconstruction
+        d'un menu dynamique.
+        """
         # Il faut distinguer trois choses :
         # les entrées visuelles du menu ;
         # les bindings clavier ;
@@ -324,53 +340,134 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         # Lorsqu'un menu dynamique est reconstruit, il faut supprimer
         # ou remplacer les trois.
 
-        # self._menu.delete(0, tk.END)
-        self.delete(0, tk.END)
-        # self.delete(0, "end")
-        for sequence, binding_id in self._binding_ids:
-            try:
-                self._window._unbind(("bind", "all", sequence), binding_id)
-            except tk.TclError as error:
-                log.debug("Impossible de supprimer le binding %s : %s", sequence, error)
-        self._binding_ids.clear()
+        # # self._menu.delete(0, tk.END)
+        # self.delete(0, tk.END)
+        # # self.delete(0, "end")
+        try:
+            self.delete(0, tk.END)
+        except tk.TclError:
+            log.debug(
+                "Menu.clearMenu : menu Tcl déjà détruit",
+                exc_info=True,
+            )
+            return
+
+        # for sequence, binding_id in self._binding_ids:
+        #     try:
+        #         self._window._unbind(("bind", "all", sequence), binding_id)
+        #         # Cela peut fonctionner avec l'implémentation interne de Tkinter,
+        #         # mais _unbind() est une méthode privée.
+        #         # Il faut au moins centraliser cette opération
+        #         # et traiter les erreurs plus précisément.
+        #     except tk.TclError as error:
+        #         log.debug("Impossible de supprimer le binding %s : %s", sequence, error)
+        # self._binding_ids.clear()
+        self._unbindAccelerators()
+
         self._menu_entries.clear()
         self._submenus.clear()
         # self._accels = []
         self._accels.clear()
         # self._observers = []
+        # Les observateurs sont conservés ici.
+        # Ils appartiennent au cycle de vie du menu, et non aux entrées
+        # graphiques momentanément reconstruites.
         log.debug(
-            "Menu.clearMenu : Tous les éléments et observateurs ont été supprimés."
+            # "Menu.clearMenu : Tous les éléments et observateurs ont été supprimés."
+            "Menu.clearMenu : entrées graphiques et raccourcis supprimés "
+            "pour %s",
+            self.__class__.__name__,
         )
+        # Pourquoi ne pas vider _observers ?
+        # Parce qu'un menu dynamique est généralement abonné durablement
+        # à des événements.
+        # Le menu est reconstruit, mais son abonnement doit rester actif.
+        # Si tu supprimes _observers pendant chaque reconstruction,
+        # tu risques de perdre le mécanisme de mise à jour.
 
     def accelerators(self):
         """Retourne la liste des raccourcis clavier du menu."""
         return self._accels
 
     def bindAccelerator(self, uiCommand):
-        """Lie réellement le raccourci clavier d'une commande à la fenêtre.
+        """Lie réellement le raccourci clavier d'une commande à la fenêtre principale.
 
+        L'option accelerator de Tkinter ne fait qu'afficher le raccourci.
+        Elle ne crée aucun binding clavier.
         L'option 'accelerator' de add_command() affiche le texte du
         raccourci mais ne crée aucun binding : il faut lier la séquence
         explicitement pour que le raccourci soit exécutable.
         """
-        # accelerator = uiCommand.accelerator
-        accelerator = getattr(uiCommand, "accelerator", None)
+        # # accelerator = uiCommand.accelerator
+        # # ! La méthode ne lit que :
+        # accelerator = getattr(uiCommand, "accelerator", None)
+        # # donc ne prend pas en compte les raccourcis inclus dans menuText.
+        accelerator = self._commandAccelerator(uiCommand)
+
         if not accelerator:
-            return
+            return None
 
         sequence = self._convertAcceleratorToTkSequence(accelerator)
         if not sequence:
-            return
+            log.warning(
+                "Menu.bindAccelerator : Raccourci non reconnu pour %r : %r",
+                getattr(uiCommand, "menuText", uiCommand),
+                accelerator,
+            )
+            return None
+
+        if sequence in self._bound_sequences:
+            log.debug(
+                "Raccourci déjà lié, aucun nouveau binding : %s",
+                sequence,
+            )
+            return None
 
         # self._window.bind_all(
         binding_id = self._window.bind_all(
             sequence,
-            lambda event: self._invokeUICommand(uiCommand),
+            # lambda event: self._invokeUICommand(uiCommand),
+            lambda event, command=uiCommand: (
+                self._invokeUICommand(command)
+            ),
             add="+",
         )
         if binding_id:
-            self._binding_ids.append((sequence, binding_id))
+            # self._binding_ids.append((sequence, binding_id))
+            self._binding_ids.append(
+                {
+                    "sequence": sequence,
+                    "binding_id": binding_id,
+                    "command": uiCommand,
+                }
+            )
+            self._bound_sequences.add(sequence)
+            self._accels.append(accelerator)
 
+        return binding_id
+
+    def _unbindAccelerators(self):
+        """
+        Supprime uniquement les bindings créés par ce menu.
+        """
+        for binding in list(self._binding_ids):
+            sequence = binding["sequence"]
+            binding_id = binding["binding_id"]
+
+            try:
+                self._window._unbind(
+                    ("bind", "all", sequence),
+                    binding_id,
+                )
+            except (tk.TclError, AttributeError):
+                log.debug(
+                    "Binding déjà supprimé ou inaccessible : %s",
+                    sequence,
+                    exc_info=True,
+                )
+
+        self._binding_ids.clear()
+        self._bound_sequences.clear()
 
     @staticmethod
     def _convertAcceleratorToTkSequence(accelerator):
@@ -438,30 +535,96 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         return "<" + "-".join(tk_modifiers + [tk_key]) + ">"
 
     def _invokeUICommand(self, uiCommand):
-        """Invoque une UICommand depuis un binding clavier.
+        """Invoque une UICommand depuis un binding/raccourci clavier.
 
         Retourne "break" pour éviter la propagation de l'événement
         vers d'autres bindings (notamment ceux des widgets enfants).
         """
         try:
-            if hasattr(uiCommand, "doCommand"):
-                uiCommand.doCommand()
-            elif hasattr(uiCommand, "onCommandActivate"):
+            if hasattr(uiCommand, "enabled") and not uiCommand.enabled():
+                log.debug(
+                    "Raccourci ignoré car la commande est désactivée : %s",
+                    getattr(uiCommand, "menuText", uiCommand),
+                )
+                return "break"
+            # L'ordre onCommandActivate() puis doCommand() est préférable ici,
+            # car onCommandActivate() vérifie déjà normalement l'état de la commande
+            # et prépare l'événement Tkinter.
+            if hasattr(uiCommand, "onCommandActivate"):
                 uiCommand.onCommandActivate()
+            elif hasattr(uiCommand, "doCommand"):
+                uiCommand.doCommand()
             elif callable(uiCommand):
                 uiCommand()
             else:
                 log.warning(
-                    "Menu._invokeUICommand : %s n'expose aucune méthode "
-                    "invoquable connue (doCommand/onCommandActivate/__call__).",
-                    uiCommand.__class__.__name__,
+                    # "Menu._invokeUICommand : %s n'expose aucune méthode "
+                    # "invoquable connue (doCommand/onCommandActivate/__call__).",
+                    "UICommand non invocable : %r",
+                    # uiCommand.__class__.__name__,
+                    uiCommand,
                 )
         except Exception:
             log.exception(
-                "Menu._invokeUICommand : échec de l'invocation de %s",
+                "Menu._invokeUICommand : échec de l'invocation de %s. "
+                "Erreur pendant l'exécution de la commande %r",
                 uiCommand.__class__.__name__,
+                getattr(uiCommand, "menuText", uiCommand),
             )
         return "break"
+
+    @staticmethod
+    def _splitMenuText(menu_text):
+        """
+        Sépare le libellé visible et l'accélérateur éventuel.
+
+        Exemples :
+            '&Open...\\tCtrl+O'
+            -> ('&Open...', 'Ctrl+O')
+
+            '&Paste'
+            -> ('&Paste', None)
+        """
+        if menu_text is None:
+            return "", None
+
+        text = str(menu_text)
+        label, separator, accelerator = text.partition("\t")
+
+        if not separator:
+            return text, None
+
+        accelerator = accelerator.strip()
+        return label, accelerator or None
+
+    def _commandAccelerator(self, uiCommand):
+        """
+        Retourne l'accélérateur déclaré par la commande.
+
+        Le projet utilise actuellement deux formes :
+        - un attribut accelerator ;
+        - un accélérateur inclus après une tabulation dans menuText.
+        """
+        accelerator = getattr(uiCommand, "accelerator", None)
+        if accelerator:
+            return str(accelerator).strip()
+
+        try:
+            menu_text = uiCommand.getMenuText()
+        except AttributeError:
+            menu_text = getattr(uiCommand, "menuText", "")
+
+        _, accelerator = self._splitMenuText(menu_text)
+        return accelerator
+
+    def _commandLabel(self, uiCommand):
+        try:
+            menu_text = uiCommand.getMenuText()
+        except AttributeError:
+            menu_text = getattr(uiCommand, "menuText", "")
+
+        label, _ = self._splitMenuText(menu_text)
+        return label
 
     # def appendUICommands(self, *uiCommands):
     #     """
@@ -513,13 +676,29 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
     # doit simplement déléguer l'ajout à la méthode addToMenu de la commande elle-même.
     def appendUICommand(self, uiCommand):
         """
-        Ajoute une seule commande UI au conteneur, en gérant l'icône si elle est disponible.
+        Ajoute une seule commande UI au conteneur,
+        en gérant l'icône si elle est disponible
+        et enregistre son entrée Tkinter.
 
         Cette méthode simule le comportement de `wxPython` en utilisant
         les méthodes de `tkinter.Menu`. La logique pour gérer
         les commandes (`uicommand`) et les observateurs devra être
         implémentée dans une classe `UICommand` compatible avec Tkinter.
+
+        L'ajout graphique est délégué à UICommand.addToMenu().
+        Cette méthode conserve ensuite les informations nécessaires pour :
+            - mettre à jour l'état de l'entrée ;
+            - mettre à jour son libellé ;
+            - supprimer proprement le raccourci ;
+            - reconstruire les menus dynamiques.
         """
+        # Important :
+        # Cette version ne doit être utilisée que si UICommand.addToMenu()
+        # ajoute exactement une entrée à self.
+        # Dans base_uicommandtk.py, cette méthode ajoute bien une entrée
+        # via add_command, add_checkbutton, add_radiobutton ou add_cascade,
+        # puis stocke l'entrée dans menuItems.
+
         # log.info("Menu.appendUICommand called")
         # log.info(f"Menu.appendUICommand ajoute l' uiCommand {uiCommand.__class__.__name__} au menu {self.__class__.__name__}")
         log.info(
@@ -527,6 +706,17 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             # f"Menu.appendUICommand ajoute l' uiCommand {uiCommand} au menu {self.__class__.__name__} délégué à uiCommand.addToMenu."
         )
 
+        if uiCommand is None:
+            log.warning(
+                "Menu.appendUICommand : UICommand ignorée car elle vaut None."
+            )
+            return None
+
+        if not hasattr(uiCommand, "addToMenu"):
+            raise TypeError(
+                "Menu.appendUICommand attend une UICommand possédant "
+                "la méthode addToMenu()"
+            )
         # # Le code wxPython original appelait `uiCommand.addToMenu`.
         # # Pour Tkinter, nous devrons adapter cette logique.
         # # Par exemple, `uiCommand` pourrait avoir une méthode `add_to_tkinter_menu`.
@@ -624,12 +814,17 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
                         exc_info=True,
                     )
 
+        try:
+            menu_text = uiCommand.getMenuText()
+        except AttributeError:
+            menu_text = getattr(uiCommand, "menuText", "")
         # assure que la commande a une référence à la fenêtre principale utilisée ici
         try:
             _ensure_main_window(uiCommand, self.__window)
         except Exception:
-            log.debug(
-                "Problème lors de l'initialisation de la main window sur uiCommand",
+            log.exception(
+                "Problème lors de l'initialisation de la main window sur l'uiCommand %s !",
+                uiCommand,
                 exc_info=True,
             )
 
@@ -643,6 +838,8 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         # else:
         #     self.add_command(**menu_options)
         cmd = None
+        # UICommand.addToMenu() est l'unique responsable de la création
+        # de l'entrée Tkinter.
         try:
             # 'self' EST le menu (car Menu hérite de tk.Menu)
             # 'self._window' est la fenêtre parente (définie dans __init__)
@@ -651,34 +848,10 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             # peut-être faire comme dans la version wxPython
             cmd = uiCommand.addToMenu(
                 menu=self, window=self.__window
-            )  # TODO : Est-ce que cela fonctionne ? Pas pour 'Save selected task as template'
+            )
             # La méthode appendUICommand de menutk.py doit simplement
             # appeler la méthode addToMenu de l'objet UICommand.
             # Cela permet à la classe UICommand de gérer sa propre logique d'ajout au menu.
-
-            # Le reste de la logique pour les accélérateurs et observateurs est correcte
-            # self._accels.extend(uiCommand.accelerators())
-            # self._accels.extend(getattr(uiCommand, 'accelerators', lambda: [])())  # au cas où c'est vide !
-            # Récupérer les accélérateurs si la commande les expose
-            accels = []
-            try:
-                accels = getattr(uiCommand, "accelerators", lambda: [])()
-            except Exception:
-                try:
-                    # parfois c'est une propriété liste
-                    accels = getattr(uiCommand, "accelerators", []) or []
-                except Exception:
-                    accels = []
-            if accels:
-                self._accels.extend(accels)
-            log.debug(
-                f"Menu.appendUICommand : Le conteneur self={self.__class__.__name__} a les accelerateurs {self._accels}."
-            )
-
-            # Gestion des observateurs - observer pattern :
-            if isinstance(uiCommand, patterns.Observer):
-                self._observers.append(uiCommand)
-
         except Exception as e:
             log.error(
                 f"Menu.appendUICommand : Échec de l'ajout de UICommand '{uiCommand.menuText}' : {e}",
@@ -687,47 +860,91 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             )
             # Échec de l'ajout de UICommand 'Save selected task as &template' : 'IOController' object has no attribute 'curselection'
 
-        # # garde une seconde chance d'ajouter les accélérateurs si la commande expose une méthode différente
-        # # Ajout des accélérateurs :
-        # #  Les accélérateurs définis dans la UICommand sont ajoutés
-        # #  à la liste des accélérateurs du menu.
+        try:
+            index = self.index("end")
+        except tk.TclError:
+            log.exception(
+                "Menu.appendUICommand : impossible de retrouver "
+                "l'entrée ajoutée pour %r",
+                menu_text,
+            )
+            return cmd
+        # # Le reste de la logique pour les accélérateurs et observateurs est correcte
+        # # self._accels.extend(uiCommand.accelerators())
+        # # self._accels.extend(getattr(uiCommand, 'accelerators', lambda: [])())  # au cas où c'est vide !
+        # # Récupérer les accélérateurs si la commande les expose
+        # accels = []
         # try:
-        #     if hasattr(uiCommand, "accelerators"):
-        #         self._accels.extend(uiCommand.accelerators())
+        #     accels = getattr(uiCommand, "accelerators", lambda: [])()
         # except Exception:
-        #     pass
+        #     try:
+        #         # parfois c'est une propriété liste
+        #         accels = getattr(uiCommand, "accelerators", []) or []
+        #     except Exception:
+        #         accels = []
+        # if accels:
+        #     self._accels.extend(accels)
+        # log.debug(
+        #     f"Menu.appendUICommand : Le conteneur self={self.__class__.__name__} a les accelerateurs {self._accels}."
+        # )
 
-        # # Gestion des observateurs :
-        # #  Si la UICommand est également un observateur (selon le pattern.Observer),
-        # #  elle est ajoutée à la liste des observateurs du menu.
+        # # Gestion des observateurs - observer pattern :
         # if isinstance(uiCommand, patterns.Observer):
-        #     # Ajoute le menu uiCommand à la liste de menus _observers
         #     self._observers.append(uiCommand)
-        if (
-            isinstance(uiCommand, patterns.Observer)
-            and uiCommand not in self._observers
-        ):
-            self._observers.append(uiCommand)
+        #
+        # # # garde une seconde chance d'ajouter les accélérateurs si la commande expose une méthode différente
+        # # # Ajout des accélérateurs :
+        # # #  Les accélérateurs définis dans la UICommand sont ajoutés
+        # # #  à la liste des accélérateurs du menu.
+        # # try:
+        # #     if hasattr(uiCommand, "accelerators"):
+        # #         self._accels.extend(uiCommand.accelerators())
+        # # except Exception:
+        # #     pass
+        #
+        # # # Gestion des observateurs :
+        # # #  Si la UICommand est également un observateur (selon le pattern.Observer),
+        # # #  elle est ajoutée à la liste des observateurs du menu.
+        # # if isinstance(uiCommand, patterns.Observer):
+        # #     # Ajoute le menu uiCommand à la liste de menus _observers
+        # #     self._observers.append(uiCommand)
+        # if (
+        #     isinstance(uiCommand, patterns.Observer)
+        #     and uiCommand not in self._observers
+        # ):
+        #     self._observers.append(uiCommand)
 
-        index = self.index(tk.END)
+        # index = self.index(tk.END)
+        command_id = id(uiCommand)
 
-        # self._menu_entries[uiCommand] = {
-        self._menu_entries[id(uiCommand)] = {
+        # # self._menu_entries[uiCommand] = {
+        # self._menu_entries[id(uiCommand)] = {
+        self._menu_entries[command_id] = {
             "command": uiCommand,
-            "index": index,
-            "label": uiCommand.menuText,
+            # "index": index,
+            "index": int(index),
+            # "label": uiCommand.menuText,
+            "label": menu_text,
         }
 
-        # Lier réellement le raccourci clavier (l'option 'accelerator'
-        # de l'entrée ne fait que l'afficher).
-        try:
-            self.bindAccelerator(uiCommand)
-        except Exception:
-            log.debug(
-                "Menu.appendUICommand : échec du binding clavier pour %s",
-                getattr(uiCommand, "menuText", uiCommand),
-                exc_info=True,
-            )
+        if isinstance(uiCommand, patterns.Observer):
+            if uiCommand not in self._observers:
+                self._observers.append(uiCommand)
+
+        # # Lier réellement le raccourci clavier (l'option 'accelerator'
+        # # de l'entrée ne fait que l'afficher).
+        # try:
+        #     self.bindAccelerator(uiCommand)
+        # except Exception:
+        #     log.debug(
+        #         "Menu.appendUICommand : échec du binding clavier pour %s",
+        #         getattr(uiCommand, "menuText", uiCommand),
+        #         exc_info=True,
+        #     )
+        self._registerCommandAccelerator(uiCommand)
+
+        # Synchronisation immédiate de l'état et du texte.
+        self.updateUICommandEntry(uiCommand)
 
         # Retourner cmd :
         #  La variable cmd (qui devrait être l'ID de l'élément de menu retourné
@@ -823,45 +1040,104 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         self._accels.extend(subMenu.accelerators())
         log.debug(f"appendMenu : Sous-menu accelerator {text} ajouté.")
 
+    def _reindexMenuEntries(self):
+        """
+        Recalcule les index des commandes actuellement présentes.
+        """
+        # TODO : À appeler après DestroyItem() et après toute reconstruction.
+        for entry in self._menu_entries.values():
+            command = entry["command"]
+
+            try:
+                label = command.getMenuText()
+            except AttributeError:
+                label = getattr(command, "menuText", "")
+
+            label, _ = self._splitMenuText(label)
+
+            for index in range(self.index("end") + 1):
+                try:
+                    current_label = self.entrycget(index, "label")
+                except tk.TclError:
+                    continue
+
+                if current_label == label:
+                    entry["index"] = index
+                    break
+
     def updateUICommandEntry(self, uiCommand):
-        """Rafraîchit l'entrée Tkinter d'une commande (état et libellé)."""
+        """Rafraîchit l'entrée Tkinter d'une commande (état et libellé).
+
+        Met à jour une entrée existante à partir de son UICommand.
+        """
         entry = self._menu_entries.get(id(uiCommand))
-        # if entry is None:
-        if entry is None or entry["command"] is not uiCommand:
-            return
+        if entry is None:
+            return False
 
-        index = entry["index"]
-        options = {}
+        # if entry is None or entry["command"] is not uiCommand:
+        #     return
+
+        # index = entry["index"]
+        # options = {}
+
+        # try:
+        #     enabled = uiCommand.enabled()
+        # except AttributeError:
+        #     enabled = None
+        # if enabled is not None:
+        #     options["state"] = tk.NORMAL if enabled else tk.DISABLED
 
         try:
-            enabled = uiCommand.enabled()
-        except AttributeError:
-            enabled = None
-        if enabled is not None:
-            options["state"] = tk.NORMAL if enabled else tk.DISABLED
+            index = entry["index"]
 
-        try:
-            label = uiCommand.menuText
-        except AttributeError:
-            label = None
-        if label and label != entry.get("label"):
-            options["label"] = label
+            current_end = self.index("end")
+            if current_end is None or index > int(current_end):
+                return False
+
+            try:
+                # label = uiCommand.menuText
+                label = uiCommand.getMenuText()
+            except AttributeError:
+                # label = None
+                label = getattr(uiCommand, "menuText", "")
+
+            # if label and label != entry.get("label"):
+            #     options["label"] = label
+            #     entry["label"] = label
+            label, _ = self._splitMenuText(label)
+            options = {
+                "label": label,
+            }
+
+            # if not options:
+            #     return
+            if hasattr(uiCommand, "enabled"):
+                options["state"] = (
+                    tk.NORMAL if uiCommand.enabled() else tk.DISABLED
+                )
+            try:
+                self.entryconfigure(
+                    index,
+                    # state=tk.NORMAL if uiCommand.enabled() else tk.DISABLED,
+                    **options
+                )
+            except tk.TclError as error:
+                log.exception(
+                    "Menu.updateUICommandEntry : entrée %s indisponible (%s)",
+                    index,
+                    error,
+                )
+            self.entryconfigure(index, **options)
+
             entry["label"] = label
-
-        if not options:
-            return
-        try:
-            self.entryconfigure(
-                index,
-                # state=tk.NORMAL if uiCommand.enabled() else tk.DISABLED,
-                **options
-            )
-        except tk.TclError as error:
+            return True
+        except (tk.TclError, TypeError, ValueError):
             log.debug(
-                "Menu.updateUICommandEntry : entrée %s indisponible (%s)",
-                index,
-                error,
+                "Menu.updateUICommandEntry : entrée invalide pour %r",
+                getattr(uiCommand, "menuText", uiCommand),
+                exc_info=True,
             )
+            return False
 
     def updateUICommandEntries(self):
         """Rafraîchit l'état de toutes les commandes enregistrées."""
@@ -869,6 +1145,7 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
         for entry in list(self._menu_entries.values()):
             # self.updateUICommandEntry(uiCommand)
             self.updateUICommandEntry(entry["command"])
+        self._reindexMenuEntries()
 
     def add_h_separator(self):
         # def appendSeparator(self):
@@ -1030,20 +1307,88 @@ class DynamicMenu(Menu):
         """Met à jour les éléments du menu."""
         self.updateMenuItems()
 
+    # def updateMenuItems(self):
+    #     """
+    #     La mise à jour des éléments de menu doit être implémentée dans les
+    #     sous-classes.
+    #     """
+    #     # pass  # Dangereux ici, car il donne l'impression
+    #     # que la mise à jour a réussi alors qu'aucune action n'a été effectuée !
+    #     # self.clearMenu()
+    #     # Ici, vous ajouteriez la logique pour peupler le menu
+    #     # en fonction de l'état actuel de l'application.
+    #     raise NotImplementedError(
+    #         f"{self.__class__.__name__}.updateMenuItems() "
+    #         "doit être implémentée par une classe fille"
+    #     )
+    #     # C'est encore une méthode de base qui ne reconstruit pas réellement le menu.
+    #     # Le commentaire indique que le pass a été supprimé,
+    #     # mais la méthode reste une méthode prévue pour les classes filles.
+    #     # Le rendre explicite :
+    # Attention à tes sous-classes
+    # Certaines sous-classes ne retournent probablement pas une simple liste
+    # de UICommand. ToggleCategoryMenu, par exemple, construit directement
+    # des sous-menus à partir des catégories, et les journaux montrent
+    # qu'il est appelé de nombreuses fois avec une liste vide ou une liste de catégories.
+    # Donc, il ne faut pas forcer toutes les sous-classes à passer
+    # par cette méthode si elles ont déjà leur propre logique.
+    # La bonne règle est :
+    #    DynamicMenu.updateMenuItems() fournit le comportement générique ;
+    #    une sous-classe peut le remplacer ;
+    #    mais chaque implémentation doit commencer par clearMenu() ;
+    #    chaque implémentation doit empêcher une réentrance ;
+    #    chaque implémentation doit reconstruire les entrées une seule fois.
     def updateMenuItems(self):
         """
-        La mise à jour des éléments de menu doit être implémentée dans les
-        sous-classes.
+        Reconstruit un menu dynamique.
+
+        Les sous-classes doivent fournir getUICommands().
         """
-        # pass  # Dangereux ici, car il donne l'impression
-        # que la mise à jour a réussi alors qu'aucune action n'a été effectuée !
-        # self.clearMenu()
-        # Ici, vous ajouteriez la logique pour peupler le menu
-        # en fonction de l'état actuel de l'application.
-        raise NotImplementedError(
-            f"{self.__class__.__name__}.updateMenuItems() "
-            "doit être implémentée par une classe fille"
-        )
+        if self._menu_update_in_progress:
+            log.debug(
+                "DynamicMenu.updateMenuItems : Mise à jour ignorée car déjà en cours : %s",
+                self.__class__.__name__,
+            )
+            return
+
+        self._menu_update_in_progress = True
+
+        try:
+            get_commands = getattr(self, "getUICommands", None)
+
+            if not callable(get_commands):
+                raise NotImplementedError(
+                    f"DynamicMenu.updateMenuItems : {self.__class__.__name__} doit implémenter "
+                    "getUICommands()"
+                )
+
+            ui_commands = get_commands()
+
+            if ui_commands is None:
+                ui_commands = []
+
+            self.clearMenu()
+
+            for item in ui_commands:
+                if item is None:
+                    self.add_separator()
+                else:
+                    self.appendUICommand(item)
+
+            self._reindexMenuEntries()
+
+        except tk.TclError:
+            log.exception(
+                "DynamicMenu.updateMenuItems : Erreur Tcl lors de la reconstruction du menu %s",
+                self.__class__.__name__,
+            )
+        except Exception:
+            log.exception(
+                "DynamicMenu.updateMenuItems : Erreur lors de la reconstruction du menu %s",
+                self.__class__.__name__,
+            )
+        finally:
+            self._menu_update_in_progress = False
 
     def enabled(self):
         """Renvoie un booléen indiquant si ce menu doit être activé."""
@@ -1186,12 +1531,20 @@ class DynamicMenuThatGetsUICommandsFromViewer(DynamicMenu):
             "mise à jour pour viewer=%r",
             self._viewer,
         )
-        self.clearMenu()
-        # if self._viewer and hasattr(self._viewer, "uiCommands"):
-        #     self._uiCommands = self._viewer.uiCommands()
-        #     self.appendUICommands(*self._uiCommands)
-        commands = self.getUICommands()
-        self.fillMenu(commands)
+        if self._menu_update_in_progress:
+            return
+
+        self._menu_update_in_progress = True
+        try:
+            self.clearMenu()
+            # if self._viewer and hasattr(self._viewer, "uiCommands"):
+            #     self._uiCommands = self._viewer.uiCommands()
+            #     self.appendUICommands(*self._uiCommands)
+            commands = self.getUICommands()
+            self.fillMenu(commands)
+            self._reindexMenuEntries()
+        finally:
+            self._menu_update_in_progress = False
 
     def fillMenu(self, uiCommands):
         self.appendUICommands(*uiCommands)  # pylint: disable=W0142
@@ -1651,10 +2004,19 @@ class TaskTemplateMenu(DynamicMenu):
         self.onUpdateMenu()
 
     def updateMenuItems(self):
-        self.clearMenu()
-        # self.fillMenu(self.getUICommands())
-        commands = self.getUICommands()
-        self.fillMenu(commands)
+        if self._menu_update_in_progress:
+            return
+
+        self._menu_update_in_progress = True
+
+        try:
+            self.clearMenu()
+            # self.fillMenu(self.getUICommands())
+            commands = self.getUICommands()
+            self.fillMenu(commands)
+            self._reindexMenuEntries()
+        finally:
+            self._menu_update_in_progress = False
 
     def fillMenu(self, uiCommands):
         self.appendUICommands(*uiCommands)  # pylint: disable=W0142
@@ -2460,16 +2822,41 @@ class ToggleCategoryMenu(DynamicMenu):
         self.addMenuItemsForCategories(categories, self)
 
     def updateMenuItems(self):
-        self.clearMenu()
-        log.info(
-            f"ToggleCategoryMenu.updateMenuItems : essaie d'ajouter le menu {self} à {self.categories.rootItems()}"
-        )
-        # # self.addMenuItemsForCategories(self.categories.rootItems(), self)
-        # commands = self.getUICommands()
-        # self.fillMenu(commands)
-        # # Convertir addMenuItemsForCategories() vers fillMenu() et
-        # # remplir getUICommands() avec self.categories.rootItems() !
-        self.fillMenu(self.categories.rootItems())
+        if self._menu_update_in_progress:
+            return
+
+        self._menu_update_in_progress = True
+
+        try:
+            self.clearMenu()
+            log.info(
+                f"ToggleCategoryMenu.updateMenuItems : essaie d'ajouter le menu {self} à {self.categories.rootItems()}"
+            )
+            # # self.addMenuItemsForCategories(self.categories.rootItems(), self)
+            # commands = self.getUICommands()
+            # self.fillMenu(commands)
+            # # Convertir addMenuItemsForCategories() vers fillMenu() et
+            # # remplir getUICommands() avec self.categories.rootItems() !
+            self.fillMenu(self.categories.rootItems())
+            self._reindexMenuEntries()
+        finally:
+            self._menu_update_in_progress = False
+
+    def onUpdateMenu(self, newValue=None, sender=None):
+        if getattr(self, "_menu_update_scheduled", False):
+            return
+
+        self._menu_update_scheduled = True
+
+        def refresh():
+            self._menu_update_scheduled = False
+
+            if not self.winfo_exists():
+                return
+
+            self.updateMenuItems()
+
+        self._parent_mainwindow.after_idle(refresh)
 
     def addMenuItemsForCategories(self, categories, menuToAdd):
         """
@@ -2591,16 +2978,25 @@ class StartEffortForTaskMenu(DynamicMenu):
         self.addMenuItemForTask(task, self)
 
     def updateMenuItems(self):
-        self.clearMenu()
-        trackableRootTasks = self._trackableRootTasks()
-        trackableRootTasks.sort(key=lambda task: task.subject())
-        for trackableRootTask in trackableRootTasks:
-            # self.addMenuItemForTask(trackableRootTask, self)
-            self.fillMenu(trackableRootTask)
-        # commands = self.getUICommands()
-        # self.fillMenu(commands)
-        # TODO : Il va certainement falloir créer getUICommands() et fillMenu()
-        #  en correspondance avec addMenuItemForTask() et _trackableRootTasks().
+        if self._menu_update_in_progress:
+            return
+
+        self._menu_update_in_progress = True
+
+        try:
+            self.clearMenu()
+            trackableRootTasks = self._trackableRootTasks()
+            trackableRootTasks.sort(key=lambda task: task.subject())
+            for trackableRootTask in trackableRootTasks:
+                # self.addMenuItemForTask(trackableRootTask, self)
+                self.fillMenu(trackableRootTask)
+            # commands = self.getUICommands()
+            # self.fillMenu(commands)
+            # TODO : Il va certainement falloir créer getUICommands() et fillMenu()
+            #  en correspondance avec addMenuItemForTask() et _trackableRootTasks().
+            self._reindexMenuEntries()
+        finally:
+            self._menu_update_in_progress = False
 
     def addMenuItemForTask(self, task, menuItem):  # pylint: disable=W0621
         """Ajoute un élément de menu pour une tâche donnée."""
