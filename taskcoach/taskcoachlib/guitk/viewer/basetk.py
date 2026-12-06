@@ -1690,13 +1690,20 @@ class TreeViewer(Viewer):
             self.select([newSelection])
 
     def updateSelection(self, *args, **kwargs):
-        """Met à jour la sélection courante et garde une trace de l'index sélectionné."""
+        """Met à jour la sélection courante et garde une trace de l'index sélectionné.
+        """
+        # Même si une sélection invalide arrive par un autre chemin,
+        # elle ne sera pas transmise à getItemParent().
         super().updateSelection(*args, **kwargs)
         curselection = self.curselection()
-        if curselection:
-            siblings = self.get_tree_children(
-                self.getItemParent(curselection[0])
-            )
+        # if curselection:
+        if curselection and curselection[0] is not None:
+            # Il faut sécuriser le calcul du parent.
+            parent = self.getItemParent(curselection[0])
+            # siblings = self.get_tree_children(
+            #     self.getItemParent(curselection[0])
+            # )
+            siblings = self.get_tree_children(parent)
             # siblings = self.children(self.getItemParent(curselection[0]))
             self.__selectionIndex = (
                 siblings.index(curselection[0])
@@ -2041,9 +2048,10 @@ class ViewerWithColumns(Viewer):
         """
         # return None  # TODO : A adapter
         log.debug(
-            "ViewerWithColumns.validateDrag : appelé pour déplacer %s sur %s de la colonne %s.",
+            "ViewerWithColumns.validateDrag : appelé pour déplacer dragged=%r sur drop=%r de la colonne column=%r.",
             dragItems, dropItem, columnIndex,
         )
+        # return True  # Pour les tests
         log.debug(
             "ViewerWithColumns.validateDrage : vérifie si la colonne %s est différent de -1 et n'est pas ordering dans la liste %s.",
             columnIndex, [visibleColumn for visibleColumn in self.visibleColumns()],

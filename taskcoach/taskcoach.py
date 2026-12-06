@@ -125,7 +125,7 @@ logging.getLogger("taskcoachlib.domain.base.attribute").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.domain.base.filter").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.domain.base.object").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.domain.effort.effort").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.task.task").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.domain.task.task").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.domain.category.category").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.domain.note.note").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.filesystem").setLevel(logging.INFO)
@@ -139,9 +139,9 @@ logging.getLogger("taskcoachlib.persistence.taskfile").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.persistence.xml.reader").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.persistence.xml.writer").setLevel(logging.INFO)
 # logging.getLogger("taskcoachlib.gui.mainwindow").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.gui.menu").setLevel(logging.WARNING)
+logging.getLogger("taskcoachlib.gui.menu").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.gui.uicommand.settings_uicommand").setLevel(
-    logging.INFO
+    logging.DEBUG
 )
 logging.getLogger("taskcoachlib.gui.toolbar").setLevel(logging.INFO)
 
@@ -151,13 +151,13 @@ logging.getLogger("taskcoachlib.gui.toolbar").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.guitk.menutk").setLevel(
     logging.INFO
 )  # en cours->debug !
-logging.getLogger("taskcoachlib.guitk.viewer.containertk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.viewer.factorytk").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.guitk.viewer.containertk").setLevel(logging.DEBUG)
+logging.getLogger("taskcoachlib.guitk.viewer.factorytk").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.guitk.viewer.basetk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.mixintk").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.guitk.viewer.mixintk").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.guitk.viewer.tasktk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.efforttk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.viewer.categorytk").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.guitk.viewer.efforttk").setLevel(logging.DEBUG)
+logging.getLogger("taskcoachlib.guitk.viewer.categorytk").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.guitk.toolbarttk").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.changes.monitor").setLevel(logging.INFO)
 
@@ -173,11 +173,11 @@ logging.getLogger("taskcoachlib.domain.base.object").setLevel(logging.INFO)
 
 # les commandes
 logging.getLogger("taskcoachlib.guitk.uicommand.settings_uicommandtk").setLevel(
-    logging.INFO
+    logging.DEBUG
 )
-logging.getLogger("taskcoachlib.guitk.uicommand.uicommandtk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.uicommand.uicommandcontainertk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.uicommand.base_uicommandtk").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.guitk.uicommand.uicommandtk").setLevel(logging.DEBUG)
+logging.getLogger("taskcoachlib.guitk.uicommand.uicommandcontainertk").setLevel(logging.DEBUG)
+logging.getLogger("taskcoachlib.guitk.uicommand.base_uicommandtk").setLevel(logging.DEBUG)
 
 # WIDGETS
 # logging.getLogger("taskcoachlib.widgets.treectrl").setLevel(logging.INFO)
@@ -188,8 +188,8 @@ logging.getLogger("taskcoachlib.widgets.tooltip").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.widgetstk.autowidthtk").setLevel(logging.INFO)
 logging.getLogger("taskcoachlib.widgetstk.draganddroptk").setLevel(logging.DEBUG)
 logging.getLogger("taskcoachlib.widgetstk.treectrltk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.widgetstk.listctrltk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.widgetstk.itemctrltk").setLevel(logging.INFO)
+logging.getLogger("taskcoachlib.widgetstk.listctrltk").setLevel(logging.DEBUG)
+logging.getLogger("taskcoachlib.widgetstk.itemctrltk").setLevel(logging.DEBUG)
 
 #
 logging.getLogger("taskcoachlib.persistence.templatelist").setLevel(logging.INFO)

@@ -733,8 +733,8 @@ class _CtrlWithDropTargetMixin(
     # ):  # = version TreeListCtrl
     def OnDrop(self, drop_item, dragged_items, part):
         """Gère le drop d'éléments dans l'arborescence."""
-        print(
-            f"Éléments glissés: {dragged_items} sur {drop_item} à la position: {part}"
+        log.debug(
+            f"_CtrlWithDropTargetMixin.OnDrop : Éléments glissés: {dragged_items} sur {drop_item} à la position: {part}."
         )
         # TODO : Implémenter la logique de déplacement des éléments
         # # Exemple de déplacement simple

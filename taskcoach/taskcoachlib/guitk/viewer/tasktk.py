@@ -2689,8 +2689,9 @@ class Taskviewer(
         # )
         self.widget = widgetstk.treectrltk.TreeListCtrl(
             parent,
-            # adapter=self,  # Vous devez vous assurer que l'adapter est correct
-            self.__task_file.tasks(),  # L'adaptateur (Taskviewer)
+            # # adapter=self,  # Vous devez vous assurer que l'adapter est correct
+            # self.__task_file.tasks(),  # L'adaptateur (Taskviewer)
+            self,  # Taskviewer fournit l'adaptateur attendu par TreeListCtrl
             # columns=columns,  # Les colonnes à afficher
             # columns=self._get_task_columns(),  # Les colonnes à afficher
             # columns=[f"#{i+1}" for i in range(len(self._columns))],  # Les identifiants des colonnes
@@ -4357,6 +4358,7 @@ class Taskviewer(
     def refresh(self, *args, **kwargs):
         """Rafraîchit la vue des tâches si le visualiseur est disponible.
 
+        Rafraîchit les tâches via le TreeListCtrl.
         Override de refresh pour Tkinter - appelle _refresh_tasks.
 
         Ignore les demandes reçues pendant les opérations
@@ -4367,17 +4369,23 @@ class Taskviewer(
         log.debug(
             "Taskviewer.refresh :  Rafraîchissement de la vue des tâches."
         )
-        if self.isRefreshSuspended():
+        # if self.isRefreshSuspended():
+        #     return
+        # if not self._widget_is_alive():
+        #     return
+        if self.isRefreshSuspended() or not self._widget_is_alive():
             return
-
-        if not self._widget_is_alive():
+        if self.widget is None:
             return
         # self._populate_tree()  # Ne plus l'appeler dans la version tk !
         # self._refresh_tasks()
         try:
-            self._refresh_tasks()
+            # self._refresh_tasks()
+            self.widget.RefreshAllItems()
+        except tk.TclError:
+            log.exception("Taskviewer.refresh : échec du rafraîchissement du TreeListCtrl !")
         except Exception:
-            log.exception(f"Taskviewer.refresh : échec du rafraîchissement !")
+            log.exception("Taskviewer.refresh : échec du rafraîchissement !")
 
     def refreshItems(self, *items):
         """Rafraîchit les éléments spécifiés."""
@@ -4494,7 +4502,7 @@ class Taskviewer(
         return _("Tâches")
 
     def curselection(self) -> List[Any]:
-        """Retourne les tâches (objets Task) sélectionnées."""
+        """Retourne les tâches (objets Task) sélectionnées par le TreeListCtrl."""
         # Fait la conversion vers les objets de domaine.
         # Faire attention à distinguer les deux types de sélection :
         # widget.selection()
@@ -4506,47 +4514,73 @@ class Taskviewer(
         # selected_items = self.widget.selection() if self.widget else []
         # # return [item for item in selected_items]
         widget = getattr(self, "widget", None)
+        log.debug("Taskviewer.curselection : utilisation du widget %s", widget)
 
         if widget is None:
             return []
 
         try:
-            # if not self.winfo_exists():
-            if not widget.winfo_exists():
-                return []
-            if (
-                hasattr(self.widget, "winfo_exists")
-                and not self.widget.winfo_exists()
-            ):
-                log.warning(
-                    "Taskviewer.curselection : self.widget n'existe plus !"
-                )
-                return []
-            # except tk.TclError:
+            # # if not self.winfo_exists():
+            # if not widget.winfo_exists():
             #     return []
-            #
-            # try:
-            # selected_items = widget.selection()
-            #
-            # return [
-            #     # # self._objectBelongingTo(item)
-            #     # item
-            #     self.__items_to_tasks[item_id]
-            #     # # for item in self.selection()
-            #     # for item in selected_items
-            #     for item_id in selected_items
-            #     if item_id in self.__items_to_tasks
+            # if (
+            #     hasattr(self.widget, "winfo_exists")
+            #     and not self.widget.winfo_exists()
+            # ):
+            #     log.warning(
+            #         "Taskviewer.curselection : self.widget n'existe plus !"
+            #     )
+            #     return []
+            # # except tk.TclError:
+            # #     return []
+            # #
+            # # try:
+            # # selected_items = widget.selection()
+            # # selected_iids = self.widget.selection()
+            # selected_iids = widget.selection()
+            # # selected_iids = self.widget.curselection()
+            # #
+            # # # # return [
+            # # # #     # # self._objectBelongingTo(item)
+            # # # #     # item
+            # # # #     self.__items_to_tasks[item_id]
+            # # # #     # # for item in self.selection()
+            # # # #     # for item in selected_items
+            # # # #     for item_id in selected_items
+            # # # #     if item_id in self.__items_to_tasks
+            # # # # ]
+            # # # return (
+            # # #     self.widget.curselection()
+            # # #     if hasattr(self.widget, "curselection")
+            # # #     else []
+            # # # )
+            # # selection = (
+            # #     self.widget.curselection()  # Sauf que TreeListCtrl n'utilise pas le même mapping !
+            # #     if hasattr(self.widget, "curselection")
+            # #     else []
+            # # )
+            # selection = [
+            #     self.__items_to_tasks[iid]
+            #     for iid in selected_iids
+            #     if iid in self.__items_to_tasks
             # ]
-            return (
-                self.widget.curselection()
-                if hasattr(self.widget, "curselection")
-                else []
-            )
+            # log.debug(
+            #     "Taskviewer.curselection : iids=%r, task_ids=%r, selection=%r",
+            #     selected_iids,
+            #     list(self.__items_to_tasks),
+            #     selection,
+            # )
+            # # return [item for item in selection if item is not None]
+            # return selection
+            log.debug("Taskviewer.curselection : retourne %r !", self.widget.curselection())
+            return self.widget.curselection()
+        except tk.TclError:
+            log.exception("Taskviewer.curselection : Erreur Tcl.")
+            return []
         except Exception as e:
             log.error(f"Taskviewer.curselection : Erreur - {e}")
             return []
-        except tk.TclError:
-            return []
+
 
     # # Overide de Viewer.updateSelection pour Tkinter
     # def updateSelection(self, sendViewerStatusEvent=True):
