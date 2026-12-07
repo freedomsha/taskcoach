@@ -311,7 +311,7 @@ from typing import List, Any, Callable, Sequence, Optional  # types utilitaires
 
 # Assurez-vous d'avoir les versions converties de ces modules.
 # Les importations relatives peuvent être nécessaires selon la structure de votre projet.
-from taskcoachlib.guitk import artprovidertk
+from taskcoachlib.guitk import artprovidertk, viewer
 
 # from .itemctrl import *
 # from taskcoachlib.widgetstk import draganddroptk, itemctrltk
@@ -1322,10 +1322,21 @@ class TreeListCtrl(
             "TreeListCtrl.show_context_menu : Affiche le menu sur l'item %s, à la colonne %s à la position %s.",
             item, column, event)
 
+        popup_menu = None
         if item and self.itemPopupMenu:
-            self.itemPopupMenu.show(event)
+            # self.itemPopupMenu.show(event)
+            popup_menu = self.itemPopupMenu
         elif column and self.columnPopupMenu:
-            self.columnPopupMenu.show(event)
+            # self.columnPopupMenu.show(event)
+            popup_menu = self.columnPopupMenu
+        try:
+            popup_menu.tk_popup(event.x_root, event.y_root)
+        except tk.TclError:
+            log.exception("TreeListCtrl.show_context_menu : erreur lors de l'affichage du menu popup.")
+            pass
+        finally:
+            if popup_menu:
+                popup_menu.grab_release()
 
     # ========================================================================
     # GESTION DES COLONNES ET TRI
@@ -2672,10 +2683,14 @@ class TreeListCtrl(
                 # activate(drop_object, dragged_objects, part, column)
                 # L'indice fourni par Treeview ne correspond pas à l'indice
                 # attendu par la commande dans viewer.visibleColumns().
-                activate(drop_object, dragged_objects, part, -1)
+                # activate(drop_object, dragged_objects, part, -1)
                 # Le -1 indique qu’aucune colonne de tri n’est sélectionnée
                 # pour ce déplacement.
                 # Cela évite l’accès hors limites constaté dans onCommandActivate().
+                if column in viewer.visibleColumns():
+                    activate(drop_object, dragged_objects, part, column)
+                else:
+                    activate(drop_object, dragged_objects, part, -1)
 
                 # C'est la bonne séparation des responsabilités pour Task Coach :
                 # le contrôle gère l'interaction, tandis que

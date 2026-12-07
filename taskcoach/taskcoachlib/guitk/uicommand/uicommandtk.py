@@ -3474,7 +3474,11 @@ class EditTrackedTasks(TaskListCommand, settings_uicommandtk.SettingsCommand):
             self.mainWindow().taskFile,
             bitmap=self.bitmap,
         )
-        editTaskDialog.Show(show)
+        # editTaskDialog.Show(show)
+        if show:
+            editTaskDialog.deiconify()
+        else:
+            editTaskDialog.withdraw()
         return editTaskDialog  # for testing purposes
 
     def enabled(self, event=None):

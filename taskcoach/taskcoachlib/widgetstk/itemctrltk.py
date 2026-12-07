@@ -1385,8 +1385,10 @@ class _BaseCtrlWithColumnsMixin:  # Mixin sans hériter de Treeview directement
         )
         self._columns = columns
 
-        # Accéder à tk via le parent
-        tk = self.parent.tk  # Utiliser le tk du parent
+        # # Accéder à tk via le parent
+        # tk = self.parent.tk  # Utiliser le tk du parent
+        # Le Treeview courant porte l’interpréteur Tk déjà initialisé.
+        tk = getattr(self, "tk", None)
 
         # Configuration Tkinter des colonnes
         self["columns"] = [col.name() for col in self._columns]
@@ -1433,9 +1435,11 @@ class _BaseCtrlWithColumnsMixin:  # Mixin sans hériter de Treeview directement
             self.column(the_column.name(), width=the_column.width, minwidth=20)
 
     # def _allColumns(self):
-    def _all_columns(self) -> Sequence[str]:
-        """Retourne toutes les colonnes."""
-        return self._all_columns
+    # def _all_columns(self) -> Sequence[str]:
+    def _allColumns(self) -> Sequence[Column]:
+        """Retourne toutes les objets Column connus."""
+        # return self._all_columns
+        return list(self._all_columns)
 
     def _set_columns_now(self):
         """
@@ -1580,6 +1584,9 @@ class _CtrlWithHideableColumnsMixin(_BaseCtrlWithColumnsMixin):
     # (_BaseCtrlWithColumnsMixin gère _apply_pending_columns).
     def showColumn(self, column_name, show=True):
         """Affiche ou cache une colonne identifiée par son nom interne."""
+        known = {c.name() for c in getattr(self, "_all_columns", ())}
+        if column_name not in known:
+            raise ValueError(f"Colonne inconnue: {column_name!r}")
         # Si on veut montrer et que la colonne n'est pas déjà visible
         if show and column_name not in self._visible_columns:
             log.debug(
@@ -1732,34 +1739,43 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
     # ========================================================================
 
     def sort_by(self, col_name):
-        """Trie les éléments du Treeview par colonne (logique ET UI)."""
-        data = [
-            (self.set(item, col_name), item) for item in self.get_children("")
-        ]
-
-        # # 1. Retirer l'ancienne flèche (si la colonne change)
-        # if self.sort_column and self.sort_column != col_name:
-        #     self.heading(self.sort_column, image='')
-        #
-        # # 2. Mettre à jour le statut de tri
-        # if col_name == self.sort_column:
-        #     self.sort_reverse = not self.sort_reverse
-        # else:
-        #     self.sort_column = col_name
-        #     self.sort_reverse = False
-        #
+        """Trie les éléments racine selon la colonne indiquée."""
+        names = {c.name() for c in getattr(self, "_all_columns", ())}
+        if col_name not in names:
+            raise ValueError(f"Colonne inconnue: {col_name!r}")
+        self.sort_reverse = not self.sort_reverse if col_name == self.sort_column else False
+        self.sort_column = col_name
+        # data = [
+        #     (self.set(item, col_name), item) for item in self.get_children("")
+        # ]
+        rows = [(self.set(item, col_name), item) for item in self.get_children("")]
+        # # # 1. Retirer l'ancienne flèche (si la colonne change)
+        # # if self.sort_column and self.sort_column != col_name:
+        # #     self.heading(self.sort_column, image='')
+        # #
+        # # # 2. Mettre à jour le statut de tri
+        # # if col_name == self.sort_column:
+        # #     self.sort_reverse = not self.sort_reverse
+        # # else:
+        # #     self.sort_column = col_name
+        # #     self.sort_reverse = False
+        # #
+        # # # data.sort(reverse=self.sort_reverse)
+        # # # 3. Définir la nouvelle flèche
+        # # img = self._sort_arrow_down if self.sort_reverse else self._sort_arrow_up
+        # # # Assigner l'image à l'en-tête de colonne
+        # # self.heading(col_name, image=img)
+        # #
+        # # 4. Exécuter le tri (logique de données)
+        # # data = [(self.set(item, col_name), item) for item in self.get_children('')]
+        # data.sort()
         # # data.sort(reverse=self.sort_reverse)
-        # # 3. Définir la nouvelle flèche
-        # img = self._sort_arrow_down if self.sort_reverse else self._sort_arrow_up
-        # # Assigner l'image à l'en-tête de colonne
-        # self.heading(col_name, image=img)
-        #
-        # 4. Exécuter le tri (logique de données)
-        # data = [(self.set(item, col_name), item) for item in self.get_children('')]
-        data.sort()
-        # data.sort(reverse=self.sort_reverse)
-        for index, (val, item) in enumerate(data):
+        rows.sort(key=lambda row: row[0], reverse=self.sort_reverse)
+
+        # for index, (val, item) in enumerate(data):
+        for index, (_, item) in enumerate(rows):
             self.move(item, "", index)
+        self.showSortColumn()
 
     # # def showSortColumn(self, column):
     # #     if column != self.__currentSortColumn:
@@ -1784,40 +1800,45 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
     # Tu peux implémenter une version minimale de showSortColumn
     # dans TreeListCtrl qui ne fait que vérifier les noms, puis appeller sort_by.
     def showSortColumn(self, column: Column = None):
-        """(UI) Affiche l'indicateur de tri sur la colonne actuelle."""
+        """Affiche l'indicateur de tri dans l'en-tête concerné."""
         # 'column' peut être un objet Column (de basetk) ou None (de sortBy)
 
-        if hasattr(self, "sort_column") and self.sort_column:
-            order = "↑" if not getattr(self, "sort_reverse", False) else "↓"
-            log.debug(
-                f"_CtrlWithSortableColumnsMixin.showSortColumn : Tri: {self.sort_column} {order}"
-            )
-
+        # if hasattr(self, "sort_column") and self.sort_column:
+        #     order = "↑" if not getattr(self, "sort_reverse", False) else "↓"
+        #     log.debug(
+        #         f"_CtrlWithSortableColumnsMixin.showSortColumn : Tri: {self.sort_column} {order}"
+        #     )
         # # 1. Déterminer le nom de la colonne
         # # col_name = None
         # # if column:  # Appelé par basetk.initColumn
-        # if column is not None:
-        #     col_name = column.name()
-        #     self.sort_column = col_name  # Mémoriser
-        # # elif self.sort_column:  # Appelé par basetk.sortBy
+        if column is not None:
+            # col_name = column.name()
+            name = column.name() if hasattr(column, "name") else column
+            if name not in {c.name() for c in getattr(self, "_all_columns", ())}:
+                raise ValueError(f"Colonne inconnue: {name!r}")
+            # self.sort_column = col_name  # Mémoriser
+            self.sort_column = name
+        # elif self.sort_column:  # Appelé par basetk.sortBy
         # else:
         #     col_name = self.sort_column
-        #
-        # if not col_name:
-        #     return  # Pas de colonne à trier
-        #
-        # # # 2. Nettoyer les autres colonnes
-        # # for col_id in self["columns"]:
-        # #     if col_id != col_name:
-        # #         self.heading(col_id, image='')
+        # # if not col_name:
+        if not self.sort_column:
+            return  # Pas de colonne à trier
+        # 2. Nettoyer les autres colonnes
+        # for col_id in self["columns"]:
+        for col in getattr(self, "_all_columns", ()):
+            # if col_id != col_name:
+            #     self.heading(col_id, image='')
+            self.heading(col.name(), image="")
         # if col_name not in self['columns']:
         #     print(f"[ERREUR] showSortColumn appelé avec un nom de colonne inconnu: {col_name}")
         #     return
-        #
         # # 3. Définir la flèche actuelle
         # img = self._sort_arrow_down if self.sort_reverse else self._sort_arrow_up
         # # img = "sort_arrow_down" if self.sort_reverse else "sort_arrow_up"
+        image = self._sort_arrow_down if self.sort_reverse else self._sort_arrow_up
         # self.heading(col_name, image=img)
+        self.heading(self.sort_column, image=image)
 
     # # (NOUVELLE MÉTHODE : pour corriger la prochaine erreur)
     # def showSortOrder(self, imageIndex=None):
@@ -1826,6 +1847,9 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
     #     if self.sort_column:
     #         img = self._sort_arrow_down if self.sort_reverse else self._sort_arrow_up
     #         self.heading(self.sort_column, image=img)
+    def showSortOrder(self, imageIndex=None):
+        """Compatibilité avec l'ancienne API wxPython."""
+        self.showSortColumn()
 
 
 # Description : Ce mixin gère le redimensionnement automatique des colonnes.
@@ -1977,12 +2001,14 @@ class CtrlWithColumnsMixin(
 
     def _clearSortImage(self):
         """Effacer l'image de tri si la colonne en question est visible."""
-        if self.isColumnVisible(self._currentSortColumn()):
+        # if self.isColumnVisible(self._currentSortColumn()):
+        if self.is_column_visible(self._currentSortColumn()):
             super()._clearSortImage()
 
     def _showSortImage(self):
         """Affichez uniquement l'image de tri si la colonne en question est visible."""
-        if self.isColumnVisible(self._currentSortColumn()):
+        # if self.isColumnVisible(self._currentSortColumn()):
+        if self.is_column_visible(self._currentSortColumn()):
             super()._showSortImage()
 
     def columns(self):
@@ -2340,3 +2366,8 @@ def _item_on_list_context_menu(self, event):
 
 _CtrlWithItemPopupMenuMixin.onListItemRightClick = _item_on_list_item_right_click
 _CtrlWithItemPopupMenuMixin.onListContextMenu = _item_on_list_context_menu
+
+# Compatibilité publique avec les noms historiques de itemctrl.py.
+_BaseCtrlWithColumnsMixin._allColumns = _BaseCtrlWithColumnsMixin._allColumns
+_CtrlWithHideableColumnsMixin.isColumnVisible = _CtrlWithHideableColumnsMixin.is_column_visible
+_CtrlWithSortableColumnsMixin.showSortOrder = _CtrlWithSortableColumnsMixin.showSortOrder if hasattr(_CtrlWithSortableColumnsMixin, "showSortOrder") else lambda self, *args, **kwargs: self.showSortColumn()

@@ -1467,7 +1467,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
     def _on_press(self, event):
         """Enregistre la position initiale, la colonne et l'élément sous le clic gauche."""
         if self._dragActive:
-            log.deubg("TreeCtrlDragAndDropMixin._on_press : Arrête le glissement.")
+            log.debug("TreeCtrlDragAndDropMixin._on_press : Arrête le glissement.")
             self.StopDragging()
         self._dragStartPos = (event.x, event.y)
         self._dragColumn = self._column_at(event.x)
