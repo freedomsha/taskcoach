@@ -1874,6 +1874,7 @@ class ViewerWithColumns(Viewer):
         # Remplace les commentaires # A adapter pour Tkinter
         # par le code Tkinter pour afficher ou masquer les colonnes.
         if column.name() == "ordering":
+            # retirer d’abord la colonne de son état interne
             self.widget.SetResizeColumn(
                 1 if show else 0
             )  # TODO : Normalement adapté pour Tkinter
@@ -1886,6 +1887,7 @@ class ViewerWithColumns(Viewer):
             pass  # A adapter !
 
         if show:
+            # transmettre un objet Column au widget.
             self.__visibleColumns.append(column)
             # Make sure we keep the columns in the right order:
             self.__visibleColumns = [
@@ -1893,8 +1895,10 @@ class ViewerWithColumns(Viewer):
             ]
             self.__startObserving(column.eventTypes())
         else:
+            # Retirer la colonne de celles visibles
             self.__visibleColumns.remove(column)
             self.__stopObserving(column.eventTypes())
+            # Transmettre un objet Column au widget
             self.widget.showColumn(
                 column, show
             )  # TODO : Normalement adapter pour Tkinter

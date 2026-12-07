@@ -10,11 +10,11 @@
     <option name="selectedModelId" value="auto" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="5dfc5557-eb63-4670-85c4-09b187663bdf" name="Changes" comment="fix: rename test_treelistctrltk_modes to test_treelistctrltk_modes.py and adjust assertion indentation">
+    <list default="true" id="5dfc5557-eb63-4670-85c4-09b187663bdf" name="Changes" comment="fix: improve logging and refactor column handling in itemctrltk and autowidthtk">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/config/settings.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/config/settings.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/autowidthtk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/autowidthtk.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/basetk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/basetk.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/itemctrltk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/itemctrltk.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/treectrltk.py" beforeDir="false" afterPath="$PROJECT_DIR$/taskcoach/taskcoachlib/widgetstk/treectrltk.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -861,14 +861,6 @@
       <option name="presentableId" value="Default" />
       <updated>1719646752457</updated>
     </task>
-    <task id="LOCAL-00962" summary="refactor: rename and update viewer imports in taskcoach application">
-      <option name="closed" value="true" />
-      <created>1795542395488</created>
-      <option name="number" value="00962" />
-      <option name="presentableId" value="LOCAL-00962" />
-      <option name="project" value="LOCAL" />
-      <updated>1795542395488</updated>
-    </task>
     <task id="LOCAL-00963" summary="Column ignore l'alignement demandé&#10;widgetstk/itemctrltk.py, lignes 1049–1100&#10;&#10;Le constructeur accepte bien un paramètre alignment, mais le stocke incorrectement :&#10;alignment: str = &quot;w&quot;,&#10;Puis :&#10;self.__alignment = kwargs.pop(&quot;alignment&quot;, &quot;w&quot;)&#10;&#10;Comme Python a déjà consommé le paramètre nommé alignment, celui-ci n'est normalement plus dans kwargs. Toutes les colonnes sont donc initialisées avec l'alignement &quot;w&quot;, même lorsqu'un alignement à droite ou centré est demandé.&#10;&#10;Correction :&#10;self.__alignment = alignment&#10;&#10;C'est important pour les listes, l'affichage des valeurs numériques et l'export HTML.">
       <option name="closed" value="true" />
       <created>1795546635871</created>
@@ -1253,7 +1245,15 @@
       <option name="project" value="LOCAL" />
       <updated>1796667996817</updated>
     </task>
-    <option name="localTasksCounter" value="1011" />
+    <task id="LOCAL-01011" summary="fix: improve logging and refactor column handling in itemctrltk and autowidthtk">
+      <option name="closed" value="true" />
+      <created>1796670338461</created>
+      <option name="number" value="01011" />
+      <option name="presentableId" value="LOCAL-01011" />
+      <option name="project" value="LOCAL" />
+      <updated>1796670338461</updated>
+    </task>
+    <option name="localTasksCounter" value="1012" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -1296,7 +1296,6 @@
   </component>
   <component name="VcsManagerConfiguration">
     <option name="CHECK_CODE_SMELLS_BEFORE_PROJECT_COMMIT" value="true" />
-    <MESSAGE value="Vérificateur de version : l'ancienne interface est toujours chargée&#10;PRIORITÉ MOYENNE — meta/versionchecker.py&#10;&#10;La méthode run() commence toujours par :&#10;from taskcoachlib.gui.dialog import version&#10;&#10;&#10;&#10;Même en mode Tkinter, cela charge le système de dialogues wxPython.&#10;&#10;Par ailleurs, la branche Tkinter de notifyUser() appelle :&#10;tk.after_idle(self.showDialog, dialog, latestVersion, message)&#10;&#10;&#10;&#10;Or le module tkinter ne possède pas de fonction globale after_idle. Cette méthode appartient aux instances de widgets.&#10;&#10;Je recommande d'utiliser taskcoachlib.guitk.dialog.versiontk pour le mode Tkinter et de transmettre les demandes d'affichage à la boucle Tk principale. Comme le vérificateur utilise un thread secondaire, une file queue.Queue consommée par un rappel Tk constitue une solution plus sûre qu'un appel graphique direct depuis le thread." />
     <MESSAGE value="Notifications sous Windows : import wxPython encore obligatoire&#10;Dans notify/__init__.py, la branche Windows charge notifier_windows.py sans vérifier l'interface sélectionnée.&#10;&#10;Ce module contient un import wx non conditionnel.&#10;&#10;Ainsi, le backend Tkinter peut encore dépendre de wxPython sous Windows lorsqu'il importe le système de notifications. Ce problème ne concerne pas directement ton environnement Linux, mais empêche de considérer l'isolation comme entièrement multiplateforme.&#10;&#10;La sélection des classes de notification devrait dépendre à la fois du système d'exploitation et de get_gui()." />
     <MESSAGE value="Export HTML : la conversion des couleurs Tkinter reste incomplète&#10;Dans persistence/html/generator.py, la méthode cssColorSyntax() renvoie directement wxColor pour le backend Tkinter.&#10;&#10;Si la couleur est un tuple RGB, par exemple (255, 0, 0), le résultat n'est pas une valeur CSS valide.&#10;&#10;Centralisation de la conversion." />
     <MESSAGE value="Fix Tkinter import handling and improve HTML color conversion" />
@@ -1321,7 +1320,8 @@
     <MESSAGE value="fix: enhance logging and debug information in drag-and-drop functionality" />
     <MESSAGE value="fix: add supplier IDs and improve drag-and-drop logging in UI components&#10;&#10;Le commit [7ebadce1396edb43a5f742399499381f3a04ebb0](https://github.com/freedomsha/taskcoach/commit/7ebadce1396edb43a5f742399499381f3a04ebb0) introduit quatre risques concrets sur le chemin Tkinter.&#10;&#10;| Scénario affecté | Cause et correction |&#10;|---|---|&#10;| **Le menu contextuel des catégories échoue au clic droit.** | La nouvelle liaison `&lt;Button-3&gt;` appelle `show_context_menu()`, qui invoque `.show(event)` sur les menus de ligne et de colonne. Les menus Tkinter fournis par le visualiseur de catégories n’exposent pas cette méthode, ce qui déclenche un `AttributeError`. Utiliser `tk_popup(event.x_root, event.y_root)` avec `grab_release()` dans un bloc `finally`. [treectrltk.py, lignes 1138 et 1317–1328](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/widgetstk/treectrltk.py#L1317-L1328) · [categorytk.py, lignes 264–281](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/guitk/viewer/categorytk.py#L264-L281) |&#10;| **Une sous-tâche peut apparaître deux fois après un rafraîchissement en mode liste.** | `Taskviewer.refresh()` appelle désormais `RefreshAllItems()`. En mode liste, l’adaptateur fournit toutes les tâches de la présentation comme racines, puis `TreeListCtrl` insère aussi les enfants sous leurs parents en lisant directement `children()`. Donner la priorité à `adapter.get_tree_children(objet)` lorsqu’il est disponible. `Taskviewer` renvoie déjà une liste vide pour les enfants en mode liste. [tasktk.py, lignes 4282–4304 et 4384](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/guitk/viewer/tasktk.py#L4282-L4304) · [treectrltk.py, lignes 1954–1987](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/widgetstk/treectrltk.py#L1954-L1987) |&#10;| **Un dépôt dans la colonne d’ordre manuel déclenche un déplacement ordinaire.** | Le nouvel appel transmet toujours `-1`. La commande le convertit en `None`, ce qui désactive la branche qui modifie l’ordre. Résoudre l’identifiant de colonne affichée par Tk vers son nom logique, retrouver son index dans `viewer.visibleColumns()` et transmettre `-1` uniquement lorsqu’aucune colonne ne correspond. Appliquer la même conversion lors de la validation du glissement. [treectrltk.py, ligne 2675](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/widgetstk/treectrltk.py#L2675) · [uicommandtk.py, lignes 4387–4394](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py#L4387-L4394) · [command/base.py, ligne 739](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/command/base.py#L739) |&#10;| **Un nouveau clic gauche pendant un glissement encore actif échoue avant de réinitialiser le geste.** | `_on_press()` appelle `log.deubg()`, ce qui lève un `AttributeError` avant `StopDragging()`. Remplacer `log.deubg()` par `log.debug()`. [draganddroptk.py, lignes 1467–1473](https://github.com/freedomsha/taskcoach/blob/7ebadce1396edb43a5f742399499381f3a04ebb0/taskcoach/taskcoachlib/widgetstk/draganddroptk.py#L1467-L1473) |&#10;&#10;Constats établis par lecture du diff et des appelants, sans lancer l’interface. Le point de reprise a été enregistré sur ce commit.&#10;&#10;Updating the plan&#10;&#10;---&#10;&#10;Inspecting references and methods&#10;&#10;---&#10;&#10;Inspecting code issues&#10;&#10;---&#10;&#10;Addressing patch issues&#10;&#10;---&#10;&#10;Validating modifications&#10;&#10;---&#10;&#10;Updating export process&#10;&#10;---&#10;&#10;Exporting corrected files&#10;&#10;---&#10;&#10;Finalizing the plan&#10;&#10;---&#10;&#10;J’ai repris l’analyse avec l’ensemble des fichiers fournis et corrigé itemctrltk.py.&#10;&#10;Corrections effectuées :&#10;&#10;- conservation et vérification de la classe Column ;&#10;- gestion des colonnes visibles avec displaycolumns ;&#10;- correction du conflit entre l’attribut _all_columns et l’ancienne méthode _all_columns() ;&#10;- ajout de la compatibilité _allColumns() ;&#10;- ajout de isColumnVisible() en compatibilité avec l’API wxPython ;&#10;- validation des noms de colonnes dans showColumn() et sort_by() ;&#10;- correction de l’accès incorrect à self.parent.tk ;&#10;- tri fonctionnel avec mémorisation de :&#10;- la colonne triée ;&#10;- l’ordre croissant ou décroissant ;&#10;- implémentation de showSortColumn() ;&#10;- ajout de showSortOrder() ;&#10;- conservation de updateItemValues() pour actualiser les valeurs rendues par les Column ;&#10;- vérification des interfaces utilisées par basetk.py, tasktk.py, treectrltk.py et les autres viewers ;&#10;- compilation Python réussie du fichier corrigé.&#10;&#10;La validation syntaxique est réussie. Les dépendances externes de l’application — notamment taskcoachlib, Tkinter et les modules graphiques — n’ont pas été exécutées dans une interface graphique ; la vérification réalisée porte donc sur la structure, les API présentes et la compilation du module." />
     <MESSAGE value="fix: rename test_treelistctrltk_modes to test_treelistctrltk_modes.py and adjust assertion indentation" />
-    <option name="LAST_COMMIT_MESSAGE" value="fix: rename test_treelistctrltk_modes to test_treelistctrltk_modes.py and adjust assertion indentation" />
+    <MESSAGE value="fix: improve logging and refactor column handling in itemctrltk and autowidthtk" />
+    <option name="LAST_COMMIT_MESSAGE" value="fix: improve logging and refactor column handling in itemctrltk and autowidthtk" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
@@ -1461,7 +1461,7 @@
         </line-breakpoint>
         <line-breakpoint suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/taskcoach/taskcoachlib/guitk/viewer/basetk.py</url>
-          <line>2112</line>
+          <line>2116</line>
           <option name="timeStamp" value="94" />
         </line-breakpoint>
         <line-breakpoint suspend="THREAD" type="python-line">

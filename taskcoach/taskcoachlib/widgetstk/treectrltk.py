@@ -2696,7 +2696,7 @@ class TreeListCtrl(
                 # Le -1 indique qu’aucune colonne de tri n’est sélectionnée
                 # pour ce déplacement.
                 # Cela évite l’accès hors limites constaté dans onCommandActivate().
-                if column in viewer.visibleColumns():
+                if column in command.viewer.visibleColumns():
                     activate(drop_object, dragged_objects, part, column)
                 else:
                     activate(drop_object, dragged_objects, part, -1)

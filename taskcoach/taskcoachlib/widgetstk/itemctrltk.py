@@ -2009,9 +2009,16 @@ class CtrlWithColumnsMixin(
     # def showColumn(self, column_name, show=True):
     def showColumn(self, column_name: str, show=True):
         """Affiche ou cache une colonne et gère l'indicateur de tri."""
-        super().showColumn(column_name, show)
+        # Normaliser l’argument en column.name()
+        # dans CtrlWithColumnsMixin.showColumn() avant l’appel à super(),
+        # afin d’utiliser le même nom pour la validation,
+        # la visibilité et l’indicateur de tri.
+        column = next((col for col in self._columns if col.name() == column_name), None)
+        # super().showColumn(column_name, show=show)
+        super().showColumn(column, show=show)
         # Afficher l'indicateur de tri si la colonne qui vient d'être rendue visible est en cours de tri.
-        if show and column_name == self._currentSortColumn():
+        # if show and column_name == self._currentSortColumn():
+        if show and column == self._currentSortColumn():
             self._showSortImage()
 
     def _clearSortImage(self):
