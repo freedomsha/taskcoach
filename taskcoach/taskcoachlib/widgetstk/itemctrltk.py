@@ -1388,7 +1388,9 @@ class _BaseCtrlWithColumnsMixin:  # Mixin sans hériter de Treeview directement
         # # Accéder à tk via le parent
         # tk = self.parent.tk  # Utiliser le tk du parent
         # Le Treeview courant porte l’interpréteur Tk déjà initialisé.
-        tk = getattr(self, "tk", None)
+        parent_tk = getattr(self, "tk", None)
+        # Elle ne dépend donc plus directement de self.parent.tk,
+        # ce qui est préférable dans une hiérarchie de mixins Tkinter.
 
         # Configuration Tkinter des colonnes
         self["columns"] = [col.name() for col in self._columns]
@@ -1403,7 +1405,7 @@ class _BaseCtrlWithColumnsMixin:  # Mixin sans hériter de Treeview directement
         #         width=col.width,
         #         anchor=col.alignment()
         #     )
-        if tk is not None:
+        if parent_tk is not None:
             # Configuration des colonnes
             for col in self._columns:
                 # col_id = col.identifier()
@@ -1437,9 +1439,11 @@ class _BaseCtrlWithColumnsMixin:  # Mixin sans hériter de Treeview directement
     # def _allColumns(self):
     # def _all_columns(self) -> Sequence[str]:
     def _allColumns(self) -> Sequence[Column]:
-        """Retourne toutes les objets Column connus."""
+        """Retourne la liste de tous les objets Column connus."""
         # return self._all_columns
         return list(self._all_columns)
+        # Cela évite le conflit précédent entre l’attribut _all_columns
+        # et une méthode portant le même nom.
 
     def _set_columns_now(self):
         """
@@ -1584,10 +1588,11 @@ class _CtrlWithHideableColumnsMixin(_BaseCtrlWithColumnsMixin):
     # (_BaseCtrlWithColumnsMixin gère _apply_pending_columns).
     def showColumn(self, column_name, show=True):
         """Affiche ou cache une colonne identifiée par son nom interne."""
+        # Vérifier que la colonne existe avant de la modifier.
         known = {c.name() for c in getattr(self, "_all_columns", ())}
         if column_name not in known:
             raise ValueError(f"Colonne inconnue: {column_name!r}")
-        # Si on veut montrer et que la colonne n'est pas déjà visible
+        # Si on veut la montrer et que la colonne n'est pas déjà visible
         if show and column_name not in self._visible_columns:
             log.debug(
                 f"_CtrlWithHideableColumnsMixin.showColumn : ajoute {column_name} à la liste {self._visible_columns}."
@@ -1620,6 +1625,8 @@ class _CtrlWithHideableColumnsMixin(_BaseCtrlWithColumnsMixin):
         # # self._set_columns() # <--- SUPPRIME CET APPEL
         # Applique immédiatement la nouvelle visibilité au Treeview
         # (si le widget est prêt, configure() va fonctionner)
+        # La visibilité est gérée avec displaycolumns,
+        # ce qui correspond au fonctionnement de ttk.Treeview.
         try:
             self.configure(
                 displaycolumns=self._visible_columns
@@ -1740,11 +1747,15 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
 
     def sort_by(self, col_name):
         """Trie les éléments racine selon la colonne indiquée."""
+        # vérifier que la colonne existe
         names = {c.name() for c in getattr(self, "_all_columns", ())}
         if col_name not in names:
             raise ValueError(f"Colonne inconnue: {col_name!r}")
+        # mémoriser la colonne triée et l'ordre
+        # inverser l’ordre lors d’un second clic sur la même colonne
         self.sort_reverse = not self.sort_reverse if col_name == self.sort_column else False
         self.sort_column = col_name
+        # trier les éléments racine
         # data = [
         #     (self.set(item, col_name), item) for item in self.get_children("")
         # ]
@@ -1772,9 +1783,11 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
         # # data.sort(reverse=self.sort_reverse)
         rows.sort(key=lambda row: row[0], reverse=self.sort_reverse)
 
+        # Déplacer les éléments dans le Treeview
         # for index, (val, item) in enumerate(data):
         for index, (_, item) in enumerate(rows):
             self.move(item, "", index)
+        # Actualiser l’indicateur visuel de tri.
         self.showSortColumn()
 
     # # def showSortColumn(self, column):
@@ -2105,11 +2118,11 @@ class TaskTree(
 
         # self.resize_column = 'task_name'  # Définissez la colonne à redimensionner
         # Définir la colonne à étirer :
-        #     Dans TaskTree (ou TaskList dans itemctrltk.py),
-        #     après avoir créé les colonnes, vous devrez appeler :
-        self.SetResizeColumn(
-            "task_name"
-        )  # ou 'subject', l'ID de la colonne principale
+        # #     Dans TaskTree (ou TaskList dans itemctrltk.py),
+        # #     après avoir créé les colonnes, vous devrez appeler :
+        # self.SetResizeColumn(
+        #     "task_name"
+        # )  # ou 'subject', l'ID de la colonne principale
         # Cela garantira que la colonne "Sujet" prend tout l'espace disponible,
         # comportement typique de TaskCoach.
         self.pack(fill=tk.BOTH, expand=True)
@@ -2169,8 +2182,11 @@ class TaskTree(
         Returns:
             None
         """
-        print(
-            f"Éléments glissés: {dragged_items} sur {drop_item} à la position: {part}"
+        log.debug(
+            "TaskTree OnDrop : Éléments glissés: %r sur %r à la position: %r.",
+            dragged_items,
+            drop_item,
+            part,
         )
         # Exemple de déplacement simple
         for item in dragged_items:

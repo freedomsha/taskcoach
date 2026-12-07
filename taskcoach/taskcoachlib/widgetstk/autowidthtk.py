@@ -323,7 +323,7 @@ log = logging.getLogger(__name__)
 
 
 # class AutoColumnWidthMixin(ttk.Treeview):
-class AutoColumnWidthMixin:  # mixin !
+class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
     """
     Mixin pour redimensionner automatiquement une colonne dans un
     ttk.Treeview afin qu'elle utilise tout l'espace disponible.

@@ -49,7 +49,7 @@ from . import defaults
 # ImportError: cannot import name 'Application' from partially initialized module
 # 'taskcoachlib.application' (most likely due to a circular import)
 # (/home/sylvain/Téléchargements/src/task-coach-git/taskcoach/taskcoachlib/application/__init__.py)
-from taskcoachlib.i18n import _
+# from taskcoachlib.i18n import _
 
 log = logging.getLogger(__name__)
 
@@ -310,6 +310,7 @@ class Settings(CachingConfigParser):
         a wx.MessageBox on failure."""
         try:
             import fasteners
+            from taskcoachlib.i18n import _
 
             lock_path = self.filename() + ".lock"
             self.__ini_lock = fasteners.InterProcessLock(lock_path)
@@ -889,6 +890,7 @@ class Settings(CachingConfigParser):
         stringValue = self.get(section, option)
         if stringValue:
             try:
+                from taskcoachlib.i18n import _
                 return evaluate(stringValue)
             except Exception as exceptionMessage:  # pylint: disable=W0703
                 message = "\n".join(
@@ -960,6 +962,7 @@ class Settings(CachingConfigParser):
         if not self.__loadAndSave:
             return
         try:
+            from taskcoachlib.i18n import _
             path = self.path()
             if not os.path.exists(path):
                 # os.mkdir(path)
