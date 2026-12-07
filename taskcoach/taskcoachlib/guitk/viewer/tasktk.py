@@ -2708,6 +2708,7 @@ class Taskviewer(
             resizeableColumn=1 if self.hasOrderingColumn() else 0,
             validateDrag=self.validateDrag,
             # show="tree headings",  # Afficher l'arborescence et les en-têtes de colonnes
+            show_children=self.isTreeViewer,
             height=20,  # Hauteur en nombre de lignes visibles
             **kwargs,
         )
