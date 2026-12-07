@@ -72,7 +72,7 @@ def test_refresh_switches_between_list_and_tree_without_duplicates(root, task_tr
         if tree_mode:
             (parent_id,) = roots
             (child_id,) = tree.get_children(parent_id)
-           assert tree.parent(child_id) == parent_id
+            assert tree.parent(child_id) == parent_id
         else:
             parent_id, child_id = roots
             assert tree.get_children(parent_id) == ()
