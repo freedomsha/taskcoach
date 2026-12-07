@@ -1956,6 +1956,8 @@ class CtrlWithColumnsMixin(
             f"CtrlWithColumnsMixin.__init__ : appel de super() avec parent={parent}, args={args}, kwargs={kwargs}."
         )
         # Liste des colonnes Column
+        log.debug("CtrlWithColumnsMixin.__init__ : Liste des colonnes remise à zéro avant super() !")
+        # TODO : Faut-il récupérer les colonnes passés en argument ?
         self._columns: List[Column] = []
         # # # Passer les arguments filtrés à la chaîne d'héritage
         super().__init__(parent, *args, **kwargs)
