@@ -2358,7 +2358,14 @@ if __name__ == "__main__":
         #     self.SetItemPyData(p2, {"name": "Projet B"})
 
         def OnDrop(self, drop_item, dragged_items, part, column):
-            """Implémentation du drop."""
+            """Implémentation du drop.
+
+            Args:
+                drop_item : élément cible où coller les dragged_items.
+                dragged_items : liste des éléments à déplacer.
+                part : position. (avant, après ou dedans).
+                column :
+            """
             # print(f"Éléments glissés: {dragged_items} sur {drop_item} à la position: {part}")
             print(f"\nDrop:")
             print(f"  Items glissés: {[self.item(i, 'text') for i in dragged_items]}")
@@ -2366,6 +2373,7 @@ if __name__ == "__main__":
             print(f"  Position: {['above', 'on', 'below'][part+1]}")
 
             # Exemple de déplacement simple des items
+            # Pour les items contenus dans la liste des éléments à déplacer
             for item in dragged_items:
                 # # if part == "on":
                 # if part == 0:  # Sur l'item
@@ -2380,11 +2388,20 @@ if __name__ == "__main__":
                 #         index += 1
                 #     # self.move(item, self.parent(drop_item), index)
                 #     self.move(item, parent, index)
+                # Si la cible et (l'un des éléments est une cible ou la cible est un enfant d'un des éléments) ? comment ça ?
                 if drop_item and (item == drop_item or drop_item in self.GetItemChildren(item, True)):
                     continue
+                # Définition du parent :
+                # le parent de la cible devient le nouveau parent si la position n'est pas 0 et que la cible existe sinon c'est la cible qui devient parent
                 parent = self.parent(drop_item) if part != 0 and drop_item else drop_item
+                # Définition de la liste contenue dans le parent
+                # La liste des enfants du nouveau parent sont enregistrés dans siblings
                 siblings = list(self.get_children(parent))
+                # Définition de l'index où mettre les éléments
+                # Le nouvel index est l'index de la cible dans la liste des siblings si parent est parent de la cible
+                # sinon l'index est le dernier.
                 index = siblings.index(drop_item) + (part == 1) if part != 0 and drop_item else "end"
+                # Placer l'élément dans le parent à l'index défini
                 self.move(item, parent, index)
                 # if not self.exists(item):
                 #     continue
