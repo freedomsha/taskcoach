@@ -528,6 +528,7 @@ class TreeListCtrl(
         itemPopupMenu: tk.Menu = None,
         columnPopupMenu: tk.Menu = None,
         *args,
+        show_children: Optional[Callable[[], bool]] = None,
         **kwargs,
     ):
         # def __init__(self, parent: tk.Widget, adapter: Any, columns: List,
@@ -545,6 +546,8 @@ class TreeListCtrl(
             dragAndDropCommand : Fonction de rappel (Callback) pour le glisser-déposer (appelée après).
             itemPopupMenu : Menu contextuel des éléments.
             columnPopupMenu : Menu contextuel des en-têtes de colonne.
+            show_children : Fonction indiquant si les descendants doivent être
+                affichés. Sans fonction, le comportement arborescent est conservé.
         """
         self._columns_initialized = False
         # Initialisation de la classe de base ttk.Treeview
@@ -642,6 +645,7 @@ class TreeListCtrl(
         # Mémoriser l'adapter
         # Mémorisation de l'adapter et des callbacks
         self.__adapter = adapter  # ou parent
+        self.__show_children = show_children
         # Configuration des commandes et menus
         self.selectCommand = selectCommand
         self.editCommand = editCommand
@@ -1936,6 +1940,11 @@ class TreeListCtrl(
             log.info("TreeListCtrl._getChildrenOf : retourne %s !", list_to_return)
             return list_to_return
 
+        # En mode liste, l'adaptateur fournit déjà les sous-tâches parmi
+        # les racines. Ne pas les insérer de nouveau sous leur parent.
+        if self.__show_children is not None and not self.__show_children():
+            return []
+        
         # if hasattr(self.__adapter, "get_domain_children"):
         #     # return list(self.__adapter.get_domain_children(domain_object))
         #     list_to_return = list(self.__adapter.get_domain_children(domain_object))
