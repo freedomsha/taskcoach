@@ -1,274 +1,206 @@
-"""
-Task Coach - Your friendly task manager
-Copyright (C) 2004-2025 Task Coach developers <developers@taskcoach.org>
-
-Task Coach is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-Task Coach is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
-"""
-# Je vais créer un nouveau fichier de test tests/unittests/widgetstkTests/ItemCtrlTkTest.py, en me basant sur la structure et les cas de test de tests/unittests/widgetTests/ItemCtrlTest.py. Ce nouveau fichier sera adapté pour tester les composants tkinter et ttk de itemctrltk.py.
-#
-# Voici les modifications que je propose :
-#
-# Création du fichier de test : Je vais créer le fichier ItemCtrlTkTest.py dans un nouveau dossier widgetstkTests pour respecter la structure de votre projet.
-# Adaptation à Tkinter : Les tests seront adaptés pour utiliser tkinter au lieu de wxPython. J'inclurai une classe de base tkTestCase pour initialiser l'environnement tkinter nécessaire aux tests.
-# Tests des fonctionnalités :
-# Les tests pour les colonnes masquables (CtrlWithHideableColumnsTestsMixin) seront adaptés pour vérifier la propriété columns du ttk.Treeview.
-# Les tests pour les colonnes triables (CtrlWithSortableColumnsTestsMixin) seront modifiés pour tester la logique de tri des données, car la version tkinter ne gère pas les indicateurs de tri visuels de la même manière que wxPython.
-# J'inclurai des tests pour les menus contextuels sur les colonnes, mais je les marquerai comme "skip" (sautés) avec une note explicative, car le code dans _CtrlWithColumnPopupMenuMixin semble avoir un bogue qui empêche son instanciation.
-
-# import unittest
-from ... import tctktest
+"""Tests du contrat Tkinter des colonnes et des menus de Task Coach."""
 import tkinter as tk
 from tkinter import ttk
+from types import SimpleNamespace
+from unittest.mock import Mock
 
+from . import test_itemctrltk_wgui
+from ... import tctktest
 from taskcoachlib.widgetstk import itemctrltk
 
 
-# # NOTE: Ceci est une classe de base de test minimaliste pour tkinter.
-# # Idéalement, cela ferait partie d'un module de test partagé comme tctest.
-# class tkTestCase(unittest.TestCase):
-#     def setUp(self):
-#         super().setUp()
-#         self.root = tk.Tk()
-#         # Empêcher la fenêtre d'apparaître pendant les tests
-#         self.root.withdraw()
-#
-#     def tearDown(self):
-#         self.root.destroy()
-#         super().tearDown()
+class CtrlWithHideableColumnsUnderTest(itemctrltk._CtrlWithHideableColumnsMixin, ttk.Treeview):
+    """Contrôle minimal, sans surcharge des options natives."""
+    def __init__(self, parent, columns):
+        ttk.Treeview.__init__(self, parent, show='headings')
+        itemctrltk._CtrlWithHideableColumnsMixin.__init__(self, parent, columns=columns)
+
+
+class CtrlWithSortableColumnsUnderTest(itemctrltk._CtrlWithSortableColumnsMixin, ttk.Treeview):
+    """Contrôle minimal pour le tri délégué au métier."""
+    def __init__(self, parent, columns):
+        ttk.Treeview.__init__(self, parent, show='headings')
+        itemctrltk._CtrlWithSortableColumnsMixin.__init__(self, parent, columns=columns)
+
+
+class CtrlWithColumnsUnderTest(itemctrltk.CtrlWithColumnsMixin, ttk.Treeview):
+    """Contrôle combiné, sans tri local implicite."""
+    def __init__(self, parent, **kwargs):
+        ttk.Treeview.__init__(self, parent, show='headings')
+        itemctrltk.CtrlWithColumnsMixin.__init__(self, parent, **kwargs)
+        self._columns_initialized = True
 
 
 class CtrlWithColumnsTestCase(tctktest.tkTestCase):
-    """
-    Classe de scénario de test pour les contrôles avec des définitions de colonnes (version Tk).
+    """Prépare des colonnes et deux lignes pour chaque scénario.
+
+    Contrôle de liste avec fonctionnalité de colonnes pour les tests (version Tk).
     """
     def setUp(self):
         super().setUp()
-        self.column1 = itemctrltk.Column("Column 1", "eventType1")
-        self.column2 = itemctrltk.Column("Column 2", "eventType2")
+        self.sort_callback = Mock()
+        # self.column1 = itemctrltk.Column("Column 1", "eventType1")  # Initialisation incorrecte
+        # self.column2 = itemctrltk.Column("Column 2", "eventType2")  # Initialisation incorrecte
+        self.column1 = itemctrltk.Column('first', 'Column 1', 'eventType1', sortCallback=self.sort_callback)
+        self.column2 = itemctrltk.Column('second', 'Column 2', 'eventType2')
         self.control = self.createControl()
+        self.control.insert('', 'end', iid='item_a', values=('b', 'z'))
+        self.control.insert('', 'end', iid='item_b', values=('a', 'y'))
 
     def createControl(self):
-        raise NotImplementedError  # pragma: no cover
+        raise NotImplementedError
 
-
-class CtrlWithHideableColumnsUnderTest(
-    itemctrltk._CtrlWithHideableColumnsMixin, ttk.Treeview
-):
-    """
-    Contrôle avec colonnes masquables pour les tests (version Tk).
-    """
-    # ### Explications des modifications
-    # 1. **Colonnes cohérentes** : La liste des noms de colonnes `column_names` est directement extraite des objets `Column` via leur méthode `.name()`. Cela garantit une correspondance correcte avec les noms définis dans les tests.
-    # 2. **Initialisation correcte** : J'ai corrigé l'ordre d'initialisation, en s'assurant que `ttk.Treeview` et le mixin `_CtrlWithHideableColumnsMixin` partagent la même définition des colonnes.
-    # 3. **Résultat attendu** : Avec ces modifications, le test `testColumnIsVisibleByDefault` vérifiera correctement que `'Column 1'` (et toutes les colonnes définies dynamiquement à partir des objets `Column`) est présent dans `self.control['columns']`.
-    def __init__(self, parent, **kwargs):
-        # Les colonnes proviendront des kwargs
-        columns = kwargs.get('columns', [])
-        # Utilisation des noms des colonnes définies via Column.name()
-        column_names = [c.name() for c in columns]
-        # # Nous devons initialiser Treeview d'abord
-        # ttk.Treeview.__init__(self, master, columns=column_names)
-        # Bonne initialisation du ttk.Treeview
-        ttk.Treeview.__init__(self, parent, columns=column_names, show='headings')
-        # # Puis le mixin qui dépend de Treeview
-        # itemctrltk._CtrlWithHideableColumnsMixin.__init__(self, **kwargs)
-        # Initialisation du mixin, en s'assurant de passer les colonnes au bon endroit
-        itemctrltk._CtrlWithHideableColumnsMixin.__init__(self, columns=columns, **kwargs)
-
-    def __getitem__(self, item):
-        """Override pour garantir que ['columns'] retourne les bons noms."""
-        if item == "columns":
-            return self._column_names
-        return super().__getitem__(item)
+    def option_names(self, option):
+        return tuple(map(str, self.control.tk.splitlist(self.control[option])))
 
 
 class CtrlWithHideableColumnsTestsMixin:
-    """Mixin fournissant des tests pour les contrôles avec des colonnes masquables (version Tk)."""
-    
+    """Mixin fournissant des tests pour les contrôles avec des colonnes
+    masquables (version Tk)."""
+
     def testColumnIsVisibleByDefault(self):
-        # Given: un contrôle avec des colonnes.
-        # When: on vérifie la visibilité initiale.
-        # Then: les colonnes doivent être visibles.
-        self.assertIn(self.column1.name(), self.control['columns'])
+        self.assertIn('first', self.option_names('displaycolumns'))
 
     def testHideColumn(self):
         # Given: un contrôle avec une colonne visible.
         # When: on masque la colonne.
-        self.control.showColumn(self.column1.name(), show=False)
+        # Ne pas confondre columns et displaycolumns
+        # self.control.showColumn(self.column1.name(), show=False)
+        self.control.showColumn(self.column1, False)
         # Then: la colonne ne doit plus être visible.
-        self.assertNotIn(self.column1.name(), self.control['columns'])
+        # self.assertNotIn(self.column1.name(), self.control['columns'])
+        self.assertNotIn('first', self.option_names('displaycolumns'))
+        self.assertIn('first', self.option_names('columns'))
+        self.assertEqual('b', self.control.set('item_a', 'first'))
+        self.assertFalse(self.column1.is_shown())
 
     def testShowColumn(self):
         # Given: un contrôle avec une colonne masquée.
-        self.control.showColumn(self.column1.name(), show=False)
+        # Ne pas confondre columns et displaycolumns
+        # self.control.showColumn(self.column1.name(), show=False)
+        self.control.showColumn('first', False)
         # When: on ré-affiche la colonne.
-        self.control.showColumn(self.column1.name(), show=True)
+        # self.control.showColumn(self.column1.name(), show=True)
+        self.control.showColumn('first', True)
         # Then: la colonne doit être à nouveau visible.
-        self.assertIn(self.column1.name(), self.control['columns'])
-
-
-class CtrlWithHideableColumnsTest(
-    CtrlWithColumnsTestCase, CtrlWithHideableColumnsTestsMixin
-):
-    """
-    Classe de test pour les contrôles avec des colonnes masquables (version Tk).
-    """
-    def createControl(self):
-        return CtrlWithHideableColumnsUnderTest(
-            self.root, columns=[self.column1, self.column2]
-        )
-
-
-class CtrlWithSortableColumnsUnderTest(
-    itemctrltk._CtrlWithSortableColumnsMixin, ttk.Treeview
-):
-    """
-    Contrôle avec colonnes triables pour les tests (version Tk).
-    """
-    def __init__(self, parent, **kwargs):
-        columns = kwargs.get('columns', [])
-        column_names = [c.name() for c in columns]
-        ttk.Treeview.__init__(self, parent, columns=column_names, show='headings')
-        itemctrltk._CtrlWithSortableColumnsMixin.__init__(self, **kwargs)
+        # self.assertIn(self.column1.name(), self.control['columns'])
+        self.assertEqual(('first', 'second'), self.option_names('displaycolumns'))
+        self.assertTrue(self.column1.is_shown())
 
 
 class CtrlWithSortableColumnsTestsMixin:
     """
     Mixin pour tester la fonctionnalité de tri des colonnes (version Tk).
+
+    Contrôle avec colonnes triables pour les tests (version Tk).
     """
-    def setUp(self):
-        super().setUp()
-        self.control.insert('', 'end', iid='item_a', values=('b', 'z'))
-        self.control.insert('', 'end', iid='item_b', values=('a', 'y'))
-
-    def assertCurrentSortColumn(self, expectedSortColumnName):
-        self.assertEqual(expectedSortColumnName, self.control.sort_column)
-
     def testDefaultSortColumn(self):
-        # Given: un contrôle avec des colonnes triables.
-        # When: on vérifie la colonne de tri par défaut.
-        # Then: il ne doit y avoir aucune colonne de tri.
-        self.assertCurrentSortColumn(None)
+        # # Given: un contrôle avec des colonnes triables.
+        # # When: on vérifie la colonne de tri par défaut.
+        # # Then: il ne doit y avoir aucune colonne de tri.
+        # self.assertCurrentSortColumn(None)
+        self.assertIsNone(self.control.sort_column)
 
     def testSortByColumn(self):
         # Given: un contrôle avec des éléments non triés.
         # When: on trie par une colonne.
-        self.control.sort_by(self.column1.name())
+        # self.control.sort_by(self.column1.name())
+        self.control.sort_by('first')
         # Then: la colonne de tri doit être mise à jour.
-        self.assertCurrentSortColumn(self.column1.name())
-        # And: le tri ne doit pas être inversé.
-        self.assertFalse(self.control.sort_reverse)
-        # And: les éléments doivent être triés.
-        children = self.control.get_children('')
-        self.assertEqual(('item_b', 'item_a'), children)
+        # self.assertCurrentSortColumn(self.column1.name())
+        self.sort_callback.assert_called_once()
+        # # And: le tri ne doit pas être inversé.
+        # self.assertFalse(self.control.sort_reverse)
+        # # And: les éléments doivent être triés.
+        # children = self.control.get_children('')
+        # self.assertEqual(('item_b', 'item_a'), children)
+        self.assertEqual(('item_a', 'item_b'), self.control.get_children(''))
 
-    def testSortByColumnReverse(self):
-        # Given: un contrôle trié par une colonne.
-        self.control.sort_by(self.column1.name())
-        # When: on trie à nouveau par la même colonne.
-        self.control.sort_by(self.column1.name())
-        # Then: le tri doit être inversé.
+    # def tstSortByColumnReverse(self):
+    #     #Given: un contrôle trié par une colonne.
+    #     slf.control.sort_by(self.column1.name())
+    #     #When: on trie à nouveau par la même colonne.
+    #     slf.control.sort_by(self.column1.name())
+    #     #Then: le tri doit être inversé.
+    #     slf.assertTrue(self.control.sort_reverse)
+    #     #And: les éléments doivent être triés en ordre inverse.
+    #     cildren = self.control.get_children('')
+    #     self.assertEqual(('item_a', 'item_b'), children)
+
+    def testSortIndicatorDoesNotSort(self):
+        self.control.showSortColumn('first')
+        self.control.showSortOrder(ascending=False)
+        self.assertEqual('first', self.control.sort_column)
         self.assertTrue(self.control.sort_reverse)
-        # And: les éléments doivent être triés en ordre inverse.
-        children = self.control.get_children('')
-        self.assertEqual(('item_a', 'item_b'), children)
+        self.assertIn('↓', self.control.heading('first', 'text'))
+        self.sort_callback.assert_not_called()
+        self.assertEqual(('item_a', 'item_b'), self.control.get_children(''))
+
+    def testNoImplicitLocalSort(self):
+        self.control.sort_by('second')
+        self.assertEqual(('item_a', 'item_b'), self.control.get_children(''))
+
+
+class CtrlWithHideableColumnsTest(
+    CtrlWithHideableColumnsTestsMixin, CtrlWithColumnsTestCase
+):
+    """
+    Classe de test pour les contrôles avec des colonnes masquables (version Tk).
+    """
+    def createControl(self):
+        return CtrlWithHideableColumnsUnderTest(self.root, [self.column1, self.column2])
 
 
 class CtrlWithSortableColumnsTest(
-    CtrlWithColumnsTestCase, CtrlWithSortableColumnsTestsMixin
+    CtrlWithSortableColumnsTestsMixin, CtrlWithColumnsTestCase
 ):
     """
-    Classe de test pour un contrôle avec des colonnes triables (version Tk).
-    """
+        Classe de test pour un contrôle avec des colonnes triables (version Tk).
+        """
     def createControl(self):
-        return CtrlWithSortableColumnsUnderTest(
-            self.root, columns=[self.column1, self.column2]
-        )
-
-
-class CtrlWithColumnsUnderTest(itemctrltk.CtrlWithColumnsMixin, ttk.Treeview):
-    """
-    Contrôle de liste avec fonctionnalité de colonnes pour les tests (version Tk).
-    """
-    def __init__(self, parent, **kwargs):
-        self._columns_initialized = False
-        columns = kwargs.get('columns', [])
-        column_names = [c.name() for c in columns]
-        ttk.Treeview.__init__(self, parent, columns=column_names, show='headings')
-        itemctrltk.CtrlWithColumnsMixin.__init__(self, parent=parent, **kwargs)
-        self._columns_initialized = True
+        return CtrlWithSortableColumnsUnderTest(self.root, [self.column1, self.column2])
 
 
 class CtrlWithColumnsTest(
-    CtrlWithColumnsTestCase,
     CtrlWithHideableColumnsTestsMixin,
     CtrlWithSortableColumnsTestsMixin,
+    CtrlWithColumnsTestCase
 ):
     """Classe de test pour les contrôles avec colonnes (version Tk)."""
     def createControl(self):
-        return CtrlWithColumnsUnderTest(
-            self.root,
-            columns=[self.column1, self.column2],
-            columnPopupMenu=None,
-        )
+        return CtrlWithColumnsUnderTest(self.root, columns=[self.column1, self.column2])
 
 
-class DummyEvent:
-    """
-    Classe d'événement factice pour les tests (version Tk).
-    """
-    def __init__(self, widget):
-        self.widget = widget
-        self.x_root = 0
-        self.y_root = 0
-        self.y = 0
-
-    def GetEventObject(self):
-        return self.widget
-
-
-# @unittest.skip("Le mixin _CtrlWithColumnPopupMenuMixin lève une AttributeError à l'initialisation")
 class TreeviewWithColumnPopupMenuTest(CtrlWithColumnsTestCase):
-    """
-    Scénario de test pour un Treeview avec un menu contextuel de colonne (version Tk).
-    """
     def createControl(self):
-        # Ceci va échouer car _CtrlWithColumnPopupMenuMixin.__init__
-        # référence self.heading_widget qui n'existe pas.
-        return CtrlWithColumnsUnderTest(
-            self.root,
-            columns=[self.column1, self.column2],
-            columnPopupMenu=tk.Menu(self.root),
-        )
+        self.menu = tk.Menu(self.root, tearoff=False)
+        return CtrlWithColumnsUnderTest(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu)
 
     def testColumnHeaderPopupMenu(self):
-        # NOTE: Ce test ne peut pas être exécuté tant que le problème
-        # dans _CtrlWithColumnPopupMenuMixin n'est pas résolu.
-        self.control.onColumnPopupMenu(DummyEvent(self.control))
+        # Isoler la distribution du menu de la géométrie et du grab Tk.
+        self.control.identify_region = Mock(return_value='heading')
+        self.control.columnNameAt = Mock(return_value='first')
+        self.control.show_popup_menu = Mock(return_value='break')
+        event = SimpleNamespace(widget=self.control, x=10, y=10, x_root=10, y_root=10)
+        self.assertEqual('break', self.control.onColumnPopupMenu(event))
+        self.assertEqual('first', self.control.popupColumn())
+        self.control.show_popup_menu.assert_called_once_with(event, self.menu)
 
-# @unittest.skip("Le mixin _CtrlWithColumnPopupMenuMixin lève une AttributeError à l'initialisation")
-class TaskListWithColumnPopupMenuTest(CtrlWithColumnsTestCase):
-    """
-    Scénario de test pour TaskList avec un menu contextuel de colonne (version Tk).
-    """
+    def testNoColumnMenuOnCell(self):
+        self.control.identify_region = Mock(return_value='cell')
+        self.control.show_popup_menu = Mock()
+        self.control.onColumnPopupMenu(SimpleNamespace(x=10, y=30))
+        self.control.show_popup_menu.assert_not_called()
+
+
+class TaskTreeWithColumnPopupMenuTest(TreeviewWithColumnPopupMenuTest):
     def createControl(self):
-        # Ceci va échouer pour la même raison que TreeviewWithColumnPopupMenuTest
-        return itemctrltk.TaskList(
-            self.root,
-            columns=[self.column1, self.column2],
-            columnPopupMenu=tk.Menu(self.root),
-        )
+        self.menu = tk.Menu(self.root, tearoff=False)
+        # return itemctrltk.TaskTree(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu, show='headings')
+        return test_itemctrltk_wgui.TaskTree(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu, show='headings')
 
-    def testColumnHeaderPopupMenu(self):
-        self.control.onColumnPopupMenu(DummyEvent(self.control))
+    def testExplicitLocalSort(self):
+        self.control.sort_by('second')
+        self.assertEqual(('item_b', 'item_a'), self.control.get_children(''))
+        self.control.sort_by('second')
+        self.assertEqual(('item_a', 'item_b'), self.control.get_children(''))

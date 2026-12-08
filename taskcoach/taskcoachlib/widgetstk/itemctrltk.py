@@ -189,16 +189,26 @@ class Column:
         return self.__editCallback(item, newValue)
 
     def editControl(self, parent, item, columnIndex, domainObject):
-        """Construit l'éditeur selon le contrat Task Coach.
-
-        Les éditeurs spécialisés doivent accepter (parent, item, columnIndex,
-        owner, value, **options). Le viewer pilote validation et destruction.
-        """
+        """Construit un éditeur Tk avec le contrat (parent, value, **options)."""
         if not self.isEditable():
             raise ValueError(f'Colonne non éditable : {self.name()}')
-        options = {} if self.__settings is None else {'settings': self.__settings}
-        return self.__editControlClass(parent, item, columnIndex, parent,
-                                       self.value(domainObject), **options)
+        options = {'item': domainObject}
+        if self.__settings is not None:
+            options['settings'] = self.__settings
+        factory = self.__editControlClass
+        try:
+            parameters = inspect.signature(factory).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        options = {
+            key: value for key, value in options.items()
+            if key in parameters and parameters[key].kind in (
+                parameters[key].POSITIONAL_OR_KEYWORD,
+                parameters[key].KEYWORD_ONLY,
+            )
+        }
+        return factory(parent, self.value(domainObject),
+                       **options)
 
     def parse(self, value):
         """Convertit la saisie en valeur métier, sans modifier l'objet."""
@@ -245,6 +255,9 @@ class _CtrlWithItemsMixin:
                 setattr(self, name, kwargs.get(name))
         if not hasattr(self, '_editing_item'):
             self._entry = self._editing_item = self._editing_column = None
+        if not getattr(self, '_item_edit_destroy_bound', False):
+            self.bind('<Destroy>', self._on_item_edit_destroy, add='+')
+            self._item_edit_destroy_bound = True
 
     def _itemIsOk(self, item):
         """Vérifie l'existence réelle d'un identifiant non racine."""
@@ -277,6 +290,8 @@ class _CtrlWithItemsMixin:
             if iid not in removed and self._itemIsOk(iid):
                 removed.add(iid)
                 pending.extend(self.get_children(iid))
+        if self._editing_item in removed:
+            self.cancel_edit()
         objects = {iid: self._item_to_object.get(iid, _UNSET) for iid in removed}
         result = super().delete(*items)
         reverse = getattr(self, '_object_to_item', None)
@@ -290,6 +305,132 @@ class _CtrlWithItemsMixin:
                 except TypeError:
                     pass  # un objet non hachable n'est pas indexé en sens inverse
         return result
+
+    def begin_edit(self, event):
+        """Ouvre l'éditeur de la cellule cliquée si sa colonne est éditable."""
+        if self.identify_region(event.x, event.y) not in ('tree', 'cell'):
+            return None
+        item = self.identify_row(event.y)
+        name = self.columnNameAt(event.x)
+        if not item or name is None:
+            return None
+        column = self._getColumn(name)
+        if not column.isEditable():
+            return None
+        return self.edit_item(item, column)
+
+    def edit_item(self, item, column):
+        """Place l'éditeur d'une cellule et prépare son cycle de validation."""
+        if not self._itemIsOk(item):
+            return None
+        column = self._getColumn(column)
+        if not column.isEditable():
+            return None
+        obj = self._objectBelongingTo(item)
+        if obj is None:
+            return None
+        bounds = self.bbox(item, column.name())
+        if not bounds:
+            return None
+        self.cancel_edit()
+        x, y, width, height = bounds
+        editor = column.editControl(
+            self, item, self._getColumnIndex(column.name()), obj)
+        self._entry = editor
+        self._editing_item = item
+        self._editing_column = column.name()
+        editor.place(x=x, y=y, width=width, height=height)
+        editor.bind('<Escape>', self._cancel_edit_event, add='+')
+        if getattr(editor, 'multiline', False):
+            editor.bind('<Control-Return>', self._commit_edit_event, add='+')
+        else:
+            editor.bind('<Return>', self._commit_edit_event, add='+')
+        editor.bind('<FocusOut>', self._schedule_focusout_commit, add='+')
+        for child in self._edit_descendants(editor):
+            child.bind('<Escape>', self._cancel_edit_event, add='+')
+            child.bind('<FocusOut>', self._schedule_focusout_commit, add='+')
+            if getattr(editor, 'multiline', False):
+                child.bind('<Control-Return>', self._commit_edit_event, add='+')
+            else:
+                child.bind('<Return>', self._commit_edit_event, add='+')
+        focus_target = editor
+        while not focus_target.winfo_viewable() and focus_target.winfo_children():
+            focus_target = focus_target.winfo_children()[0]
+        try:
+            focus_target.focus_set()
+        except tk.TclError:
+            pass
+        return editor
+
+    @staticmethod
+    def _edit_descendants(widget):
+        """Retourne les enfants Tk d'un éditeur composite."""
+        descendants = []
+        for child in widget.winfo_children():
+            descendants.append(child)
+            descendants.extend(_CtrlWithItemsMixin._edit_descendants(child))
+        return descendants
+
+    def _cancel_edit_event(self, event=None):
+        self.cancel_edit()
+        return 'break'
+
+    def _commit_edit_event(self, event=None):
+        self.commit_edit()
+        return 'break'
+
+    def _schedule_focusout_commit(self, event=None):
+        editor = self._entry
+        if editor is not None and event is not None and (
+                event.widget is editor or event.widget in self._edit_descendants(editor)):
+            self.after_idle(self._commit_edit_if_focus_left)
+
+    def _commit_edit_if_focus_left(self):
+        editor = self._entry
+        if editor is None:
+            return
+        focus = self.focus_get()
+        if focus is not editor and focus not in self._edit_descendants(editor):
+            self.commit_edit()
+
+    def commit_edit(self):
+        """Valide la saisie ; en cas d'erreur, conserve l'éditeur ouvert."""
+        editor = self._entry
+        item = self._editing_item
+        name = self._editing_column
+        if editor is None or not self._itemIsOk(item):
+            self.cancel_edit()
+            return False
+        try:
+            column = self._getColumn(name)
+            getter = getattr(editor, 'get_value', None)
+            if callable(getter):
+                value = getter()
+            elif isinstance(editor, tk.Text):
+                value = editor.get('1.0', 'end-1c')
+            else:
+                value = editor.get()
+            value = column.parse(value)
+            column.onEndEdit(self._objectBelongingTo(item), value)
+        except Exception:
+            log.exception("Échec de validation de l'édition de la colonne %s", name)
+            return False
+        self.cancel_edit()
+        return True
+
+    def cancel_edit(self):
+        """Annule l'édition sans appeler la commande métier."""
+        editor, self._entry = self._entry, None
+        self._editing_item = self._editing_column = None
+        if editor is not None:
+            try:
+                editor.destroy()
+            except tk.TclError:
+                pass
+
+    def _on_item_edit_destroy(self, event):
+        if event.widget is self:
+            self.cancel_edit()
 
     def SelectItem(self, item, select=True):
         """Ajoute ou retire une sélection sans perdre les autres en mode étendu."""
@@ -314,6 +455,14 @@ class _CtrlWithItemsMixin:
     def item_being_edited(self):
         """Retourne l'identifiant de la ligne éditée, ou None."""
         return self._editing_item
+
+    def onItemActivated(self, event):
+        """Lance l'édition inline si la cellule le permet, sinon délègue."""
+        if self.begin_edit(event) is not None:
+            return 'break'
+        if self.editCommand is not None:
+            return self.editCommand(event)
+        return None
 
 
 class _CtrlWithPopupMenuMixin(_CtrlWithItemsMixin):
@@ -991,10 +1140,21 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
             stack.extend(children)
             def key(iid):
                 """Lit la clé brute associée à une ligne de la fratrie."""
-                obj = self._objectBelongingTo(iid)
+                resolver = getattr(self, "_objectBelongingTo", None)
+                # obj = self._objectBelongingTo(iid)
+                # # Or _CtrlWithSortableColumnsMixin n'hérite pas directement de _CtrlWithItemsMixin.
+                # # Un contrôle utilisant uniquement le mixin de tri pourrait
+                # # donc provoquer une AttributeError si le tri local est activé.
+                obj = resolver(iid) if callable(resolver) else None
+
                 if obj is not None:
                     return col.sortKey(obj)
-                return self.item(iid, 'text') if col.name() == '#0' else self.set(iid, col.name())
+                # return self.item(iid, 'text') if col.name() == '#0' else self.set(iid, col.name())
+                if col.name() == "#0":
+                    return self.item(iid, "text")
+
+                return self.set(iid, col.name())
+
             try:
                 ordered = sorted(children, key=key, reverse=reverse)
             except TypeError:

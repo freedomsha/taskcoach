@@ -178,6 +178,9 @@ class TestCase(unittest.TestCase):
     # root = tk.Tk()
     app = tk.Tk()
     app.withdraw()  # Cache la fenêtre principale pour éviter qu'elle n'apparaisse pendant les tests
+    # Alias de compatibilité pour les tests Tkinter.
+    root = app
+
 
     def tearDown(self):
         # Détruit les widgets enfants pour éviter les fuites de mémoire
@@ -232,8 +235,15 @@ class TestCaseFrame(tk.Toplevel):
         toolbarPerspective (str) : Stores the perspective of the toolbar.
     """
 
-    def __init__(self):
-        super().__init__()
+    # def __init__(self):
+    def __init__(self, parent=None):
+        """Initialise la fenêtre utilisée par les tests GUI.
+
+        Args:
+            parent: Fenêtre Tkinter parente.
+        """
+        # super().__init__()
+        super().__init__(parent)
         self.toolbarPerspective = ""
 
     def getToolBarPerspective(self):
@@ -243,31 +253,60 @@ class TestCaseFrame(tk.Toplevel):
         pass
 
 
-class tkTestCase(TestCase):
-    """
-    Représente un scénario de test pour tkinter, héritant de TestCase. Cette classe est spécialisée dans
-    la création d'un cadre de test pour les applications GUI construites avec tkinter, garantissant une configuration et un démontage corrects
-    des composants de l'interface graphique.
+# class tkTestCase(TestCase):
+#     """
+#     Représente un scénario de test pour tkinter, héritant de TestCase. Cette classe est spécialisée dans
+#     la création d'un cadre de test pour les applications GUI construites avec tkinter, garantissant une configuration et un démontage corrects
+#     des composants de l'interface graphique.
 
-    Le but de cette classe est de fournir un environnement contrôlé pour les tests GUI, où
-    les objets GDI et autres ressources graphiques sont correctement gérés. pendant le cycle de vie du test.
-    Ceci est particulièrement important pour éviter les fuites de ressources sur les systèmes Windows, où les objets GDI
-    ont une limite d'allocation stricte.
+#     Le but de cette classe est de fournir un environnement contrôlé pour les tests GUI, où
+#     les objets GDI et autres ressources graphiques sont correctement gérés. pendant le cycle de vie du test.
+#     Ceci est particulièrement important pour éviter les fuites de ressources sur les systèmes Windows, où les objets GDI
+#     ont une limite d'allocation stricte.
+
+#     Attributes:
+#         frame (TestCaseFrame): A frame used for testing GUI components.
+#     """
+
+#     # pylint: disable=W0404
+#     frame = TestCaseFrame()
+#     arguments.set_gui("tk")
+
+#     def tearDown(self):
+#         super().tearDown()
+#         # Détruit les widgets enfants de la fenêtre de test
+#         for widget in self.frame.winfo_children():
+#             widget.destroy()
+#         self.frame.destroy()
+
+
+class tkTestCase(TestCase):
+    """Classe de base des tests unitaires de l'interface Tkinter.
+
+    Chaque test dispose de sa propre fenêtre Toplevel,
+    tandis que l'application Tk principale reste partagée.
 
     Attributes:
-        frame (TestCaseFrame): A frame used for testing GUI components.
+        app: Instance Tk principale.
+        root: Alias de l'instance Tk principale.
+        frame: Fenêtre propre au test en cours.
     """
 
-    # pylint: disable=W0404
-    frame = TestCaseFrame()
-    arguments.set_gui("tk")
+    def setUp(self):
+        """Prépare un environnement graphique pour chaque test."""
+        super().setUp()
+
+        arguments.set_gui("tk")
+
+        self.frame = TestCaseFrame(self.app)
 
     def tearDown(self):
+        """Nettoie les widgets créés pendant le test.
+
+        La classe TestCase assure déjà la destruction des
+        fenêtres enfants et le nettoyage des observateurs.
+        """
         super().tearDown()
-        # Détruit les widgets enfants de la fenêtre de test
-        for widget in self.frame.winfo_children():
-            widget.destroy()
-        self.frame.destroy()
 
 
 def main():

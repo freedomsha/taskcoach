@@ -82,9 +82,12 @@ class ColumnTests(unittest.TestCase):
 
     def test_edit_contract(self):
         edits = []
-        col = Column('priority', 'Priorité', editControl=lambda *a, **k: (a, k), editCallback=lambda o, v: edits.append((o, v)), parse=int, settings={})
+        def editor_factory(parent, value, settings=None):
+            return parent, value, settings
+
+        col = Column('priority', 'Priorité', editControl=editor_factory, editCallback=lambda o, v: edits.append((o, v)), parse=int, settings={})
         obj = {'priority': 4}
-        self.assertEqual(col.editControl('parent', 'iid', 1, obj), (('parent', 'iid', 1, 'parent', 4), {'settings': {}}))
+        self.assertEqual(col.editControl('parent', 'iid', 1, obj), ('parent', 4, {}))
         col.onEndEdit(obj, col.parse('8'))
         self.assertEqual(edits, [(obj, 8)])
 
@@ -207,6 +210,73 @@ class TreeTests(unittest.TestCase):
         )
         self.assertTrue(on_text('mailto:test@example.com', event))
         self.assertEqual(received, [('B', 'mailto:test@example.com')])
+
+    def test_inline_edit_commit_cancel_and_validation_error(self):
+        edited = []
+
+        def editor_factory(parent, value):
+            editor = tk.Entry(parent)
+            editor.insert(0, str(value))
+            return editor
+
+        column = Column(
+            'amount', 'Montant',
+            valueCallback=lambda obj: obj['amount'],
+            editControl=editor_factory,
+            editCallback=lambda obj, value: edited.append((obj, value)),
+            parse=int,
+        )
+        self.tree.setColumns([column])
+        x, y, width, height = self.tree.bbox(self.a, 'amount')
+        event = SimpleNamespace(
+            x=x + width // 2, y=y + height // 2,
+        )
+
+        editor = self.tree.begin_edit(event)
+        self.assertIsNotNone(editor)
+        editor.delete(0, tk.END)
+        editor.insert(0, 'not a number')
+        with self.assertLogs(module.log, level='ERROR'):
+            self.assertFalse(self.tree.commit_edit())
+        self.assertIs(self.tree._entry, editor)
+        self.assertTrue(editor.winfo_exists())
+        self.assertEqual(edited, [])
+
+        editor.delete(0, tk.END)
+        editor.insert(0, '42')
+        self.assertTrue(editor.bind('<Return>'))
+        self.tree._commit_edit_event()
+        self.assertEqual(edited, [(self.tree.GetItemPyData(self.a), 42)])
+        self.assertIsNone(self.tree.item_being_edited())
+
+        editor = self.tree.edit_item(self.a, column)
+        self.assertIsNotNone(editor)
+        self.assertTrue(editor.bind('<Escape>'))
+        self.tree._cancel_edit_event()
+        self.assertFalse(editor.winfo_exists())
+        self.assertEqual(len(edited), 1)
+
+        class MultilineEditor(tk.Text):
+            multiline = True
+
+            def __init__(self, parent, value):
+                super().__init__(parent)
+                self.insert('1.0', value)
+
+        description_column = Column(
+            'description', 'Description',
+            valueCallback=lambda obj: obj['label'],
+            editControl=MultilineEditor,
+            editCallback=lambda obj, value: edited.append((obj, value)),
+        )
+        self.tree.setColumns([description_column])
+        editor = self.tree.edit_item(self.a, description_column)
+        self.assertTrue(editor.bind('<Control-Return>'))
+        self.assertFalse(editor.bind('<Return>'))
+        editor.insert('end', '\nnext line')
+        self.assertTrue(self.tree.commit_edit())
+        self.assertEqual(edited[-1], (
+            self.tree.GetItemPyData(self.a), 'A\nnext line'))
 
     def test_popup_dispatch(self):
         t = self.tree

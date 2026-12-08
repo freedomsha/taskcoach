@@ -28,8 +28,7 @@ class TaskTree(CtrlWithItemsMixin, CtrlWithColumnsMixin, CtrlWithToolTipMixin, t
         CtrlWithColumnsMixin.__init__(self, parent, **options)
         if self.selectCommand is not None:
             self.bind('<<TreeviewSelect>>', self.selectCommand, add='+')
-        if self.editCommand is not None:
-            self.bind('<Double-1>', self.editCommand, add='+')
+        self.bind('<Double-1>', self.onItemActivated, add='+')
         # Cela garantira que la colonne "Sujet" prend tout l'espace disponible,
         # comportement typique de TaskCoach.
         self.pack(fill=tk.BOTH, expand=True)
