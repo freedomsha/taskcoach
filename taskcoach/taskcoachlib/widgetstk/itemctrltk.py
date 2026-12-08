@@ -440,9 +440,9 @@ class _CtrlWithDropTargetMixin(_CtrlWithItemsMixin):
         callbacks = self._external_drop_callbacks
         if self._external_drop_target is not None:
             return
-        if not (callbacks.get('onDropFiles') or callbacks.get('onDropURL')):
-            if callbacks.get('onDropMail'):
-                log.debug('Dépôt de courriels natifs : aucun backend disponible')
+        accepts_files = bool(callbacks.get('onDropFiles'))
+        accepts_text = bool(callbacks.get('onDropURL') or callbacks.get('onDropMail'))
+        if not (accepts_files or accepts_text):
             return
         if not all(hasattr(self, name) for name in ('drop_target_register', 'dnd_bind')):
             log.warning('Dépôts externes indisponibles : widget sans TkDnD')
@@ -452,8 +452,8 @@ class _CtrlWithDropTargetMixin(_CtrlWithItemsMixin):
             # de retour, contrairement au wrapper DropTarget actuel.
             target = draganddroptk.TkDnDDropTarget(
                 self,
-                on_files=self._external_files_event if callbacks.get('onDropFiles') else None,
-                on_text=self._external_text_event if callbacks.get('onDropURL') else None)
+                on_files=self._external_files_event if accepts_files else None,
+                on_text=self._external_text_event if accepts_text else None)
         except (RuntimeError, tk.TclError) as exc:
             log.warning('Dépôts externes indisponibles : %s', exc)
             return
@@ -1103,7 +1103,7 @@ class _CtrlWithSortableColumnsMixin(_BaseCtrlWithColumnsMixin):
             col = self._getColumn(self.sort_column)
             arrow = '↓' if self.sort_reverse else '↑'
             self.heading(col.name(), text=f'{col.header()} {arrow}')
-            self.heading(col.name(), text=f"{col.header()}", image=col.sort_image())
+            # self.heading(col.name(), text=f"{col.header()}", image=col.sort_image())
 
 
 class _CtrlWithAutoResizedColumnsMixin(autowidthtk.AutoColumnWidthMixin):
@@ -1151,4 +1151,3 @@ class CtrlWithColumnsMixin(_CtrlWithAutoResizedColumnsMixin,
         _CtrlWithSortableColumnsMixin.__init__(self, parent, *args, **kwargs)
         _CtrlWithColumnPopupMenuMixin.__init__(self, parent, *args, **kwargs)
         _CtrlWithAutoResizedColumnsMixin.__init__(self, parent, *args, **kwargs)
-

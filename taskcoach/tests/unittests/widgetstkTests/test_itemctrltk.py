@@ -15,6 +15,7 @@ from tkinter import ttk
 import types
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 if os.environ.get('ITEMCTRL_STUB_DEPS') == '1':
     pkg = types.ModuleType('taskcoachlib'); pkg.__path__ = []
@@ -53,6 +54,11 @@ if os.environ.get('ITEMCTRL_STUB_DEPS') == '1':
     spec.loader.exec_module(module)
 else:
     module = importlib.import_module('taskcoachlib.widgetstk.itemctrltk')
+
+if __package__:
+    from .test_itemctrltk_wgui import TaskTree
+else:
+    from test_itemctrltk_wgui import TaskTree
 
 Column = module.Column
 
@@ -95,7 +101,7 @@ class TreeTests(unittest.TestCase):
         self.root.geometry('640x320')
         self.calls = []
         self.cols = [Column('#0', 'Arbre', renderCallback=lambda obj: obj['label']), Column('amount', 'Montant', alignment='right', renderCallback=lambda obj: obj['amount'], resizeCallback=lambda c,w: self.calls.append((c.name(), w))), Column('note', 'Note', is_shown=False, renderCallback=lambda obj: obj['note'])]
-        self.tree = module.TaskTree(self.root, columns=self.cols, tooltipDelay=1)
+        self.tree = TaskTree(self.root, columns=self.cols, tooltipDelay=1)
         self.tree.pack(fill='both', expand=True)
         self.a = self.tree.insert('', 'end', text='A', values=('10','a'), open=True)
         self.b = self.tree.insert('', 'end', text='B', values=('2','b'))
@@ -175,6 +181,32 @@ class TreeTests(unittest.TestCase):
         t._external_drop_callbacks['onDropFiles'] = lambda obj, files: self.calls.append((obj['label'],files))
         t.focus(self.a); t.onDropFiles(x,y,['file'])
         self.assertEqual(self.calls,[('B',['file'])])
+
+    def test_mailto_drop_registers_text_target(self):
+        t = self.tree
+        received = []
+
+        def on_drop_mail(item, mail):
+            received.append((item['label'], mail))
+            return True
+
+        t._external_drop_callbacks['onDropMail'] = on_drop_mail
+        t.drop_target_register = lambda *types: None
+        t.dnd_bind = lambda *args, **kwargs: None
+        with patch.object(module.draganddroptk, 'TkDnDDropTarget') as target:
+            t._setup_external_drop()
+
+        on_text = target.call_args.kwargs['on_text']
+        self.assertIsNotNone(on_text)
+        x, y, width, height = t.bbox(self.b, 'amount')
+        event = SimpleNamespace(
+            x_root=x + width // 2 + t.winfo_rootx(),
+            y_root=y + height // 2 + t.winfo_rooty(),
+            x=x + width // 2,
+            y=y + height // 2,
+        )
+        self.assertTrue(on_text('mailto:test@example.com', event))
+        self.assertEqual(received, [('B', 'mailto:test@example.com')])
 
     def test_popup_dispatch(self):
         t = self.tree
