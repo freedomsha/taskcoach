@@ -429,7 +429,7 @@ class VirtualListCtrl(itemctrltk.CtrlWithItemsMixin,
             # self.heading(column_id, text=col.header(),
             #              command=lambda the_col=col: self.sort_by(the_col.name()))
 
-            self.bindEventHandlers()
+        self.bindEventHandlers()
         self._columns_initialized = True
 
         # Analyse de l'Erreur
@@ -482,15 +482,23 @@ class VirtualListCtrl(itemctrltk.CtrlWithItemsMixin,
         """
         Associe les gestionnaires d'événements aux événements Tkinter.
         """
+        # certains bind() sans add="+" écrasent les événements installés
+        # par les mixins. C'est notamment le cas du bouton droit
+        # et du relâchement du bouton gauche.
         # self.bind("<Button-1>", self.on_left_click)
         # self.bind("<Double-Button-1>", self.on_double_click)
 
-        # self.bind("<Button-1>", self.on_left_click)
-        self.bind("<ButtonRelease-1>", self.onSelect)  # Single click
-        # self.bind("<Double-Button-1>", self.on_double_click)
-        self.bind("<Double-Button-1>", self.onItemActivated)  # Double click
-        self.bind("<Button-3>", self.on_right_click)
-        self.bind("<Motion>", self.on_motion_update_tooltip)
+        # Bouton gauche
+        # # self.bind("<Button-1>", self.on_left_click)
+        # self.bind("<ButtonRelease-1>", self.onSelect)  # Single click
+        self.bind("<ButtonRelease-1>", self.onSelect, add="+")  # Single click
+        # # self.bind("<Double-Button-1>", self.on_double_click)
+        # self.bind("<Double-Button-1>", self.onItemActivated)  # Double click
+        self.bind("<Double-Button-1>", self.onItemActivated, add="+")  # Double click
+        # self.bind("<Button-3>", self.on_right_click)
+        self.bind("<Button-3>", self.on_right_click, add="+")
+        # self.bind("<Motion>", self.on_motion_update_tooltip)
+        self.bind("<Motion>", self.on_motion_update_tooltip, add="+")
         # Laissez les bindings de sélection et d'activation en place,
         # mais vérifiez si vous avez besoin des bindings d'édition de _CtrlWithItemsMixin.
         # self.bind("<Double-1>", self._on_double_click)
@@ -621,6 +629,8 @@ class VirtualListCtrl(itemctrltk.CtrlWithItemsMixin,
     # Remplacé par onItemActivated.
 
     def onItemActivated(self, event):
+        if self.begin_edit(event) is not None:
+            return "break"
         # if self.editCommand:
         #     item = self.identify_row(event.y)
         #     if item:
@@ -790,18 +800,20 @@ class VirtualListCtrl(itemctrltk.CtrlWithItemsMixin,
         for item in self.get_children():
             self.selection_set(item)
 
-    def sort_by(self, col_name):
-        """Tri les éléments du Treeview par colonne."""
-        data = [(self.set(item, col_name), item) for item in self.get_children('')]
-        # if col == self.sort_column:
-        #     self.sort_reverse = not self.sort_reverse
-        # else:
-        #     self.sort_column = col
-        #     self.sort_reverse = False
-        # data.sort(reverse=False)  # self.sort_reverse
-        data.sort()  # self.sort_reverse
-        for index, (val, item) in enumerate(data):
-            self.move(item, '', index)
+    # sort_by() redéfinit le tri et déplace directement les lignes.
+    # Cette méthode doit être supprimée pour laisser agir celle de itemctrltk.py.
+    # def sort_by(self, col_name):
+    #     """Tri les éléments du Treeview par colonne."""
+    #     data = [(self.set(item, col_name), item) for item in self.get_children('')]
+    #     # if col == self.sort_column:
+    #     #     self.sort_reverse = not self.sort_reverse
+    #     # else:
+    #     #     self.sort_column = col
+    #     #     self.sort_reverse = False
+    #     # data.sort(reverse=False)  # self.sort_reverse
+    #     data.sort()  # self.sort_reverse
+    #     for index, (val, item) in enumerate(data):
+    #         self.move(item, '', index)
 
 
 # # Exemple COMPLET de ListViewer fonctionnel

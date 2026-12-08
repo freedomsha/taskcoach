@@ -1824,14 +1824,19 @@ class ViewerWithColumns(Viewer):
             # for column in self.columns:
             self.initColumn(column)
         if self.hasOrderingColumn():
-            self.widget.SetResizeColumn(
-                1
-            )  # TODO : Normalement adapté pour Tkinter
+            # self.widget.SetResizeColumn(
+            #     1
+            # )  # Normalement adapté pour Tkinter.Comme ceci :
+            self.widget.SetResizeColumn("subject")
             # de AutoColumnWidthMixin ! Le resize est automatique dans tkinter !
-            self.widget.SetMainColumn(
-                1
-            )  # TODO : Normalement adapté pour Tkinter
-            pass
+            # self.widget.SetMainColumn(
+            #     1
+            # )  # TODO : Normalement adapté pour Tkinter
+            # # Cette méthode de wxPython n'a pas d'équivalent direct dans ttk.Treeview.
+            # # La colonne d'arborescence est obligatoirement #0.
+            # # Je déconseille donc de créer une méthode factice
+            # # dans itemctrltk.py pour satisfaire ces appels.
+            # pass
 
     def initColumn(self, column):
         """Initialise une colonne et détermine si elle doit être visible."""
@@ -1898,10 +1903,11 @@ class ViewerWithColumns(Viewer):
             # Retirer la colonne de celles visibles
             self.__visibleColumns.remove(column)
             self.__stopObserving(column.eventTypes())
-            # Transmettre un objet Column au widget
-            self.widget.showColumn(
-                column, show
-            )  # TODO : Normalement adapter pour Tkinter
+
+        # Transmettre un objet Column au widget
+        self.widget.showColumn(
+            column, show
+        )  # TODO : Normalement adapter pour Tkinter
         self.settings.set(
             self.settingsSection(),
             "columns",
@@ -2377,10 +2383,17 @@ class SortableViewerWithColumns(
 
     def showSortOrder(self):
         """
-        Affiche l'icône indiquant l'ordre du tri (ascendant ou descendant) dans la visionneuse.
+        Actualise les indicateurs graphiques du tri.
+
+        Affiche l'icône indiquant l'ordre du tri (ascendant ou descendant)
+        dans la visionneuse.
         """
         # self.widget.showSortOrder(self.imageIndex[self.getSortOrderImage()][0])  # A adapter pour Tkinter
-        pass
+        self.showSortColumn()
+
+        self.widget.showSortOrder(
+            ascending=self.isSortOrderAscending()
+        )
 
     def getSortOrderImage(self):
         """

@@ -126,7 +126,7 @@ from taskcoachlib.domain import task  # as task_module
 from taskcoachlib.domain import date
 
 # from taskcoachlib.guitk.mainwindowtk import MainWindow
-from taskcoachlib.guitk import mainwindowtk
+from taskcoachlib.guitk import artprovidertk, mainwindowtk
 from taskcoachlib.i18n import _
 
 # Imports Tkinter convertis
@@ -316,14 +316,13 @@ class DueDateTimeCtrl(inplace_editortk.DateTimeCtrl):
     en utilisant une sélection relative (par exemple, en fonction d'une autre date).
     """
 
-    def __init__(self, parent, item, column, owner, value, **kwargs):
+    def __init__(self, parent, value, *, item=None, settings=None, **kwargs):
         kwargs["relative"] = True
-        # kwargs["startDateTime"] = item.plannedStartDateTime()  # .GetData() supprimé car non trouvé
         try:
-            kwargs["startDateTime"] = item.plannedStartDateTime()
+            kwargs["startDateTime"] = item.plannedStartDateTime() if item is not None else date.DateTime()
         except AttributeError:
             kwargs["startDateTime"] = date.DateTime()
-        super().__init__(parent, item, column, owner, value, **kwargs)
+        super().__init__(parent, value, item=item, settings=settings, **kwargs)
         # sdtc.EVT_TIME_CHOICES_CHANGE(self._date_time_ctrl, self.OnChoicesChange) # À adapter car sdtc n'a pas été converti
         # self._dateTimeCtrl.LoadChoices(item.GetData().settings.get("feature", "sdtcspans")) # À adapter
         # # Gestion des événements de changement de choix (si sdtc est disponible)
@@ -861,6 +860,11 @@ class BaseTaskTreeViewer(BaseTaskViewer):
         otherModeUICommands = super().createModeToolBarUICommands()
         separator = (None,) if otherModeUICommands else ()
         return hideUICommands + separator + otherModeUICommands
+
+    def icon(self, item, isSelected=False):
+        bitmap = self.iconName(item, isSelected)
+        return artprovidertk.ArtProviderTk().GetIcon(bitmap, "ART_MENU", (16, 16))
+        # return None
 
     def iconName(self, item, isSelected):
         """Retourne le nom de l'icône pour un élément."""
@@ -3312,7 +3316,8 @@ class Taskviewer(
             columns.append(
                 itemctrltk.Column(
                     # "#1",  # Identifiant Tkinter
-                    "#0",
+                    # "#0",  # Problème de conception !
+                    "ordering"
                     "",
                     task.Task.orderingChangedEventType(),
                     sortCallback=uicommand.ViewerSortByCommand(
@@ -3326,7 +3331,17 @@ class Taskviewer(
                     **kwargs,
                 )
             )
-
+            # #0 est une colonne structurelle de Tkinter,
+            # tandis que ordering est une fonctionnalité métier de Task Coach.
+            #
+            # D'ailleurs, basetk.py recherche explicitement
+            # une colonne appelée "ordering".
+            # Conserver #0 indépendamment pour les indicateurs d'arborescence,
+            # les icônes de lignes et les éventuelles cases à cocher simulées.
+            #
+            # Attention : les images dans la colonne ordering,
+            # désormais ordinaire, nécessiteront une solution graphique supplémentaire.
+            # Le Treeview natif ne les prend pas en charge.
             # Colonne sujet
             columns.append(
                 itemctrltk.Column(

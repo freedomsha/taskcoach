@@ -1545,21 +1545,25 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
             return 0
 
     def _get_column_index(self, x: int) -> int:
-        """Retourne l'index de la colonne à la position x."""
-        # return self._column_at(x)
-        column_id = self.identify_column(x)
-        log.debug("TreeCtrlDragAndDropMixin._get_column_index : essaye de retourner l'index de la colonne %s à la position %s : int(%s) !", column_id, x, column_id[1:])
-        # if column_id == '#0':
-        if column_id in ("", "#0"):
-            return 0
-        try:
-            # column_id est du type "#1", "#2", etc. ?
-            log.debug("TreeCtrlDragAndDropMixin._get_column_index : essaye de retourner l'index de la colonne %s à la position %s : int(%s) !", column_id, x, column_id[1:])
-            log.debug("TreeCtrlDragAndDropMixin._get_column_index : serait-ce mieux ? int(%s) !", column_id.replace('#', ''))
-            return int(column_id[1:])
-            return int(column_id.replace('#', ''))
-        except (ValueError, IndexError, AttributeError):
-            return 0
+        """Retourne l'index de la colonne à la position x.
+
+        Retourne l'indice logique de la colonne ciblée."
+        """
+        # # return self._column_at(x)
+        # column_id = self.identify_column(x)
+        # log.debug("TreeCtrlDragAndDropMixin._get_column_index : essaye de retourner l'index de la colonne %s à la position %s : int(%s) !", column_id, x, column_id[1:])
+        # # if column_id == '#0':
+        # if column_id in ("", "#0"):
+        #     return 0
+        # try:
+        #     # column_id est du type "#1", "#2", etc. ?
+        #     log.debug("TreeCtrlDragAndDropMixin._get_column_index : essaye de retourner l'index de la colonne %s à la position %s : int(%s) !", column_id, x, column_id[1:])
+        #     log.debug("TreeCtrlDragAndDropMixin._get_column_index : serait-ce mieux ? int(%s) !", column_id.replace('#', ''))
+        #     return int(column_id[1:])
+        #     return int(column_id.replace('#', ''))
+        # except (ValueError, IndexError, AttributeError):
+        #     return 0
+        return self._column_at(x)
 
     @staticmethod
     def _position_to_int(position: Optional[str]) -> int:

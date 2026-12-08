@@ -1,6 +1,9 @@
 # guitk/viewer/inplace_editor.py
 
-# Ce fichier définit les éditeurs "en place" utilisés dans les viewers. La conversion impliquera de remplacer les classes de base (hypertreelist.EditTextCtrl, widgets.SpinCtrl, etc.) par leurs équivalents Tkinter et d'adapter la gestion des événements.
+# Ce fichier définit les éditeurs "en place" utilisés dans les viewers.
+# La conversion impliquera de remplacer les classes de base
+# (hypertreelist.EditTextCtrl, widgets.SpinCtrl, etc.)
+# par leurs équivalents Tkinter et d'adapter la gestion des événements.
 
 # Explications des changements :
 #
@@ -60,6 +63,7 @@
 # Implémente les Méthodes cancel_changes, accept_changes et finish : Implémente ces méthodes dans chaque sous-classe.
 # Teste le Code : Adapte les exemples d'utilisation pour tester le code.
 # Continue la Conversion : Adapte les autres fichiers en suivant les mêmes principes.
+import logging
 import tkinter as tk
 import tkinter.ttk as ttk
 # from taskcoachlib.thirdparty.agw import hypertreelist # pas besoin car non utilisé directement
@@ -67,6 +71,8 @@ import tkinter.ttk as ttk
 from taskcoachlib import widgetstk as widgets  # il faudra adapter widgets.SpinCtrl et widgets.masked
 from taskcoachlib.domain import date
 # from taskcoachlib.i18n import _ # Pas utilisé directement, peut être utile dans les classes adaptées
+
+log = logging.getLogger(__name__)
 
 
 class KillFocusAcceptsEditsMixin:
@@ -86,122 +92,59 @@ class KillFocusAcceptsEditsMixin:
         except RuntimeError:
             pass
 
-    def __has_focus(self):
-        """Return whether this control has the focus."""
-        def window_and_all_children(window):
-            window_and_children = [window]
-            for child in window.winfo_children(): # Utilisation de winfo_children
-                window_and_children.extend(window_and_all_children(child))
-            return window_and_children
-        return self.focus_get() in window_and_all_children(self.master) # focus_get() pour Tkinter
 
-    def cancel_changes(self):
-        """Méthode à implémenter dans les sous-classes pour annuler les changements."""
-        raise NotImplementedError
-
-    def accept_changes(self):
-        """Méthode à implémenter dans les sous-classes pour accepter les changements."""
-        raise NotImplementedError
-
-    def finish(self):
-        """Méthode à implémenter dans les sous-classes pour terminer l'édition."""
-        raise NotImplementedError
-
-
-class SubjectCtrl(KillFocusAcceptsEditsMixin, ttk.Entry): # Remplacement de hypertreelist.EditTextCtrl par ttk.Entry
+class SubjectCtrl(ttk.Entry):
     """Single line inline control for editing item subjects."""
-    def __init__(self, parent, *args, **kwargs):
-        super().__init__(parent, *args, **kwargs)
-        self.bind("<FocusOut>", lambda event: self.stop_editing()) # Gestion de la perte de focus
+    def __init__(self, parent, value="", **kwargs):
+        kwargs.pop("item", None)
+        kwargs.pop("settings", None)
+        super().__init__(parent, **kwargs)
+        self.insert(0, "" if value is None else str(value))
 
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
-
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
+    def get_value(self):
+        return self.get()
 
 
-class DescriptionCtrl(KillFocusAcceptsEditsMixin, tk.Text): # Remplacement de hypertreelist.EditTextCtrl par tk.Text
+class DescriptionCtrl(tk.Text):
     """Multiline inline text control for editing item descriptions."""
-    def __init__(self, parent, *args, **kwargs):
-        super().__init__(parent, *args, **kwargs)
-        self.bind("<FocusOut>", lambda event: self.stop_editing())  # Gestion de la perte de focus
+    multiline = True
 
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
+    def __init__(self, parent, value="", **kwargs):
+        kwargs.pop("item", None)
+        kwargs.pop("settings", None)
+        super().__init__(parent, **kwargs)
+        if value is not None:
+            self.insert("1.0", str(value))
 
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
+    def get_value(self):
+        return self.get("1.0", "end-1c")
 
 
-class EscapeKeyMixin:
-    """
-    Mixin class for text(like) controls to properly handle the Escape key.
-    The inheriting class needs to bind to the event handler. For example:
-    self._spinCtrl.bind("<Key>", self.on_key_down)
-    """
-    def on_key_down(self, event):
-        if event.keysym == "Escape":
-            self.stop_editing()
-        elif event.keysym in ("Return", "Enter") and not (event.state & 0x0004):  # Check Shift key
-            # Notify the owner about the changes
-            self.accept_changes()
-            # Even if vetoed, Close the control (consistent with MSW)
-            self.after(0, self.finish)
-        else:
-            pass  # event.Skip() #Pas utile dans Tkinter, mais peut être remplacé par un return "break" si nécessaire
-
-
-class _SpinCtrl(EscapeKeyMixin, KillFocusAcceptsEditsMixin, ttk.Spinbox): # Remplacement de hypertreelist.EditCtrl et widgets.SpinCtrl
+class _SpinCtrl(ttk.Spinbox):
     """Base spin control class."""
-    def __init__(self, parent, item, column, owner, value, *args, **kwargs):
+    def __init__(self, parent, value, *args, **kwargs):
+        kwargs.pop("settings", None)
+        kwargs.pop("item", None)
         super().__init__(parent, *args, **kwargs)
-        self.item = item
-        self.the_column = column
-        self.owner = owner
         self.value = value
-        self.bind("<FocusOut>", lambda event: self.stop_editing())
-        self.bind("<Key>", self.on_key_down)
         self.set(str(value))  # Initialise la valeur
         self['validate'] = 'key'
         self['validatecommand'] = (self.register(self.validate_spinbox), '%P')
 
     def validate_spinbox(self, new_value):
+        if new_value in ("", "-", ".", "-."):
+            return True
         try:
             float(new_value)  # Vérifie si la nouvelle valeur est un nombre
             return True
         except ValueError:
             return False
 
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
-
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
-
     def get_value(self):
         try:
             return float(self.get())
-        except ValueError:
-            return self.value  # Retourne la valeur initiale en cas d'erreur
+        except ValueError as exc:
+            raise ValueError(f"Valeur numérique invalide : {self.get()!r}") from exc
 
 
 class PriorityCtrl(_SpinCtrl):
@@ -209,7 +152,12 @@ class PriorityCtrl(_SpinCtrl):
     Spin control for priority. Since priorities can be any negative or
     positive integer we don't need to set an allowed range.
     """
-    pass
+    def get_value(self):
+        value = self.get()
+        try:
+            return int(value)
+        except ValueError as exc:
+            raise ValueError(f"Priorité invalide : {value!r}") from exc
 
 
 class PercentageCtrl(_SpinCtrl):
@@ -230,79 +178,45 @@ class Panel(ttk.Frame): # Remplacement de wx.Panel par ttk.Frame
         control.pack(expand=True, fill="both") # Remplacement de BoxSizer par pack
 
 
-class BudgetCtrl(EscapeKeyMixin, KillFocusAcceptsEditsMixin, ttk.Frame): # Remplacement de hypertreelist.EditCtrl et Panel
+class BudgetCtrl(ttk.Frame):
     """Masked inline text control for editing budgets: <hours>:<minutes>:<seconds>."""
-    def __init__(self, parent, item, column, owner, value):
-        super().__init__(parent)
-        self.item = item
-        self.the_column = column
-        self.owner = owner
+    def __init__(self, parent, value, **kwargs):
+        kwargs.pop("settings", None)
+        kwargs.pop("item", None)
+        super().__init__(parent, **kwargs)
         hours, minutes, seconds = value.hoursMinutesSeconds()
         # Can't inherit from TimeDeltaCtrl because we need to override GetValue,
         # so we use composition instead
         self.__time_delta_ctrl = widgets.masked.TimeDeltaCtrl(self, hours, minutes, seconds) #Adapter widgets.masked.TimeDeltaCtrl
-        self.__time_delta_ctrl.bind("<Key>", self.on_key_down)
-        self.make_sizer(self.__time_delta_ctrl)
-        self.bind("<FocusOut>", lambda event: self.stop_editing())
+        self.__time_delta_ctrl.pack(expand=True, fill="both")
 
     def get_value(self):
-        return date.parseTimeDelta(self.__time_delta_ctrl.get_value())
-
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
-
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
+        return date.parseTimeDelta(self.__time_delta_ctrl.get())
 
 
-class AmountCtrl(EscapeKeyMixin, KillFocusAcceptsEditsMixin, ttk.Frame):  # Remplacement de hypertreelist.EditCtrl et Panel
+class AmountCtrl(ttk.Frame):
     """Masked inline text control for editing amounts (floats >= 0)."""
-    def __init__(self, parent, item, column, owner, value):
-        super().__init__(parent)
-        self.item = item
-        self.the_column = column
-        self.owner = owner
+    def __init__(self, parent, value, **kwargs):
+        kwargs.pop("settings", None)
+        kwargs.pop("item", None)
+        super().__init__(parent, **kwargs)
         self.__float_ctrl = widgets.masked.AmountCtrl(self, value) #Adapter widgets.masked.AmountCtrl
-        self.__float_ctrl.bind("<Key>", self.on_key_down)
-        self.make_sizer(self.__float_ctrl)
-        self.bind("<FocusOut>", lambda event: self.stop_editing())
+        self.__float_ctrl.pack(expand=True, fill="both")
 
     def get_value(self):
-        return self.__float_ctrl.get_value()
-
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
-
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
+        return self.__float_ctrl.GetValue()
 
 
-class DateTimeCtrl(KillFocusAcceptsEditsMixin, ttk.Frame): # Remplacement de hypertreelist.EditCtrl et Panel
+class DateTimeCtrl(ttk.Frame):
     """Inline Date and time picker control."""
-    def __init__(self, parent, item, column, owner, value, **kwargs):
-        relative = kwargs.pop("relative", False)
-        if relative:
-            start = kwargs.pop("startDateTime", date.Now())
+    def __init__(self, parent, value, *, settings=None, item=None,
+                 relative=False, startDateTime=None, **kwargs):
+        start = startDateTime if startDateTime is not None else date.Now()
         super().__init__(parent)
         self.item = item
-        self.the_column = column
-        self.owner = owner
-        settings = kwargs["settings"]
-        starthour = settings.getint("view", "efforthourstart")
-        endhour = settings.getint("view", "efforthourend")
-        interval = settings.getint("view", "effortminuteinterval")
+        starthour = settings.getint("view", "efforthourstart") if settings else 8
+        endhour = settings.getint("view", "efforthourend") if settings else 18
+        interval = settings.getint("view", "effortminuteinterval") if settings else 15
         self._date_time_ctrl = widgets.DateTimeCtrl( #Adapter widgets.DateTimeCtrl
             self,
             starthour=starthour,
@@ -310,25 +224,16 @@ class DateTimeCtrl(KillFocusAcceptsEditsMixin, ttk.Frame): # Remplacement de hyp
             interval=interval,
             showRelative=relative,
         )
-        self._date_time_ctrl.set_value(value)
+        if value is not None:
+            self._date_time_ctrl.SetValue(value)
         if relative:
-            self._date_time_ctrl.set_relative_choices_start(
-                start=None if start == date.DateTime() else start
-            )
-        self.make_sizer(self._date_time_ctrl)
-        self.bind("<FocusOut>", lambda event: self.stop_editing())
+            set_relative_start = getattr(
+                self._date_time_ctrl, "set_relative_choices_start", None)
+            if callable(set_relative_start):
+                set_relative_start(start=None if start == date.DateTime() else start)
+            else:
+                log.warning("Le sélecteur Tk ne prend pas en charge les choix de date relatifs")
+        self._date_time_ctrl.pack(expand=True, fill="both")
 
     def get_value(self):
-        return self._date_time_ctrl.get_value()
-
-    def cancel_changes(self):
-        """Annule les changements."""
-        pass  # À adapter selon les besoins
-
-    def accept_changes(self):
-        """Accepte les changements."""
-        pass  # À adapter selon les besoins
-
-    def finish(self):
-        """Termine l'édition."""
-        pass  # À adapter selon les besoins
+        return self._date_time_ctrl.GetValue()

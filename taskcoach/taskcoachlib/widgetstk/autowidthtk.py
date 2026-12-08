@@ -661,9 +661,13 @@ class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
                     if 0 <= index < len(columns):
                         visible_columns.append(columns[index])
 
-        # Vérifier si la colonne #0 (l'arbre) est visible
-        # show peut être 'tree', 'headings', 'tree headings' ou ''
-        show = self.tk.splitlist(self["show"])
+        # # Vérifier si la colonne #0 (l'arbre) est visible
+        # # show peut être 'tree', 'headings', 'tree headings' ou ''
+        # show = self.tk.splitlist(self["show"])
+        show = [
+            str(option)
+            for option in self.tk.splitlist(self["show"])
+        ]
 
         if "tree" in show:
             visible_columns.insert(0, "#0")

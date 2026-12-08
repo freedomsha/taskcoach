@@ -801,7 +801,7 @@ class TreeListCtrl(
         # self["columns"] = column_ids  # TypeError: TreeListCtrl.configure() takes 1 positional argument but 2 were given
         # self["displaycolumns"] = display_column_ids
         # Restaurer les colonnes de ttk.Treeview avant _configure_columns()
-        self.configure(columns=column_ids, displaycolumns=display_column_ids)
+        # self.configure(columns=column_ids, displaycolumns=display_column_ids)
         # # Configurer les en-têtes de colonnes
         # # # for col in self._columns:
         # # for col in columns:
@@ -833,8 +833,15 @@ class TreeListCtrl(
         #     self.column(col.name(), width=col.width, minwidth=col.width)
         # --- 6. CONFIGURATION FINALE ---
         # Configuration des colonnes (en-têtes, largeurs...)
-        # Configuration des colonnes (en-têtes et propriétés)
-        self._configure_columns()
+        # # Configuration des colonnes (en-têtes et propriétés)
+        # self._configure_columns()
+        # # Or Cette méthode réinitialise actuellement les en-têtes,
+        # # les callbacks, les largeurs et l'étirement des colonnes.
+        # # Elle annule donc une partie de la configuration réalisée par CtrlWithColumnsMixin.
+        # #
+        # # Il faut supprimer son appel dans le constructeur de TreeListCtrl,
+        # # ainsi que les autres configurations redondantes
+        # # qui rétablissent ensuite les colonnes.
 
         # # # Configuration des images de cases à cocher
         # # self.checked_image = tk.PhotoImage(file="checkbox_checked.png")  # Assurez-vous d'avoir ces images
@@ -1290,16 +1297,18 @@ class TreeListCtrl(
     #     """Vérifie si un élément (item) du Treeview est valide."""
     #     return item != ''
     #
-    def _objectBelongingTo(self, item):
-        """Remplaçant de GetItemPyData.!?"""
-        log.debug(
-            "TreeListCtrl._objectBelongingTo : pour remplacer GetItemPyData pour %s",
-            item,
-        )
-        if not self._itemIsOk(item):
-            return None
-        return self.item(item, 'tags')
-    #
+    # def _objectBelongingTo(self, item):
+    #     """Remplaçant de GetItemPyData.!?"""
+    #     log.debug(
+    #         "TreeListCtrl._objectBelongingTo : pour remplacer GetItemPyData pour %s",
+    #         item,
+    #     )
+    #     if not self._itemIsOk(item):
+    #         return None
+    #     return self.item(item, 'tags')
+    #     # return self._item_to_object.get(item, None)
+    # Utiliser la méthode de itemctrltk.py, qui retourne l'objet associé dans self._item_to_object.
+
     # def SelectItem(self, item, select=True):
     #     """Sélectionne ou désélectionne un élément."""
     #     if select:
@@ -1646,6 +1655,8 @@ class TreeListCtrl(
         )
         # if item_id:
         #     self.editCommand(item_id)
+        if self.begin_edit(event) is not None:
+            return "break"
         if item_id and self.editCommand:
             # self.editCommand(self.getItemWithId(item_id))
             self.editCommand(event)
@@ -2802,8 +2813,11 @@ class TreeListCtrl(
         Returns :
             (bool) : True si la colonne contient des images, sinon False.
         """
-        # return self.visibleColumns()[column].hasImages()
-        return self._visible_columns[column].hasImages()
+        # # return self.visibleColumns()[column].hasImages()
+        # return self._visible_columns[column].hasImages()
+        # Or _visible_columns contient des chaînes de caractères.
+        # La nouvelle méthode héritée utilise :
+        return self._getColumn(column).hasImages()
 
     # def _visible_columns(self):
     #     # def visibleColumns(self) -> list:
