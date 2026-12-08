@@ -537,15 +537,21 @@ class BaseCategoryViewer(
 
     def onCheck(self, event, final):
         """
+        Met à jour le filtrage de la catégorie cochée."
+
         Gère les événements de sélection des cases à cocher.
+
         Args :
             event : L'événement de sélection.
             final : Indique si c'est la sélection finale.
         """
-        # categoryToFilter = self.widget.GetItemPyData(event.GetItem()) # À adapter pour Tkinter
-        categoryToFilter = self.widget._item_to_object[event.GetItem()]  # TODO Reste à convertir event.GetItem() en item Tkinter
-        categoryToFilter.setFiltered(event.GetItem().IsChecked())  # À adapter pour Tkinter
-        self.sendViewerStatusEvent()  # Notify status observers like the status bar
+        # # categoryToFilter = self.widget.GetItemPyData(event.GetItem()) # À adapter pour Tkinter
+        # categoryToFilter = self.widget._item_to_object[event.GetItem()]  # Reste à convertir event.GetItem() en item Tkinter
+        categoryToFilter = event.domain_object
+        # categoryToFilter.setFiltered(event.GetItem().IsChecked())  # À adapter pour Tkinter
+        categoryToFilter.setFiltered(event.IsChecked())  # À adapter pour Tkinter
+        if final:
+            self.sendViewerStatusEvent()  # Notify status observers like the status bar
 
     def getIsItemChecked(self, item):
         """

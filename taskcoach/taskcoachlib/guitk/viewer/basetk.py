@@ -1032,8 +1032,8 @@ class Viewer(tk.Frame, patterns.Observer):
         self.__curselection = items
         # if hasattr(self.widget, 'select'):
         #     self.widget.select(items)
-        # self.widget.select(items) # A adapter en fonction du widget
-        self.widget.selection_set(items)  # pour listbox ou Treeview
+        self.widget.select(items)  # A adapter en fonction du widget - Ici, fonctionne pour TreeListCtrl
+        # self.widget.selection_set(items)  # pour listbox ou Treeview
 
     def curselection(self):
         """Retourne la sélection actuelle dans la visionneuse."""
@@ -1584,21 +1584,21 @@ class TreeViewer(Viewer):
         self.__selectionIndex = 0
         super().__init__(*args, **kwargs)
 
-        # Liaison des événements d'expansion et de collapse (à adapter pour Tkinter)
-        # log.info(f"TreeViewer : Liaison des événements d'expansion.")
-        # self.widget.bind(wx.EVT_TREE_ITEM_EXPANDED, self.onItemExpanded)
-        # log.info(f"TreeViewer : Liaison des événements de collapse.")
-        # self.widget.bind(wx.EVT_TREE_ITEM_COLLAPSED, self.onItemCollapsed)
-        # EVENEMENT SPECIFIQUE  DES ARBORESCENCES ET TABLEAUX.
-        #  "<<TreeviewClose>>" : la descendance de l'élément vient d'être cachée.
-        self.widget.bind("<<TreeviewOpen>>", self.onItemExpanded)
-        #  "<<TreeviewOpen>>" : la descendance de l'élément vient d'être affichée.
-        self.widget.bind("<<TreeviewClose>>", self.onItemCollapsed)
-        #  "<<TreeviewSelect>>" : la sélection à été modifiée.
-        # self.widget.bind("<<TreeviewSelect>>", self.select)  # TODO : à essayer !
-        self.widget.bind(
-            "<<TreeviewSelect>>", self.onSelect
-        )  # TODO : à essayer !
+        # # Liaison des événements d'expansion et de collapse (à adapter pour Tkinter)
+        # # log.info(f"TreeViewer : Liaison des événements d'expansion.")
+        # # self.widget.bind(wx.EVT_TREE_ITEM_EXPANDED, self.onItemExpanded)
+        # # log.info(f"TreeViewer : Liaison des événements de collapse.")
+        # # self.widget.bind(wx.EVT_TREE_ITEM_COLLAPSED, self.onItemCollapsed)
+        # # EVENEMENT SPECIFIQUE  DES ARBORESCENCES ET TABLEAUX.
+        # #  "<<TreeviewClose>>" : la descendance de l'élément vient d'être cachée.
+        # self.widget.bind("<<TreeviewOpen>>", self.onItemExpanded)
+        # #  "<<TreeviewOpen>>" : la descendance de l'élément vient d'être affichée.
+        # self.widget.bind("<<TreeviewClose>>", self.onItemCollapsed)
+        # #  "<<TreeviewSelect>>" : la sélection à été modifiée.
+        # # self.widget.bind("<<TreeviewSelect>>", self.select)  # TODO : à essayer !
+        # self.widget.bind(
+        #     "<<TreeviewSelect>>", self.onSelect
+        # )
         log.debug("TreeViewer : Initialisé !")
 
     def onItemExpanded(self, event):
@@ -1609,17 +1609,27 @@ class TreeViewer(Viewer):
         """Gère l'événement de collapse d'un élément."""
         self.__handleExpandedOrCollapsedItem(event, expanded=False)
 
-    def __handleExpandedOrCollapsedItem(self, event, expanded):
-        """Gère les changements d'état d'expansion ou de collapse."""
-        event.Skip()
-        # TODO :
-        # taskcoachlib.thirdparty.customtreectrl.CommandTreeEvent.GetItem()
-        treeItem = event.GetItem()  # Adapter pour Tkinter
-        if treeItem == self.widget.GetRootItem():  # Adapter pour Tkinter
-            return
-        item = self.widget.GetItemData(treeItem)  # Adapter pour Tkinter
-        item.expand(expanded, context=self.settingsSection())
-        # pass  # Tout adapter
+    def setItemExpanded(self, item, expanded):
+        """Mémorise l'état d'expansion de l'objet métier."""
+        item.expand(
+            expanded,
+            context=self.settingsSection(),
+            notify=False,
+        )
+
+    # def __handleExpandedOrCollapsedItem(self, event, expanded):
+    #     """Gère les changements d'état d'expansion ou de collapse."""
+    #     # event.Skip()  # Méthode wxPython
+    #     # # taskcoachlib.thirdparty.customtreectrl.CommandTreeEvent.GetItem()
+    #     # treeItem = event.GetItem()  # Méthode wxPython à Adapter pour Tkinter
+    #     # Ces méthodes appartiennent à wxPython et n'existent pas
+    #     # dans les événements natifs Tkinter.
+    #     # treeItem = self.widget.focus()  # Adapter pour Tkinter
+    #     if treeItem == self.widget.GetRootItem():  # Adapter pour Tkinter
+    #         return
+    #     item = self.widget.GetItemData(treeItem)  # Adapter pour Tkinter
+    #     item.expand(expanded, context=self.settingsSection())
+    #     # pass  # Tout adapter
 
     def expandAll(self):
         """Expande tous les éléments de manière récursive."""
@@ -1751,22 +1761,34 @@ class TreeViewer(Viewer):
     # def get_domain_children(self, parent=None):
     # def children(self, parent=None):
     def get_tree_children(self, parent=None):
-        """Retourne les enfants d'un élément donné."""
+        """
+        Retourne les enfants d'un élément donné dans l'ordre de la présentation.
+        """
         log.info("TreeViewer.get_tree_children : Retourne les enfants de parent=%s :", parent)
-        if parent:
-            # children = parent.get_domain_children()
-            # the_children = parent.get_tree_children()  # 'Category' object has no attribute 'get_tree_children'
-            the_children = parent.get_tree_children()  # TODO : à remplacer par ?
-            if the_children:
-                return [
-                    child
-                    for child in self.presentation()
-                    if child in the_children
-                ]
-            else:
-                return []
-        else:
+        if parent is None:
             return self.getRootItems()
+        # if parent:
+        #     # children = parent.get_domain_children()
+        #     # the_children = parent.get_tree_children()  # 'Category' object has no attribute 'get_tree_children'
+        #     the_children = parent.get_tree_children()  # TODO : à remplacer par ?
+        #     if the_children:
+        #         return [
+        #             child
+        #             for child in self.presentation()
+        #             if child in the_children
+        #         ]
+        #     else:
+        #         return []
+        # else:
+        #     return self.getRootItems()
+        # Utilisation de la méthode historique des objets métier :
+        children = list(parent.children())
+
+        return [
+            child
+            for child in self.presentation()
+            if child in children
+        ]
 
     def getItemText(self, item):
         """Retourne le texte (sujet) associé à un élément."""
@@ -1977,17 +1999,37 @@ class ViewerWithColumns(Viewer):
     # def visibleColumns(self):
     def visibleColumns(self) -> List[str]:
         """
+        Retourne les colonnes logiques actuellement visibles.
+
         Retourne la liste des colonnes visibles.
 
         Returns :
             Liste des colonnes actuellement visibles.
         """
-        # return self.__visibleColumns
-        # Retourne une liste des colonnes visibles du widget.
-        # La colonne Subject reste toujours visible.
+        # # return self.__visibleColumns
+        # # Retourne une liste des colonnes visibles du widget.
+        # # La colonne Subject reste toujours visible.
+        # return [
+        #     itemctrltk.Column("subject", _("Subject"))
+        # ]  # La classe Column est normalement adaptée maintenant !
+        # ViewerWithColumns.visibleColumns() retourne actuellement
+        # une nouvelle colonne subject, indépendamment des autres colonnes réellement visibles.
+        #
+        # Ce problème explique notamment certaines difficultés rencontrées
+        # lors du glisser-déposer.
+        #
+        # La version définitive de cette méthode devrait s'appuyer
+        # sur le registre de colonnes déjà géré par itemctrltk.py :
+        widget = getattr(self, "widget", None)
+
+        if widget is not None and hasattr(widget, "_visibleColumns"):
+            return widget._visibleColumns()
+
         return [
-            itemctrltk.Column("subject", _("Subject"))
-        ]  # TODO : la classe Column est normalement adaptée maintenant !
+            column
+            for column in getattr(self, "_columns", ())
+            if column.is_shown()
+        ]
 
     def hideableColumns(self):
         """

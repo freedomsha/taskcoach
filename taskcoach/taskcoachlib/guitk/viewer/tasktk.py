@@ -4683,7 +4683,8 @@ class CheckableTaskViewer(Taskviewer):
         getItemParentHasExclusiveChildren (self, task) : Vérifie si une tâche parent a des enfants exclusifs.
     """
 
-    def createWidget(self):
+    # def createWidget(self):  # utilise encore l'ancienne signature du constructeur wxPython.
+    def createWidget(self, parent):  # utilise encore l'ancienne signature du constructeur wxPython.
         # imageList = self.createImageList()  # Has side-effects  # Pas d'équivalent simple en Tkinter. A voir.
         self._columns = self._createColumns()
         itemPopupMenu = self.createTaskPopupMenu()
@@ -4694,17 +4695,28 @@ class CheckableTaskViewer(Taskviewer):
         # # Pour l'instant, on utilise un simple Label pour placeholder
         # widget = tk.Label(self, text="Arbre de tâches avec cases à cocher Tkinter à implémenter")
 
-        widget = widgetstk.treectrltk.CheckTreeCtrl(  # A remplacer
-            self,
-            self.columns(),
-            self.onSelect,
-            self.onCheck,
-            uicommand.Edit(viewer=self),
-            uicommand.TaskDragAndDrop(
-                taskList=self.presentation(), viewer=self
+        widget = widgetstk.treectrltk.CheckTreeCtrl(
+            parent,
+            # self,
+            adapter=self,
+            # self.columns(),
+            columns=self._columns,
+            # self.onSelect,
+            selectCommand=self.onSelect,
+            # self.onCheck,
+            checkCommand=self.onCheck,
+            # uicommand.Edit(viewer=self),
+            editCommand=uicommand.Edit(viewer=self),
+            # uicommand.TaskDragAndDrop(
+            dragAndDropCommand=uicommand.TaskDragAndDrop(
+                taskList=self.presentation(),
+                viewer=self,
             ),
-            itemPopupMenu,
-            columnPopupMenu,
+            # itemPopupMenu,
+            itemPopupMenu=itemPopupMenu,
+            # columnPopupMenu,
+            columnPopupMenu=columnPopupMenu,
+            show_children=self.isTreeViewer,
             **self.widgetCreationKeywordArguments(),
         )
         # widget.AssignImageList(imageList)  # pylint: disable=E1101  Parameter 'which' unfilled

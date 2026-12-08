@@ -197,7 +197,7 @@ class TaskTreeWithColumnPopupMenuTest(TreeviewWithColumnPopupMenuTest):
     def createControl(self):
         self.menu = tk.Menu(self.root, tearoff=False)
         # return itemctrltk.TaskTree(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu, show='headings')
-        return test_itemctrltk_wgui.TaskTree(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu, show='headings')
+        return test_itemctrltk_wguitreectrltktreectrltktreectrltk.TaskTree(self.root, columns=[self.column1, self.column2], columnPopupMenu=self.menu, show='headings')
 
     def testExplicitLocalSort(self):
         self.control.sort_by('second')

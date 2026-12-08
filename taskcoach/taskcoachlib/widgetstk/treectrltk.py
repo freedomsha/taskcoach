@@ -16,3538 +16,1207 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-Contrôle de l'arborescence pour Tkinter.
-Basé sur le treectrl.py original de TaskCoach.
+Contrôle arborescent Tkinter de Task Coach.
+
+Les colonnes, l'édition inline, les menus et les info-bulles appartiennent
+à itemctrltk ; le geste DnD appartient à draganddroptk. Ce module associe
+les lignes à la présentation métier. La racine implicite de Tk est ''.
+Les descendants sont construits même sous les branches fermées.
+Toutes les opérations Tk doivent être exécutées dans le thread graphique.
 """
 
-# Voici une version du code qui utilise itemctrl.py et draganddrop.py pour
-# créer un Treeview avec des fonctionnalités de glisser-déposer. Le code est auto-suffisant et bien commenté pour que vous puissiez comprendre chaque section. Il gère les actions de glisser-déposer et met à jour l'affichage de l'arborescence en conséquence.
-#
-# J'ai inclus une classe SimpleTreeItem qui remplace la structure de données d'origine de treectrl.py. Cette classe est nécessaire pour que les objets d'arborescence puissent être manipulés par le système de glisser-déposer.
-#
-# N'oubliez pas que vous aurez besoin des versions converties des fichiers itemctrl.py et draganddrop.py pour que ce code fonctionne.
-
-# Ce code utilise la classe ttk.Treeview qui fait partie de la bibliothèque standard de Tkinter et est la manière recommandée de créer une vue en arborescence. Le comportement de glisser-déposer est simulé en utilisant les événements de souris de Tkinter (<Button-1>, <B1-Motion>, <ButtonRelease-1>).
-#
-# J'ai inclus une fonction rebuild_data_model pour illustrer comment vous mettriez à jour votre propre structure de données après un glisser-déposer. Il est essentiel que vous appeliez une fonction similaire dans votre code pour que les modifications de l'interface utilisateur soient synchronisées avec les données de votre application.
-
-# La principale différence réside dans l'approche : wxPython utilise des classes très spécifiques comme HyperTreeList et CustomTreeCtrl, tandis que Tkinter s'appuie sur le widget plus générique ttk.Treeview et nécessite l'ajout de fonctionnalités via des "mixins" (classes qui ajoutent des méthodes à d'autres classes).
-#
-# J'ai repris votre code treectrltk.py et l'ai complété pour qu'il inclue les fonctionnalités de la version wxPython, en se basant sur les mixins que vous avez déjà convertis dans draganddroptk.py et itemctrltk.py. J'ai également géré les événements et le comportement des cases à cocher de manière à ce qu'ils correspondent à la logique originale.
-#
-# Aperçu de la conversion
-#
-# La solution proposée s'articule autour des points suivants :
-#
-#     Intégration des mixins : La nouvelle classe TreeListCtrl hérite de
-#     ttk.Treeview et des mixins CtrlWithItemsMixin, CtrlWithColumnsMixin, et
-#     TreeCtrlDragAndDropMixin. Cela permet de reproduire les fonctionnalités
-#     de l'original en une seule classe.
-#
-#     Gestion des événements : Les événements wxPython (tels que
-#     wx.EVT_TREE_ITEM_CHECKING) sont remplacés par des événements de souris Tkinter.
-#     La logique des cases à cocher est maintenant gérée manuellement, en
-#     utilisant les tags de l'élément pour stocker son état.
-#
-#     Cases à cocher et enfants exclusifs : La fonctionnalité de cases à cocher
-#     mutuellement exclusives de treectrl.py est recréée. J'ai ajouté des méthodes
-#     pour gérer cet état de manière récursive, garantissant que les actions
-#     sur un élément parent ou enfant mettent à jour correctement l'état des autres.
-#
-#     Fonctionnalités de base : Les méthodes comme GetSelections(),
-#     clear_selection(), et isAnyItemCollapsable() sont réimplémentées
-#     en utilisant les méthodes natives du ttk.Treeview.
-#
-# Ce code est un équivalent fonctionnel qui intègre toutes les classes et
-# modules manquants en se basant sur votre travail de conversion déjà accompli.
-
-# Cette erreur AttributeError: 'Column' object has no attribute 'is_shown'
-# est un excellent indice qui nous montre un manque de synchronisation entre les fichiers de votre projet.
-#
-# Analyse de l'erreur
-#
-# L'erreur se produit à la ligne où le code tente d'appeler la méthode is_shown()
-# sur un objet Column. C'est l'équivalent de dire "la classe Column que vous
-# utilisez ne sait pas comment se cacher".
-#
-# C'est une logique qui existait dans la version wxPython (wx.lib.agw.hypertreelist.ColumnInfo)
-# et qui n'a pas été portée dans votre classe Column simplifiée dans itemctrltk.py.
-#
-# Solution
-#
-# Pour résoudre ce problème, j'ai mis à jour le code de treectrltk.py pour qu'il
-# ne dépende plus de cette méthode manquante. Dans la conversion vers Tkinter,
-# la solution la plus simple est de supposer que toutes les colonnes définies
-# sont visibles par défaut, sauf si vous décidez d'ajouter une logique de masquage plus tard.
-#
-# J'ai donc ajusté la ligne qui cause l'erreur pour qu'elle liste simplement
-# toutes les colonnes que vous avez définies.
-
-#  Vous avez raison de soulever le point sur la logique de masquage des colonnes ;
-#  mon approche précédente était un raccourci pour contourner l'erreur immédiate,
-#  mais le nouveau problème indique que la solution complète nécessite une approche plus rigoureuse.
-#
-# L'erreur TypeError: AutoColumnWidthMixin.__init__() missing 1 required positional argument:
-# 'master' est très révélatrice. Elle se produit parce que l'objet master
-# (qui est le widget parent dans Tkinter) n'est pas correctement transmis à travers
-# la chaîne d'héritage lors de l'initialisation de votre classe TreeListCtrl.
-#
-# Le problème vient de la manière dont les mixins sont initialisés. Bien que
-# super().__init__() soit utilisé, il ne transmet pas automatiquement tous les
-# arguments nécessaires à chaque classe parente. Pour un héritage multiple avec
-# des mixins, il faut s'assurer que les arguments attendus par chaque mixin sont passés explicitement.
-#
-# Aperçu de la correction
-#
-# J'ai analysé les fichiers itemctrltk.py et draganddroptk.py que vous avez fournis.
-# La solution consiste à :
-#
-#     Réorganiser la liste des mixins pour optimiser l'ordre de résolution des
-#     méthodes (MRO). ttk.Treeview doit toujours être la dernière dans l'ordre d'héritage.
-#
-#     Transmettre correctement l'argument parent (master) à l'initialiseur de
-#     chaque mixin dans la chaîne.
-#
-# J'ai également réintégré la logique pour la méthode is_shown().
-# Pour que le code soit pleinement fonctionnel, il faudra que vous ajoutiez
-# la méthode is_shown() à votre classe Column dans itemctrltk.py
-
-# Explications des modifications
-#
-#     Réorganisation du super().__init__ : Le code a été modifié pour passer
-#     l'argument parent à l'initialiseur des mixins. C'est crucial car, comme
-#     l'erreur le montre, certains de ces mixins attendent l'objet parent pour s'initialiser correctement.
-#
-#     Correction de la logique is_shown() : J'ai rétabli l'utilisation de
-#     c.is_shown() dans le constructeur. J'ai également ajouté une fonction
-#     d'aide (add_is_shown_to_column()) qui ajoute une méthode par défaut is_shown()
-#     à votre classe Column si elle n'existe pas. Cela vous permet d'avancer
-#     sans modifier itemctrltk.py immédiatement. La meilleure pratique serait
-#     cependant d'ajouter la méthode directement à la classe Column dans le
-#     fichier itemctrltk.py pour un code plus propre.
-#
-# Cette version du code devrait résoudre l'erreur MRO ainsi que le problème de
-# l'attribut manquant, vous permettant de faire un pas de plus dans la conversion.
-# J'ai ajouté des commentaires pour expliquer les changements, ce qui devrait
-# vous aider à mieux comprendre la logique d'héritage multiple en Python.
-
-# L'erreur _tkinter.TclError: unknown option "-dragAndDropCommand" indique que
-# la classe de base, ttk.Treeview, ne reconnaît pas un des arguments que nous lui passons.
-#
-# Analyse de l'erreur
-#
-# Le problème vient de la ligne super().__init__(parent, dragAndDropCommand=self.dragAndDropCommand, ...).
-# Lorsque super() est appelé, il parcourt la chaîne d'héritage pour initialiser
-# chaque classe parente. Finalement, il atteint la classe ttk.Treeview qui est
-# le parent de base de tous les mixins et il essaie de l'initialiser avec
-# l'argument dragAndDropCommand. Cependant, ce n'est pas un argument reconnu par
-# ttk.Treeview car c'est une option personnalisée que vous avez définie pour votre propre mixin.
-#
-# Pour résoudre ce problème, il faut s'assurer que seuls les arguments valides
-# pour ttk.Treeview lui sont passés.
-#
-# Solution
-#
-# Nous allons ajuster l'appel super() pour séparer les arguments spécifiques à
-# nos mixins des arguments standards de ttk.Treeview. La meilleure façon de le
-# faire est d'utiliser kwargs.pop() pour extraire les arguments que nous savons
-# être spécifiques à nos mixins avant de les passer à la chaîne d'héritage.
-
-# Ce modèle d'initialisation, où vous nettoyez les kwargs avant d'appeler super(),
-# est une technique standard pour gérer l'héritage multiple en Python,
-# en particulier lorsque les classes parentes ne partagent pas les mêmes
-# arguments de constructeur.
-#
-# C'est une étape cruciale pour que le code fonctionne.
-
-# L'erreur _tkinter.TclError: unknown option "-dragAndDropCommand" est
-# réapparue parce que les arguments spécifiques à un mixin,
-# comme dragAndDropCommand, ont été transmis à ttk.Treeview, qui ne les reconnaît pas.
-#
-# Ce problème est dû à la complexité de l'héritage multiple en Python.
-# Bien que la dernière modification ait été une bonne tentative de résolution,
-# la chaîne d'héritage est plus complexe et nécessite une approche différente.
-#
-# Aperçu de la solution
-#
-# La meilleure solution consiste à initialiser chaque classe parente et
-# chaque mixin individuellement, plutôt que de se fier uniquement à l'appel super().
-# Cette approche vous donne un contrôle total sur les arguments passés
-# à chaque constructeur et empêche que des arguments non reconnus soient
-# transmis accidentellement à la classe de base ttk.Treeview.
-#
-# J'ai révisé le fichier treectrltk.py pour implémenter cette approche.
-# J'ai également déplacé la logique de la barre de menus dans une méthode
-# distincte pour plus de clarté.
-
-# L'erreur _tkinter.TclError: unknown option "-columnPopupMenu" indique que
-# l'argument columnPopupMenu est transmis à ttk.Treeview qui ne le reconnaît pas.
-# Ce problème survient à cause de la chaîne d'héritage multiple complexe dans vos mixins.
-# Le problème principal est dans la méthode __init__ de CtrlWithColumnsMixin
-# dans itemctrltk.py. Quand elle appelle super().__init__(*args, **kwargs),
-# elle transmet tous les arguments (y compris columnPopupMenu) à la chaîne d'héritage,
-# et finalement ces arguments arrivent jusqu'à ttk.Treeview qui ne les comprend pas.
-# Voici la solution : vous devez filtrer les arguments spécifiques aux mixins
-# avant de les passer à la chaîne d'héritage.
-
-# Voici les changements apportés pour résoudre l'erreur
-# _tkinter.TclError: unknown option "-columnPopupMenu" :
-# Corrections apportées
-# 1. Dans itemctrltk.py :
-#
-# Filtrage des arguments dans CtrlWithColumnsMixin : Les arguments spécifiques
-# aux mixins (columns, columnPopupMenu) sont extraits avec kwargs.pop()
-# avant d'appeler super().__init__().
-# Initialisation manuelle dans TaskList : Les mixins sont initialisés
-# individuellement avec leurs arguments spécifiques.
-#
-# 2. Dans treectrltk.py :
-#
-# Suppression de l'héritage multiple complexe :
-# Au lieu d'hériter de tous les mixins, TreeListCtrl hérite seulement de ttk.Treeview.
-# Initialisation manuelle des mixins :
-# Les fonctionnalités des mixins sont intégrées via des méthodes
-# d'initialisation dédiées (_init_items_mixin, _init_columns_mixin, _init_drag_drop_mixin).
-# Implémentation directe des méthodes :
-# Les méthodes importantes des mixins sont réimplémentées directement dans la classe.
-#
-# Pourquoi cette approche fonctionne
-# Le problème principal était que lors de l'héritage multiple,
-# les arguments spécifiques aux mixins (comme columnPopupMenu) remontaient
-# la chaîne d'héritage jusqu'à ttk.Treeview qui ne les comprenait pas.
-# En filtrant ces arguments ou en évitant l'héritage multiple complexe,
-# on s'assure que seuls les arguments valides arrivent jusqu'à ttk.Treeview.
-
-# Le code devrait fonctionner sans erreur et afficher une fenêtre avec
-# un TreeView fonctionnel incluant :
-#
-# Glisser-déposer d'éléments
-# Cases à cocher avec logique exclusive
-# Menus contextuels
-# Tri des colonnes
-
-# L'erreur _tkinter.TclError: bad cursor spec "no_entry" indique que
-# le nom de curseur "no_entry" n'est pas reconnu par Tkinter.
-# Le problème vient de la ligne 574 dans on_dragging treectrltk.py où on essaie de définir un curseur invalide.
-
-# Le problème était que "no_entry" n'est pas un nom de curseur valide dans Tkinter. J'ai remplacé par "pirate" qui est un curseur valide indiquant qu'une action n'est pas autorisée.
-# Voici les noms de curseurs valides les plus courants dans Tkinter :
-#
-# "arrow" - curseur normal (par défaut)
-# "hand1" ou "hand2" - curseur en forme de main
-# "pirate" - curseur interdiction/refus
-# "watch" - curseur d'attente
-# "xterm" - curseur de texte
-# "crosshair" - curseur en croix
-# "question_arrow" - curseur avec point d'interrogation
-#
-# Vous pouvez également essayer d'autres alternatives pour indiquer qu'un drop n'est pas autorisé :
-# Selon les résultats de recherche, voici les curseurs valides les plus couramment utilisés dans Tkinter :
-# Cursors include: "arrow", "circle", "clock", "cross", "dotbox", "exchange",
-# "fleur", "heart", "man", "mouse", "pirate", "plus", "shuttle", "sizing",
-# "spider", "spraycan", "star", "target", "tcross", "trek"
-# Changing the Mouse Cursor - Tkinter - GeeksforGeeks
-# Je viens d'améliorer la gestion des curseurs dans le code. La nouvelle version :
-#
-# Essaie d'abord "notallowed" - qui est le curseur natif sur macOS pour indiquer qu'une action n'est pas autorisée
-# Se replie sur "pirate" si le premier ne fonctionne pas (cas le plus courant sur Linux/Windows)
-# Utilise "arrow" en dernier recours si aucun des autres ne fonctionne
-#
-# Cette approche avec gestion d'erreurs try/except évite les erreurs TclError
-# et s'adapte automatiquement au système d'exploitation.
-# Le TreeView devrait maintenant s'afficher et vous devriez pouvoir :
-#
-# Voir la fenêtre avec l'arborescence
-# Faire du glisser-déposer d'éléments
-# Voir les curseurs changer pendant le drag (main pour drop autorisé, curseur d'interdiction pour drop non autorisé)
-# Utiliser les menus contextuels (clic droit)
-
-# J'ai corrigé les deux problèmes :
-#
-# Ajout de la méthode rebuild_data_model dans la classe TreeListCtrl : Cette méthode affiche maintenant la structure hiérarchique complète de l'arborescence après un glisser-déposer, avec une indentation pour montrer les niveaux.
-# Suppression de l'appel à rebuild_data_model dans la méthode on_drag_and_drop de la classe Application : Cette méthode est maintenant appelée automatiquement depuis OnDrop.
-#
-# Le flux de fonctionnement est maintenant :
-#
-# L'utilisateur fait un glisser-déposer
-# on_end_drag appelle OnDrop
-# OnDrop déplace les éléments dans l'arborescence
-# OnDrop appelle rebuild_data_model pour afficher la nouvelle structure
-# OnDrop appelle le callback dragAndDropCommand si défini
-#
-# Maintenant le glisser-déposer devrait fonctionner correctement sans erreur. Vous devriez pouvoir :
-#
-# Glisser des éléments dans l'arborescence
-# Voir les messages de confirmation dans la console
-# Voir la nouvelle structure hiérarchique affichée après chaque déplacement
-# Les éléments bougent visuellement dans l'interface
-
-# J'ai essayé de trouver des informations sur comment faire busy et forget dans les fichiers que vous avez téléchargés, mais je n'ai pas trouvé de résultats pertinents. N'oubliez pas d'implémenter busy et forget selon les besoins.
-
-# Explications des changements :
-#
-# self.insert(parent_item, tk.END, text="", values=[...], tags=...): Remplace AppendItem par insert [[1430, 1431]]. L'insertion utilise tk.END pour ajouter à la fin de la liste des enfants et prend des valeurs pour les colonnes.
-#
-# self.__adapter.getItemText(child_object, i): Utilise une boucle pour récupérer le texte de chaque colonne.
-#
-# self._refreshObjectMinimally(child_item, child_object): Cette ligne appelle une méthode pour rafraîchir les aspects minimaux de l'objet, tels que les colonnes, les couleurs, la police et la sélection .
-#
-# self.insert(child_item, tk.END , text = '' ): Détermine si l'élément a des enfants et insère un élément vide pour indiquer qu'il peut être développé.
-#
-# Le problème est que self.__adapter dans ton TreeListCtrl (le widget de l'arborescence)
-# est un tkinter.Frame.
-# Le code essaie d'appeler la méthode get_domain_children sur ce Frame,
-# mais un Frame Tkinter ne possède pas cette méthode.
-#
-# Le self.__adapter devrait être l'objet Viewer (comme Noteviewer) qui,
-# lui, sait comment récupérer les données du domaine (les notes, les tâches, etc.)
-# via la méthode get_domain_children.
-
-import sys
 import logging
-import tkinter as tk  # module tkinter principal
-from tkinter import ttk  # widgets ttk modernes
-from typing import List, Any, Callable, Sequence, Optional  # types utilitaires
+import tkinter as tk
+from tkinter import ttk
+from dataclasses import dataclass
+from typing import Any, Callable, List, Optional
 
-# Assurez-vous d'avoir les versions converties de ces modules.
-# Les importations relatives peuvent être nécessaires selon la structure de votre projet.
-from taskcoachlib.guitk import artprovidertk, viewer
-
-# from .itemctrl import *
-# from taskcoachlib.widgetstk import draganddroptk, itemctrltk
-from taskcoachlib.widgetstk import itemctrltk, draganddroptk
 from taskcoachlib.widgetstk.draganddroptk import TreeCtrlDragAndDropMixin
 from taskcoachlib.widgetstk.itemctrltk import (
-    Column,
-    CtrlWithItemsMixin,
-    CtrlWithColumnsMixin,
+    Column, CtrlWithItemsMixin, CtrlWithColumnsMixin,
 )
-
-# from .draganddrop import *
-from taskcoachlib.widgetstk import tooltiptk
 
 log = logging.getLogger(__name__)
 
-# # Pour l'exemple, nous allons définir des versions simples de ces classes
-# # pour que le code puisse s'exécuter de manière autonome.
-# # Dans votre projet, vous importeriez les versions réelles.
-# class DragAndDrop:
-#     """Classe de simulation DragAndDrop."""
-#     def __init__(self, master: tk.Tk):
-#         self._master = master
-#         self._callback = None
 
-#     def makeDraggable(self, widget: Any, callback: Callable):
-#         self._callback = callback
-
-#     def makeDropTarget(self, widget: Any, callback: Callable):
-#         self._callback = callback
+def _command(callback, *args, **kwargs):
+    """Exécute un UICommand Task Coach ou une fonction Python ordinaire."""
+    if callback is None:
+        return None
+    activate = getattr(callback, 'onCommandActivate', None)
+    return (activate if callable(activate) else callback)(*args, **kwargs)
 
 
-class SimpleTreeItem:  # Voir itemctrltk.py pour une version plus complète
-    """
-    Classe pour représenter un élément dans l'arborescence.
-    Remplace la structure de données complexe du treectrl.py original.
-    """
+def _walk(tree, parent=''):
+    """Parcourt les descendants en préordre, sans récursion Python."""
+    stack = list(reversed(tree.get_children(parent)))
+    while stack:
+        iid = stack.pop()
+        yield iid
+        stack.extend(reversed(tree.get_children(iid)))
+
+
+class SimpleTreeItem:
+    """Petit objet de démonstration ; jamais utilisé comme modèle Task Coach."""
 
     def __init__(self, name: str, parent: Any = None):
-        """Initialise un élément de l'arborescence."""
+        """Initialise le nom, le parent et la liste des enfants."""
         self.name = name
         self.parent = parent
-        self.children: List["SimpleTreeItem"] = []
-        # self.get_tree_children: List['SimpleTreeItem'] = []
+        # self.children: List["SimpleTreeItem"] = []
+        self.children = []
 
-    def __repr__(self) -> str:
-        """Retourne une représentation en chaîne de l'objet."""
-        return f"SimpleTreeItem(name='{self.name}')"
+    # def __repr__(self) -> str:
+    def __repr__(self):
+        """Retourne une représentation lisible."""
+        return f'SimpleTreeItem(name={self.name!r})'
 
 
-class TreeCtrl(
-    draganddroptk.TreeCtrlDragAndDropMixin, ttk.Treeview
-):  # Remplace HyperTreeList et CustomTreeCtrl de wxPython
+class TreeCtrl(TreeCtrlDragAndDropMixin, ttk.Treeview):
+    """Treeview autonome : déplacement graphique si aucune commande métier.
+
+    Pour une présentation Task Coach, utiliser TreeListCtrl. Les anciens
+    handlers de démonstration délèguent au mixin, sans mouvement anticipé.
     """
-    Une version de TreeCtrl pour Tkinter avec glisser-déposer.
-    """
 
-    # TreeCtrl.__init__(self, parent, columns=column_names, show='tree headings',
-    #                   displaycolumns=displaycolumns, *args, **kwargs) de TreeListCtrl.
-    def __init__(self, parent: tk.Widget, **kwargs):
-        """Construit un Treeview simple avec le mixin DnD déjà installé.
-
-        Args:
-            parent: Conteneur Tkinter du contrôle.
-            **kwargs: Options standard de ttk.Treeview et du mixin.
-        """
+    # def __init__(self, parent: tk.Widget, **kwargs):
+    def __init__(self, parent, **kwargs):
+        """Installe le widget et le support DnD une seule fois."""
+        self.dragAndDropCommand = kwargs.get('dragAndDropCommand')
         super().__init__(parent, **kwargs)
-        # self.drag_and_drop = DragAndDrop(parent)
-        # self.drag_and_drop = TreeCtrlDragAndDropMixin(parent)  # TODO : A redéfinir plus tard !
-        # TypeError: object.__init__() takes exactly one argument (the instance to initialize)
-        # self.drag_and_drop = TreeCtrlDragAndDropMixin()
-        # AttributeError: 'TreeCtrlDragAndDropMixin' object has no attribute 'bind'
-        self.dragged_item_id = None
-
-        self.setup_drag_and_drop()
 
     def setup_drag_and_drop(self):
-        """Conserve l'API historique sans doubler les liaisons du mixin.
+        """API historique : les bindings sont déjà installés au constructeur."""
+        return None
 
-        TreeCtrlDragAndDropMixin a déjà enregistré les événements dans
-        son constructeur. Les méthodes on_press/on_drag/on_release ci-dessous
-        restent disponibles pour compatibilité mais ne sont pas liées.
-        """
-        # self.bind("<Button-1>", self.on_press)
-        # self.bind("<B1-Motion>", self.on_drag)
-        # self.bind("<ButtonRelease-1>", self.on_release)
+    def on_press(self, event):
+        """Délègue la pression au moteur DnD."""
+        return self._on_press(event)
 
-    def on_press(self, event: tk.Event):
-        """Gère le clic de la souris pour démarrer un glisser-déposer."""
-        self.dragged_item_id = self.identify_row(event.y)
+    def on_drag(self, event):
+        """Délègue le mouvement au moteur DnD."""
+        return self._on_motion(event)
 
-    def on_drag(self, event: tk.Event):
-        """Gère le mouvement de glissement."""
-        if self.dragged_item_id:
-            # Identifie l'élément sous le curseur
-            drop_item_id = self.identify_row(event.y)
-            if drop_item_id and drop_item_id != self.dragged_item_id:
-                # Ajoute une indication visuelle pour le glisser-déposer
-                self.tk.call(
-                    self._w, "move", self.dragged_item_id, drop_item_id, "end"
-                )
-            else:
-                # Gère le cas où l'on glisse vers un espace vide
-                self.tk.call(self._w, "move", self.dragged_item_id, "", "end")
+    def on_release(self, event):
+        """Délègue le relâchement au moteur DnD."""
+        return self._on_release(event)
 
-    def on_release(self, event: tk.Event):
-        """Gère le relâchement de la souris et finalise le glisser-déposer."""
-        if self.dragged_item_id:
-            drop_item_id = self.identify_row(event.y)
-            if drop_item_id and drop_item_id != self.dragged_item_id:
-                # Récupère l'ID du parent de l'élément cible
-                parent_id = self.parent(drop_item_id)
-                # Déplace l'élément glissé vers la nouvelle position
-                self.move(self.dragged_item_id, parent_id, "end")
-            else:
-                # Gère le déplacement vers la racine (pas de parent)
-                self.move(self.dragged_item_id, "", "end")
-
-            # Réinitialise la variable de l'élément glissé
-            self.dragged_item_id = None
-            self.rebuild_data_model()
+    def OnDrop(self, drop_item, dragged_items, part, column):
+        """Déplace des lignes autonomes, ou délègue à une commande explicite."""
+        if part not in (-1, 0, 1) or (drop_item and not self.exists(drop_item)):
+            return
+        if not drop_item and not self.allow_root_drop:
+            return
+        items = list(dict.fromkeys(i for i in dragged_items if i and self.exists(i)))
+        if not items:
+            return
+        # Éliminer les descendants d'une sélection contenant déjà leur parent.
+        def ancestors(iid):
+            while iid:
+                iid = self.parent(iid)
+                if iid:
+                    yield iid
+        selected = set(items)
+        items = [i for i in items if not selected.intersection(ancestors(i))]
+        if drop_item in selected or selected.intersection(ancestors(drop_item)):
+            return
+        if self.dragAndDropCommand is not None:
+            return _command(self.dragAndDropCommand, drop_item, items, part, column)
+        parent = self.parent(drop_item) if drop_item and part else drop_item or ''
+        siblings = [i for i in self.get_children(parent) if i not in items]
+        index = siblings.index(drop_item) + (part == 1) if drop_item and part else len(siblings)
+        self.detach(*items)
+        for offset, iid in enumerate(items):
+            self.move(iid, parent, index + offset)
+        if drop_item and part == 0:
+            self.item(drop_item, open=True)
 
     def rebuild_data_model(self):
-        """
-        Reconstruit la structure de données sous-jacente
-        après une opération de glisser-déposer.
-        """
-        # Dans un vrai projet, vous mettriez à jour vos listes de données.
-        log.debug("La structure de l'arborescence a été mise à jour.")
-        items = self.get_children()
-        for item_id in items:
-            parent_id = self.parent(item_id)
-            log.debug(
-                f"Élément : {self.item(item_id)['text']}, Parent : {self.item(parent_id)['text'] if parent_id else 'Racine'}"
-            )
+        """Retourne un instantané graphique ; ne modifie aucun objet métier."""
+        return [(iid, self.parent(iid)) for iid in _walk(self)]
 
 
-# class TreeListCtrl(itemctrltk.CtrlWithItemsMixin, itemctrltk.CtrlWithColumnsMixin, itemctrltk.CtrlWithToolTipMixin, ttk.Treeview):
-#     # class TreeListCtrl(ttk.Treeview, itemctrltk.CtrlWithItemsMixin, itemctrltk.CtrlWithColumnsMixin, itemctrltk.CtrlWithToolTipMixin):
-#     # class TreeListCtrl(
-#     #     ttk.Treeview,
-#     #     CtrlWithItemsMixin,
-#     #     CtrlWithColumnsMixin,
-#     #     TreeCtrlDragAndDropMixin
-#     # ):
-class TreeListCtrl(
-    # ttk.Treeview,
-    CtrlWithItemsMixin,
-    CtrlWithColumnsMixin,
-    TreeCtrlDragAndDropMixin,
-    # TreeCtrl,  # ttk.Treeview
-    ttk.Treeview,
-):
-    """
-    Implémentation d'un TreeListCtrl pour Tkinter, équivalent à la version wxPython.
-    Combine les fonctionnalités d'un Treeview de base avec les mixins pour
-    la gestion des éléments, des colonnes et du glisser-déposer.
+class TreeListCtrl(CtrlWithItemsMixin, CtrlWithColumnsMixin,
+                   TreeCtrlDragAndDropMixin, ttk.Treeview):
+    """Arbre multicolonne connecté à un adaptateur distinct du parent Tk.
 
-    Équivalent Tkinter de wx.lib.agw.hypertreelist.HyperTreeList
-    Combine ttk.Treeview avec des mixins pour fonctionnalités avancées.
-
-    Attributes:
-        self.resizeableColumn : Argument vestige de wxPython non supporté par ttk.Treeview.
-        self.validateDragCallback : Argument vestige de wxPython non supporté par ttk.Treeview.
-        column_ids : Identifiant des noms de colonne.
-        self.display_columns : Liste des colonnes visibles.
-        display_column_ids : Liste des identifiants des colonnes visibles.
-        self.tree : (=self)
-        self.__adapter : Adaptateur pour accéder aux données du domaine. Le frame dans lequel le TreeListCtrl sera placé.
-        self.selectCommand : Commande de sélection.
-        self.editCommand : Commande d'édition.
-        self.dragAndDropCommand : Commande de glisser/déposer.
-        self.itemPopupMenu : Menu popup des éléments.
-        self.__itemPopupMenu : idem ? !
-        self.columnPopupMenu : Menu popup des colonnes.
-        self.__columnPopupMenu : idem ? !
-        self._all_columns : toutes les colonnes disponibles
-        self._visible_columns : Liste des noms de colonnes visibles
-        self.__selection :
-        self.__columns_with_images :
-        self._edit_widget :
-        self.__checking :
-        self.__double_click_pending :
-        self.__double_click_item :
-        self.last_click_time :
-        self.dragged_items :
-        self.drag_data :
-        self.drop_position :
-        self._columns : La liste complète des objets colonnes.
-        self.checked_image :
-        self.unchecked_image :
-
-        Fonctionnalités du mixin TreeCtrlDragAndDropMixin
-        self.dragged_items :
-        self.drag_data_type :
-        self.drop_target :
-        self.drop_position :
-        self.dragAndDropCommand :
+    Contrat : getRootItems() (ou children(None)) fournit les racines ;
+    get_tree_children(obj) ou children(obj) fournit les enfants ordonnés.
+    Les Column portent les renderers. getItemExpanded(obj) et
+    setItemExpanded(obj, expanded) permettent de persister l'expansion.
+    selectCommand() reçoit une notification de sélection ; editCommand(event)
+    ouvre l'éditeur métier ; dragAndDropCommand(cible, objets, part, colonne)
+    modifie le modèle. UICommand.onCommandActivate est également accepté.
     """
 
     ct_type = 0
 
-    # def __init__(self, parent: tk.Widget, columns: List, selectCommand: Callable, editCommand: Callable,
-    #              dragAndDropCommand: Callable, itemPopupMenu: Any = None, columnPopupMenu: Any = None,
-    #              *args, **kwargs):
-    def __init__(
-        self,
-        parent: tk.Widget,
-        adapter: Any,
-        columns: List[Column],
-        selectCommand: Callable = None,
-        editCommand: Callable = None,
-        dragAndDropCommand: Callable = None,
-        itemPopupMenu: tk.Menu = None,
-        columnPopupMenu: tk.Menu = None,
-        *args,
-        show_children: Optional[Callable[[], bool]] = None,
-        **kwargs,
-    ):
-        # def __init__(self, parent: tk.Widget, adapter: Any, columns: List,
-        #              dragAndDropCommand: Callable, itemPopupMenu: Any = None,
-        #              columnPopupMenu: Any = None, *args, **kwargs):
-        """
-        Initialise le TreeListCtrl.
-
-        Args :
-            parent : Le widget parent Tkinter.
-            adapter : Adaptateur pour accéder aux données du domaine. Le frame dans lequel le TreeListCtrl sera placé.
-            columns : Liste d'objets Column définissant les colonnes à afficher.
-            selectCommand : Fonction de rappel (Callback) pour la sélection.
-            editCommand : Fonction de rappel (Callback) pour l'édition de l'élément.
-            dragAndDropCommand : Fonction de rappel (Callback) pour le glisser-déposer (appelée après).
-            itemPopupMenu : Menu contextuel des éléments.
-            columnPopupMenu : Menu contextuel des en-têtes de colonne.
-            show_children : Fonction indiquant si les descendants doivent être
-                affichés. Sans fonction, le comportement arborescent est conservé.
-        """
+    def __init__(self, parent: tk.Widget, adapter: Any, columns: List[Column],
+                 selectCommand: Callable = None, editCommand: Callable = None,
+                 dragAndDropCommand: Callable = None, itemPopupMenu=None,
+                 columnPopupMenu=None, *args,
+                 show_children: Optional[Callable[[], bool]] = None, **kwargs):
+        """Crée le widget une fois puis initialise les mixins non coopératifs."""
+        if args:
+            raise TypeError('TreeListCtrl : utiliser des options nommées')
+        self.__adapter = adapter
+        self.__show_children = show_children
         self._columns_initialized = False
-        # Initialisation de la classe de base ttk.Treeview
-        log.debug(
-            f"Initialisation de TreeListCtrl avec {len(columns)} colonnes."
-        )
-        # Seuls les arguments reconnus par ttk.Treeview lui sont passés.
-        # print("TreeListCtrl mro=", self.__mro__)
-        # log.debug(f"TreeListCtrl : {len(columns)} colonnes sont arrivées : {columns}.")  # TypeError: object of type 'method' has no len()
-        # log.debug(f"TreeListCtrl : {len(columns)} colonnes sont arrivées : {columns}.")  # TypeError: object of type 'method' has no len()
-
-        # # --- CORRECTION 1 : Filtrer les options Tkinter non valides ---
-        # On retire tous les arguments que ttk.Treeview ne comprend pas
-        # # L'option 'resizeableColumn' est un vestige de wxPython non supporté par ttk.Treeview.
-        # # Nous la retirons de kwargs avant d'appeler le constructeur parent.
-        # resizeable_column_info = kwargs.pop('resizeableColumn', None)
-        # On extrait les arguments spécifiques à TreeListCtrl qui ne doivent PAS
-        # être passés à ttk.Treeview
-
-        # L'argument qui cause votre crash actuel
-        self.resizeableColumn = kwargs.pop("resizeableColumn", None)
-
-        # L'argument qui causera le PROCHAIN crash (vu dans tasktk.py)
-        self.validateDragCallback = kwargs.pop("validateDrag", None)
-
-        # Nettoyage préventif d'autres arguments potentiels
-        kwargs.pop("settingsSection", None)
-
-        # # Extraire les colonnes
-        # # Extraction des noms et colonnes visibles
-        # # column_names = [c._name for c in columns]
-        # # column_names = [c.name for c in columns]
-        # column_names = [c.name() for c in columns]  # AttributeError: 'str' object has no attribute 'name'
-        # On prépare les identifiants pour le Treeview
-        # Note : On suppose que 'columns' contient des objets Column avec une méthode name()
-        # Si c'est parfois des strings, il faudra adapter.
-        # #0 is the hierarchy column built into ttk.Treeview, not a data column.
-        column_ids = [c.name() for c in columns if c.name() != "#0"]
-        self.display_columns = [
-            c for c in columns if c.name() != "#0" and c.is_shown()
-        ]
-        log.debug(
-            f"TreeListCtrl.__init__ : Les colonnes visibles sont self.display_columns={self.display_columns}."
-        )
-        # display_columns = [c for c in columns if hasattr(c, 'is_shown') and c.is_shown()]
-        # Ça te garantit que les identifiants utilisés par le Treeview
-        # sont bien strictement ceux fournis par Column.name().
-
-        # Extraire les identifiants de colonnes
-        # display_column_ids = (
-        #     [c.name() for c in self.display_columns]
-        #     if self.display_columns
-        #     else "#all"
-        # )
-        display_column_ids = [c.name() for c in self.display_columns]
-        log.debug(
-            f"TreeListCtrl.__init__ : La liste des identifiants des colonnes visibles sont display_column_ids={display_column_ids}."
-        )
-
-        # # # Appelez le constructeur de la classe parente
-        # # Initialisation de ttk.Treeview en premier
-        # # # Attention : Python 3.x recommande super().__init__(...)
-        # # # # ttk.Treeview.__init__(self, parent, columns=[c._name for c in columns], show='tree headings', *args, **kwargs)
-        # # ttk.Treeview.__init__(self, parent, columns=column_names, show='tree headings',
-        # #                       displaycolumns=displaycolumns, *args, **kwargs)
-        # # self.tree = TreeCtrl.__init__(self, parent, columns=column_names, show='tree headings',
-        # #                       displaycolumns=displaycolumns, *args, **kwargs)
-        # # Initialisation du widget Treeview avec les colonnes visibles
-        # # self.tree = ttk.Treeview(parent, columns=column_ids, show="tree headings", **kwargs)
-        # # self.tree = TreeCtrl(parent, columns=column_ids, show="tree headings", **kwargs)
-        # # comme TreeListCtrl hérite de TreeCtrl, self.tree est redondant
-        # # À la place de : self.tree = TreeCtrl(...)
-        # # Il faudrait :
-        # TreeCtrl.__init__(self, parent, columns=column_ids, show="tree headings", **kwargs)
+        self._item_to_object = {}
+        self._object_to_item = {}
+        self._identity_to_item = {}
+        self._refreshing = False
+        self._refresh_after = None
+        self._selection_after = None
+        self._drop_after = set()
+        self._destroyed = False
+        self._last_selection = ()
+        self._images = {}
+        self._image_list = None
+        self._appearance_tags = {}
+        self._appearance_options = {}
+        self._last_open = {}
+        self.dragAndDropCommand = dragAndDropCommand
+        self.resizeableColumn = kwargs.pop('resizeableColumn', None)
+        self.validateDragCallback = kwargs.pop('validateDrag', None)
+        kwargs.pop('settingsSection', None)  # configuration du viewer, pas de Tcl
+        allow_root = kwargs.pop('allow_root_drop', True)
+        hover_delay = kwargs.pop('hover_expand_delay', None)
+        self._image_provider = kwargs.pop('imageProvider', None)
+        display = kwargs.pop('displaycolumns', None)
+        mixin_options = {}
+        for name in ('onDropURL', 'onDropFiles', 'onDropMail', 'tooltipProvider',
+                     'tooltipImageProvider', 'tooltipsEnabled', 'tooltipDelay', 'delay',
+                     'headingImageProvider', 'allowLocalSort', 'resizeableColumnMinWidth'):
+            if name in kwargs:
+                mixin_options[name] = kwargs.pop(name)
+        kwargs.setdefault('show', 'tree headings')
+        kwargs.setdefault('selectmode', 'extended')
         # --- 2. INITIALISATION DU WIDGET PARENT (CRITIQUE) ---
         # C'est ici que 'self' devient un widget Tkinter valide avec un '_w'
-        ttk.Treeview.__init__(
-            self,
-            parent,
-            columns=column_ids,
-            show="tree headings",
-            displaycolumns=display_column_ids,
-            *args,
-            **kwargs,
-        )
-        # Définition de la 1ère colonne
-        self.column("#0", width=24, minwidth=24, stretch=False)
-
+        ttk.Treeview.__init__(self, parent, **kwargs)
         # --- 3. ALIAS DE COMPATIBILITÉ ---
-        # Astuce : Comme le reste de votre code utilise "self.tree", on fait pointer
-        # self.tree vers self. Ainsi, self.tree.bind() revient à faire self.bind().
         self.tree = self
-
-        # --- 4. CONFIGURATION INTERNE ---
-        # Mémoriser l'adapter
-        # Mémorisation de l'adapter et des callbacks
-        self.__adapter = adapter  # ou parent
-        self.__show_children = show_children
-        # Configuration des commandes et menus
-        self.selectCommand = selectCommand
-        self.editCommand = editCommand
-        self.dragAndDropCommand = dragAndDropCommand
-        self.itemPopupMenu = itemPopupMenu
-        self.columnPopupMenu = columnPopupMenu
-        # # Extraire les arguments spécifiques aux mixins
-        # mixin_args = {
-        #     'itemPopupMenu': itemPopupMenu,
-        #     'columnPopupMenu': columnPopupMenu,
-        #     'selectCommand': selectCommand,
-        #     'editCommand': editCommand,
-        #     'dragAndDropCommand': dragAndDropCommand,
-        #     'columns': columns
-        # }
-
-        # Assurez-vous que les variables sont accessibles
-        # self.__adapter = parent  # <--- ICI LE PROBLÈME
-        # Nous devons changer cela. Le TreeListCtrl a besoin de deux choses :
-        #
-        #     Un parent (pour savoir où s'afficher dans l'interface Tkinter).
-        #     Un adapter (pour savoir quelles données afficher).
-        # # Assurez-vous que les variables sont accessibles
-        # # self.__adapter = adapter  # <-- CORRECTION
-        # # self.selectCommand = selectCommand
-        # # self.editCommand = editCommand
-        # # self.dragAndDropCommand = dragAndDropCommand
-        # Variables d'état
-        # self._columns = columns
-        self.__selection = []
-        self.__columns_with_images = []
-        self._edit_widget = None
-        self.__checking = False
-        self.__double_click_pending = False
-        self.__double_click_item = None
-        self.last_click_time = 0
-        self.dragged_items = []
-        self.drag_data = []
-        self.drop_position = None
-        self._item_to_object: dict = {}
-        self._object_to_item: dict = {}
-        self.__refresh_scheduled = False
-        self.__refreshing = False
-
-        # self.tree["columns"] = columns  # Déclare explicitement les colonnes
-        # self["columns"] = column_ids  # Déclare explicitement les colonnes
-
-        # height=20 pour fixer la hauteur initiale pour Taskviewer.
-        # super().__init__(parent, columns=column_names, show='tree headings',
-        #                  displaycolumns=displaycolumns, *args, **kwargs)
-
-        # Initialisation des mixins.
-        # Initialisation des mixins avec leurs arguments spécifiques
-        # # On passe les arguments spécifiques à chaque mixin.
-        # # Initialisation manuelle des mixins avec leurs arguments spécifiques
-        # # Cela évite les problèmes d'héritage multiple
-        # # CtrlWithItemsMixin.__init__(self, parent, itemPopupMenu=itemPopupMenu)
-        # self._init_items_mixin(itemPopupMenu)
+        # Définition de la 1ère colonne
+        # self.column("#0", width=24, minwidth=24, stretch=False)
+        self.column('#0', width=40 if self.ct_type else 24, minwidth=24, stretch=False)
         # --- 5. INITIALISATION DES MIXINS ---
-        # Maintenant que 'self' est un widget valide, les mixins peuvent faire des bind()
-        # itemctrltk.CtrlWithItemsMixin.__init__(self, parent, itemPopupMenu=itemPopupMenu)
-        CtrlWithItemsMixin.__init__(
-            self,
-            parent,
-            itemPopupMenu=itemPopupMenu,
-            selectCommand=selectCommand,
-            editCommand=editCommand,
-        )
-        # Ne pas passer columns=columns ici s'il écrase la config de ttk.Treeview,
-        # ou utilisez _init_columns_mixin déjà présent dans votre classe
-        # CtrlWithItemsMixin.__init__(self, parent, itemPopupMenu=itemPopupMenu)
-        CtrlWithColumnsMixin.__init__(
-            self, parent, columns=columns, columnPopupMenu=columnPopupMenu
-        )
-        # self._init_columns_mixin(columns, columnPopupMenu)
-        # Gestion spécifique des colonnes visibles pour l'init
-        # On conserve la liste complète des objets colonnes pour usage interne
-        self._columns = columns
-        # self._init_columns_mixin(columns, columnPopupMenu)
-        # itemctrltk.CtrlWithColumnsMixin.__init__(self, parent, columns=columns, columnPopupMenu=columnPopupMenu)
-        # # TreeCtrlDragAndDropMixin.__init__(self, parent, dragAndDropCommand=dragAndDropCommand)
-        # self._init_drag_drop_mixin(dragAndDropCommand)
-        # TreeCtrlDragAndDropMixin.__init__(self, parent, dragAndDropCommand=dragAndDropCommand)
-        # AttributeError: 'TreeListCtrl' object has no attribute 'tk'
-        # # Correction : appeler l'initialisation du mixin après l'initialisation de ttk.Treeview
+        CtrlWithItemsMixin.__init__(self, parent, itemPopupMenu=itemPopupMenu,
+                                   selectCommand=selectCommand, editCommand=editCommand,
+                                   **mixin_options)
+        CtrlWithColumnsMixin.__init__(self, parent, columns=columns,
+                                     displaycolumns=display, columnPopupMenu=columnPopupMenu,
+                                     resizeableColumn=self.resizeableColumn, **mixin_options)
+        self._bind_events()
         # TreeCtrlDragAndDropMixin.__init__(
         #     self, parent, dragAndDropCommand=dragAndDropCommand
         # )
         # Le widget ttk.Treeview existe déjà : ne PAS appeler le __init__ du
         # mixin, car sa chaîne super() réinitialiserait le widget Tk !
         # Remplacer par :
-        self.initialize_drag_support(
-            validateDrag=self.validateDragCallback,
-            dragAndDropCommand=dragAndDropCommand,
-        )
-        # itemctrltk.CtrlWithToolTipMixin.__init__(self, parent)
-
-        # # Initialisation de ttk.Treeview  # Non, pas après les mixins
-        # ttk.Treeview.__init__(self, parent, columns=column_names, show='tree headings', displaycolumns=displaycolumns, *args, **kwargs)
-
-        # Activation des fonctionnalités des mixins sur le Treeview
-        # TreeCtrlDragAndDropMixin.__init__(self, parent, dragAndDropCommand=dragAndDropCommand)
-        # TypeError: super(type, obj): obj (instance of CheckTreeCtrl) is not an instance or subtype of type (TreeCtrlDragAndDropMixin).
-
-        # # Stockez l'information pour l'utiliser plus tard (si nécessaire)
-        # self.resize_column = resizeable_column_info
-
-        # # Ligne corrigée : utilise `kwargs.pop()` pour extraire les arguments spécifiques
-        # _dragAndDropCommand = kwargs.pop('dragAndDropCommand', dragAndDropCommand)
-        # _itemPopupMenu = kwargs.pop('itemPopupMenu', itemPopupMenu)
-        # _columnPopupMenu = kwargs.pop('columnPopupMenu', columnPopupMenu)
-        # _columns = kwargs.pop('columns', columns)
-
-        # # # Initialisation de la classe de base ttk.Treeview
-        # # Ligne corrigée : affiche toutes les colonnes par défaut
-        # kwargs['displaycolumns'] = [c._name for c in columns if c.is_shown()]
-        # # Ligne corrigée : affiche toutes les colonnes par défaut
-        # # kwargs['displaycolumns'] = [c._name for c in columns]
-        # # Il faut un attribut `is_shown` à la classe `Column` pour refléter
-        # # la logique de masquage
-        #
-        # # super().__init__(parent, columns=[c._name for c in columns], show='tree headings', *args, **kwargs)
-        # ttk.Treeview.__init__(self, parent, columns=[c._name for c in columns], show='tree headings', *args, **kwargs)
-
-        # # # Initialisation des mixins
-        # # # CtrlWithItemsMixin.__init__(self)
-        # # # CtrlWithColumnsMixin.__init__(self, columns=columns, column_menu=columnPopupMenu)
-        # # # TreeCtrlDragAndDropMixin.__init__(self, dragAndDropCommand=self.dragAndDropCommand)
-        # # # L'ordre d'appel des __init__ est important.
-        # # # On appelle le super() de chaque mixin en respectant le MRO.
-        # # super().__init__(
-        # #     dragAndDropCommand=self.dragAndDropCommand,
-        # #     columns=columns,
-        # #     column_menu=columnPopupMenu,
-        # #     *args, **kwargs
-        # # )
-        # # Correction de l'ordre d'appel de super pour la propagation des arguments
-        # super().__init__(
-        #     parent,
-        #     # dragAndDropCommand=self.dragAndDropCommand,
-        #     dragAndDropCommand=_dragAndDropCommand,
-        #     # columns=columns,
-        #     columns=_columns,
-        #     # column_menu=columnPopupMenu,
-        #     column_menu=_columnPopupMenu,
-        #     # itemPopupMenu=itemPopupMenu,
-        #     itemPopupMenu=_itemPopupMenu,
-        #     *args, **kwargs
-        # )
-
-        # Garantir que le Treeview a bien conservé ses colonnes avant _configure_columns()
-        # Restaurer les colonnes de ttk.Treeview si CtrlWithColumnsMixin les a réinitialisées
-        # self["columns"] = column_ids  # TypeError: TreeListCtrl.configure() takes 1 positional argument but 2 were given
-        # self["displaycolumns"] = display_column_ids
-        # Restaurer les colonnes de ttk.Treeview avant _configure_columns()
-        # self.configure(columns=column_ids, displaycolumns=display_column_ids)
-        # # Configurer les en-têtes de colonnes
-        # # # for col in self._columns:
-        # # for col in columns:
-        # #     self.heading(col.name, text=col.header(), anchor='center',
-        # #                  command=lambda _col=col.name(): self.sort_by(_col, reverse=False))
-        # #     self.column(col.name, width=col.width, minwidth=col.width)
-        # # Ici aussi il faut vérifier que tu utilises col.name() et pas col.name.
-        # # Sinon les en-têtes ne sont pas associés aux bons IDs.
-        # for col in columns:
-        #     self.heading(col.name(), text=col.header(), anchor='center',
-        #                  command=lambda _col=col.name(): self.sort_by(_col, reverse=False))
-        #     self.column(col.name(), width=col.width, minwidth=col.width)
-        #     col_id = col.name()  # Récupère l'identifiant interne de la colonne
-        #     try:
-        #         heading = self.heading(col_id)  # Récupère la configuration d'en-tête de cette colonne
-        #         print(f"[DEBUG] heading[{col_id}] = {heading}")  # Affiche la configuration pour vérification
-        #     except tk.TclError:
-        #         print(f"[ERREUR] Aucun heading configuré pour la colonne '{col_id}'")  # Signale une colonne non initialisée
-        #
-        # # # Ligne corrigée : affiche toutes les colonnes par défaut
-        # # self.configure(displaycolumns=[c._name for c in columns if c.is_shown()])
-        # # Initialisation des colonnes
-        # self._columns = columns
-        # # # On ajoute un remappage des en-têtes de colonnes
-        # # for col in self._columns:
-        # for col in columns:
-        #     self.heading(col.name(), text=col.header(), anchor='center',
-        #                  command=lambda _col=col.name(): self.sort_by(_col, reverse=False))
-        #     self.column(col.name(), width=col.width, minwidth=col.width)
-        # --- 6. CONFIGURATION FINALE ---
-        # Configuration des colonnes (en-têtes, largeurs...)
-        # # Configuration des colonnes (en-têtes et propriétés)
-        # self._configure_columns()
-        # # Or Cette méthode réinitialise actuellement les en-têtes,
-        # # les callbacks, les largeurs et l'étirement des colonnes.
-        # # Elle annule donc une partie de la configuration réalisée par CtrlWithColumnsMixin.
-        # #
-        # # Il faut supprimer son appel dans le constructeur de TreeListCtrl,
-        # # ainsi que les autres configurations redondantes
-        # # qui rétablissent ensuite les colonnes.
-
-        # # # Configuration des images de cases à cocher
-        # # self.checked_image = tk.PhotoImage(file="checkbox_checked.png")  # Assurez-vous d'avoir ces images
-        # # self.unchecked_image = tk.PhotoImage(file="checkbox_unchecked.png")
-        # Gestion des images de cases à cocher
-        # Chargement des images pour les cases à cocher
-        # self.checked_image = artprovidertk.getIcon("Check mark")
-        # WARNING:root:Image non trouvée dans le catalogue pour l'ID: Check mark et la taille: (16, 16) (Clé de recherche: Check mark16x16)
-        # self.checked_image = artprovidertk.IconProvider.getIcon("Check mark")
-        # TypeError: IconProvider.getIcon() missing 1 required positional argument: 'iconTitle'
-        self.checked_image = artprovidertk.getIcon(
-            "checkmark_green_icon"
-        )  # TODO: artprovidertk à revoir si nécessaire !
-        # self.unchecked_image = artprovidertk.getIcon("Box")
-        # WARNING:root:Image non trouvée dans le catalogue pour l'ID: Box et la taille: (16, 16) (Clé de recherche: Box16x16)
-        # self.unchecked_image = artprovidertk.IconProvider.getIcon("Box")
-        # TypeError: IconProvider.getIcon() missing 1 required positional argument: 'iconTitle'
-        self.unchecked_image = artprovidertk.getIcon("box_icon")
-
-        # --- CORRECTION 2 : Appel de l'initialisation retardée des info-bulles ---
-        # Post-initialisation des tooltips si disponible
-        # Maintenant, self est un widget Tkinter avec l'attribut self._w
-        if hasattr(self, "_post_init_tooltip"):
-            self._post_init_tooltip()
-
-        # Application des colonnes en attente
-        # applique immédiatement les colonnes qui étaient en attente (si nécessaire)
-        # self._apply_pending_columns()  # applique la configuration des colonnes
-        if hasattr(self, "_apply_pending_columns"):
-            self._apply_pending_columns()
-
-        # # Liaison/Association des événements Tkinter
-        # Liaison des événements
-        self._bind_events()
-
-        # Logs temporaires :
-        log.debug(
-            "TreeListCtrl bindtags : %s",
-            self.bindtags(),
-        )
-        log.debug(
-            "TreeListCtrl Button-1 : %s",
-            self.bind("<Button-1>"),
-        )
-        log.debug(
-            "TreeListCtrl ButtonPress-1 : %s",
-            self.bind("<ButtonPress-1>"),
-        )
-        log.debug(
-            "TreeListCtrl TreeviewOpen : %s",
-            self.bind("<<TreeviewOpen>>"),
-        )
-
-        # self.debug_columns()
+        self.initialize_drag_support(validateDrag=self._validate_domain_drop if self.validateDragCallback else None,
+                                     dragAndDropCommand=dragAndDropCommand,
+                                     allow_root_drop=allow_root, hover_expand_delay=hover_delay)
         self._columns_initialized = True
-        log.debug("TreeListCtrl initialisé avec succès !")
 
-    def heading(self, col_id, **kwargs):
-        """Délègue l'appel à ttk.Treeview.heading."""
-        # self.heading(col_id, **kwargs)  # RecursionError: maximum recursion depth exceeded
-        log.debug("TreeListCtrl.heading : délègue l'appel heading pour col_id=%s avec kwargs=%s", col_id, kwargs)
-        return super().heading(col_id, **kwargs)
-        # _tkinter.TclError: Column #24 out of range
-
-    def column(self, col_id, **kwargs) -> int:
-        """Délègue l'appel à ttk.Treeview.column."""
-        # self.column(col_id, **kwargs)  # RecursionError: maximum recursion depth exceeded
-        return super().column(col_id, **kwargs)
-
-    def insert(self, parent, index, iid=None, **kwargs):
-        """Délègue l'appel à ttk.Treeview.insert."""
-        # return self.insert(parent, index, iid=iid, **kwargs)  # boucle infini !
-        # TreeListCtrl hérite directement de ttk.treeview
-        return super().insert(parent, index, iid=iid, **kwargs)
-
-    def delete(self, *items):
-        """Délègue l'appel à ttk.Treeview.delete."""
-        # return self.delete(*items)
-        return super().delete(*items)
-
-    def pack(self, **kwargs):
-        """Délègue l'appel à ttk.Treeview.pack."""
-        # return self.pack(**kwargs)  # RecursionError: maximum recursion depth exceeded
-        return super().pack(**kwargs)
-
-    def grid(self, **kwargs):
-        """Délègue l'appel à ttk.Treeview.grid."""
-        # return self.grid(**kwargs)  # RecursionError: maximum recursion depth exceeded
-        return super().grid(
-            **kwargs
-        )  # _tkinter.TclError: cannot use geometry manager grid inside .!mainwindow.!taskviewer which already has slaves managed by pack
-
-    def bind(self, sequence=None, func=None, add=None):
-        """Délègue l'appel à ttk.Treeview.bind."""
-        # return self.bind(sequence, func, add)
-        # Appeler directement la méthode bind de la classe parente ou une autre méthode appropriée
-        return super().bind(sequence, func, add)
-        # # Implémentez ici la logique nécessaire pour lier les événements
-        # # Par exemple, si vous utilisez Tkinter, vous pourriez faire quelque chose comme :
-        # if sequence and func:
-        #     self.widget.bind(sequence, func)
-        # # Ajoutez d'autres logiques si nécessaire
-
-    def yview(self, *args):
-        """Délègue l'appel à ttk.Treeview.yview."""
-        log.debug(
-            "TreeListCtrl.yview : délègue l'appel yview à ttk.Treeview %s.",
-            super(),
-        )
-        # return self.tree.yview(*args)
-        return super().yview(*args)
-
-    def configure(self, cnf=None, **kwargs):
-        """Délègue l'appel à ttk.Treeview.configure."""
-        log.debug(
-            "TreeListCtrl.configure : délègue l'appel configure à ttk.Treeview %r avec cnf=%s et kwargs=%s",
-            super(),
-            cnf,
-            kwargs,
-        )
-        # return self.configure(**kwargs)  # RecursionError: maximum recursion depth exceeded
-        return super().configure(cnf, **kwargs)
-
-    def _configure_columns(self):
-        """Configure les en-têtes et propriétés des colonnes."""
-        # for col in self._columns:
-        log.debug("TreeListCtrl._configure_columns : configuration des colonnes de %s", self.display_columns)
-        for col in self.display_columns:
-            log.debug(
-                f"TreeListCtrl._configure_columns : Configuration de la colonne '{col.name()}' avec header '{col.header()}' et width {col.width}."
-            )
-            # col_id = col.identifier()
-            col_name = col.name()
-            self.heading(
-                col_name,
-                text=col.header(),
-                anchor="w",
-                command=lambda c=col_name: self.sort_by(c),
-            )
-            log.debug(
-                f"TreeListCtrl._configure_column : Heading configuré pour la colonne '{col_name}': {self.heading(col_name)}"
-            )
-            self.tree.column(  # super()?
-                col_name, width=col.width, minwidth=50, stretch=True
-            )
-
-    def debug_columns(self):
-        """Affiche dans les logs la configuration des colonnes du TreeListCtrl."""
-        # Parcourt la liste d'objets Column associée
-        for (
-            col
-        ) in self._columns:  # Liste passée au constructeur du TreeListCtrl
-            log.debug(
-                f"[DEBUG] Column object={col!r} name()={col.name()} header={col.header()}"
-            )  # Affiche l'objet, son nom interne, et son en-tête textuel
-
-        # Affiche les colonnes vues par ttk.Treeview
-        log.debug(
-            f"[DEBUG] Treeview columns = {self['columns']}"
-        )  # Affiche la liste des identifiants de colonnes définis dans le Treeview
-        log.debug(
-            f"[DEBUG] Treeview displaycolumns = {self['displaycolumns']}"
-        )  # Affiche la liste des colonnes actuellement visibles
-
-        # Vérifie que chaque identifiant de colonne correspond à un Column
-        valid_names = {
-            col.name() for col in self._columns
-        }  # Construit un set des noms internes de toutes les colonnes
-        for col_id in self[
-            "columns"
-        ]:  # Parcourt tous les identifiants déclarés dans le Treeview
-            if (
-                col_id not in valid_names
-            ):  # Vérifie si l'identifiant n'existe pas dans les colonnes déclarées
-                log.debug(
-                    f"[ERREUR] Colonne Treeview '{col_id}' ne correspond à aucun Column"
-                )  # Message d'erreur pour nom incohérent
-
-    # # A retirer : jusqu'a _bind_events()
-    # def _debug_tree_state(self, event=None):
-    #     # for item in self.get_children(""):
-    #     #     log.warning(
-    #     #         "TREE STATE : item=%r, text=%r, open=%r, children=%r",
-    #     #         item,
-    #     #         self.item(item, "text"),
-    #     #         self.item(item, "open"),
-    #     #         self.get_children(item),
-    #     #     )
-    #     item_id = self.focus()
-    #
-    #     log.warning(
-    #         "TREE STATE après clic : focus=%r, open=%r, children=%r",
-    #         item_id,
-    #         self.item(item_id, "open") if item_id else None,
-    #         self.get_children(item_id) if item_id else None,
-    #     )
-    #
-    #     if item_id:
-    #         log.warning(
-    #             "TREE STATE : sélection=%r, parent=%r",
-    #             self.selection(),
-    #             self.parent(item_id),
-    #         )
-    #
-    # def _debug_tree_state_for_item(self, item_id):
-    #     log.warning(
-    #         "TREE STATE for item : item=%r, open=%r, children=%r",
-    #         item_id,
-    #         self.item(item_id, "open"),
-    #         self.get_children(item_id),
-    #     )
-    #
-    # def _debug_native_tree_click(self, event):
-    #     log.warning(
-    #         "TREEVIEW CLASS CLICK : widget=%r, region=%r, element=%r",
-    #         event.widget,
-    #         self.identify_region(event.x, event.y),
-    #         self.identify_element(event.x, event.y),
-    #     )
-    #
-    # def _debug_force_open(self, event=None):
-    #     item_id = self.focus()
-    #
-    #     if not item_id:
-    #         log.warning("FORCE OPEN : aucun élément ayant le focus")
-    #         return
-    #
-    #     log.warning(
-    #         "FORCE OPEN AVANT : item=%r, open=%r, children=%r",
-    #         item_id,
-    #         self.item(item_id, "open"),
-    #         self.get_children(item_id),
-    #     )
-    #
-    #     self.item(item_id, open=True)
-    #
-    #     log.warning(
-    #         "FORCE OPEN APRÈS : item=%r, open=%r, children=%r",
-    #         item_id,
-    #         self.item(item_id, "open"),
-    #         self.get_children(item_id),
-    #     )
-    #
-    # def _debug_populate_children(self, item_id):
-    #     domain_object = self._item_to_object.get(item_id)
-    #
-    #     log.warning(
-    #         "POPULATE : item=%r, objet=%r, enfants actuels=%r",
-    #         item_id,
-    #         domain_object,
-    #         self.get_children(item_id),
-    #     )
-    #
-    #     if domain_object is None:
-    #         log.error("POPULATE : aucun objet métier associé à %r", item_id)
-    #         return
-    #
-    #     children = self._getChildrenOf(domain_object)
-    #
-    #     log.warning(
-    #         "POPULATE : enfants métier de %r = %r",
-    #         domain_object,
-    #         children,
-    #     )
-    #
-    #     for child_id in self.get_children(item_id):
-    #         self.delete(child_id)
-    #
-    #     self._addObjectRecursively(item_id, domain_object)
-    #
-    #     log.warning(
-    #         "POPULATE APRÈS : enfants affichés=%r",
-    #         self.get_children(item_id),
-    #     )
-
-    def _bind_events(self):
-        """Lie les gestionnaires d'événements.
-
-        Associe les événements Tkinter aux gestionnaires du contrôle.
-        """
-        log.debug("TreeListCtrl._bind_events : Association des événements Tkinter.")
-        # # TODO : peut-être les lier dans les viewers !
-        # self.bind("<Button-1>", self.__on_item_check_or_activate)
-        # # self.bind("<Double-1>", self.__on_double_click)
-        # self.bind("<Double-1>", self.on_double_click)
-        # self.bind("<Button-3>", self.__on_right_click_item)  # Clic droit pour menu contextuel
-        # # Events de drag and drop depuis le mixin
-        # self.bind("<ButtonPress-1>", self.on_start_drag)
-        # self.bind("<B1-Motion>", self.on_dragging)
-        # self.bind("<ButtonRelease-1>", self.on_end_drag)
-        # self.bind('<Configure>', self.on_resize)  # <-- Bind event to the Treeview
-        # Événements de souris
-        self.bind("<Button-1>", self._on_left_click, add="+")
-        self.bind("<Double-1>", self._on_double_click)
-        self.bind("<Double-3>", self._on_right_click)
-        # liaison temporaire :
-        # self.bind_class(
-        #     "Treeview",
-        #     "<Button-1>",
-        #     self._debug_native_tree_click,
-        #     add="+",
-        # )
-        # Liaison des événements
-        self.tree.bind("<<TreeviewSelect>>", self.on_select)
-        self.tree.bind("<Button-3>", self.show_context_menu, add="+")
-        # # Les événements virtuels restent le chemin principal. Le traitement
-        # # après relâchement couvre aussi les thèmes Tk qui ne les émettent pas
-        # # de façon fiable lors d'un clic sur l'indicateur d'ouverture.
-        # self.bind("<<TreeviewOpen>>", self._on_treeview_open)
-        # self.bind("<<TreeviewClose>>", self._on_treeview_close)
-        # self.bind("<ButtonRelease-1>", self._populate_open_item_after_release, add="+")
-        # self.bind("<KeyRelease>", self._populate_focused_open_item, add="+")
-
-        # # Événements de glisser-déposer (depuis le mixin)
-        # # self.bind("<ButtonPress-1>", self.on_start_drag)
-        # self.bind("<ButtonPress-1>", self.on_start_drag, add="+")
-        # # self.bind("<B1-Motion>", self.on_dragging)
-        # self.bind("<B1-Motion>", self.on_dragging, add="+")
-        # # self.bind("<ButtonRelease-1>", self.on_end_drag)
-        # self.bind("<ButtonRelease-1>", self.on_end_drag, add="+")
-        # Déjà installés par initialize_drag_support(). Ne pas les lier
-        # une deuxième fois : cela déclencherait deux traitements par geste.
-
-        # Redimensionnement
-        # self.bind('<Configure>', self.on_resize)
-        # self.bind("<Configure>", self._on_autowidth_resize)
-        # self.bind("<Configure>", self._on_autowidth_resize, add="+")
-        # Je conserve la liaison dans autowidthtk.AutoColumnWidthMixin
-        # log.warning(
-        #     "TreeListCtrl : liaisons TreeviewOpen et TreeviewClose installées sur %r",
-        #     self,
-        # )
-
-    # ========================================================================
-    # MÉTHODES D'ACCÈS À L'ADAPTER
-    # ========================================================================
-
+    # --- Adaptateur / associations ------------------------------------------------
     def getAdapter(self):
-        """Retourne l'adapter associé au TreeListCtrl."""
+        """Retourne le viewer, et non son conteneur Tkinter."""
         return self.__adapter
 
-    # def showSortOrder(self):
-    #     """Affiche l'ordre de tri actuel dans la visionneuse."""
-    #     if self.sort_column:
-    #         sort_order = "Ascendant" if not self.sort_reverse else "Descendant"
-    #         print(f"Tri actuel : colonne '{self.sort_column}' ({sort_order})")
-    #     else:
-    #         print("Aucun tri actuel.")
-    #     # self.__currentSortImageIndex = imageIndex
-    #     # self._showSortImage()
-
-    def _init_items_mixin(self, itemPopupMenu):
-        """Initialise les fonctionnalités du mixin CtrlWithItemsMixin"""
-        log.debug(
-            "TreeListCtrl._init_items_mixin : Initialisation des "
-            "fonctionnalités pour CtrlWithItemsMixin avec itemPopupMenu %s.",
-            itemPopupMenu,
-        )
-        self.__itemPopupMenu = itemPopupMenu
-
-    def _init_columns_mixin(self, columns, columnPopupMenu):
-        """Initialise les fonctionnalités du mixin CtrlWithColumnsMixin"""
-        log.debug(
-            f"TreeListCtrl._init_columns_mixin : initialisation avec columns={columns} et columnPopupMenu={columnPopupMenu}."
-        )
-        self.__columnPopupMenu = (
-            columnPopupMenu  # Stocke le menu contextuel des colonnes
-        )
-        self._all_columns = columns  # Mémorise toutes les colonnes disponibles
-        self._visible_columns = [
-            col.name() for col in columns if col.is_shown()
-        ]  # Liste des noms de colonnes visibles
-        log.debug(
-            f"TreeListCtrl._init_columns_mixin : Les {len(self._visible_columns)} colonnes visibles sont {self._visible_columns}."
-        )
-        # self.sort_column = None  # Aucune colonne triée au départ
-        # self.sort_reverse = False  # Tri ascendant par défaut
-        #
-        # # Vérification de cohérence : tous les noms visibles doivent être dans Treeview.columns
-        # col_ids = set(self['columns'])             # Récupère les identifiants de colonnes déclarés dans le Treeview
-        # for name in self._visible_columns:        # Parcourt les noms de colonnes marquées comme visibles
-        #     if name not in col_ids:                # Si un nom visible n'est pas déclaré dans le Treeview
-        #         print(f"[ERREUR] Colonne visible '{name}' absente de self['columns']")  # Log d'erreur de cohérence
-
-    def _init_drag_drop_mixin(self, dragAndDropCommand):
-        """Initialise les fonctionnalités du mixin TreeCtrlDragAndDropMixin."""
-        log.debug("TreeListCtrl._init_drag_drop_mixin : initialise les fonctionnalités pour TreeCtrlDragAndDropMixin.")
-        self.dragged_items = []
-        self.drag_data_type = ""
-        self.drop_target = None
-        self.drop_position = None
-        self._item_to_object: dict = {}
-        self._object_to_item: dict = {}
-        self.dragAndDropCommand = dragAndDropCommand
-
-    # def bindEventHandlers(self):
-    #     """Associe les gestionnaires d'événements aux événements Tkinter."""
-    #     log.debug("TreeListCtrl.bindEventHandlers : Association des événements Tkinter.")
-    #     self.bind("<Button-1>", self.on_left_click)
-    #     self.bind("<Double-Button-1>", self.on_double_click)
-    # Voir _bind_events() !
-
-    # def getItemCount(self):  # TODO : A essayer
-    #     return len(self.adapter)
-
-    def getItemWithIndex(self, rowIndex: int):
-        """Récupère un élément à partir de son index."""
-        item = self.__adapter.getItemWithIndex(rowIndex)
-        log.debug(
-            "TreeListCtrl.getItemWithIndex : récupère l'élément %r à partir de l'index %s.",
-            item,
-            rowIndex,
-        )
-        # return self.__adapter.getItemWithIndex(rowIndex)
-        return item
-
-    def getItemText(self, domainObject: Any, columnIndex: int) -> str:
-        """Récupère le texte d'un élément pour une colonne spécifique."""
-        item_text = self.__adapter.getItemText(domainObject, columnIndex)
-        log.debug(
-            "TreeListCtrl.getItemText : récupère le texte %r d'un élément à partir de l'index colonne %s.",
-            item_text,
-            columnIndex,
-        )
-        # return self.__adapter.getItemText(domainObject, columnIndex)
-        return item_text
-
-    def getItemTooltipData(self, domainObject: Any):
-        """Récupère les données de l'info-bulle d'un élément."""
-        item_data = self.__adapter.getItemTooltipData(domainObject)
-        log.debug(
-            "TreeListCtrl.getItemTooltipData : récupère les données %r d'un élément à partir du domaine %s.",
-            item_data,
-            domainObject,
-        )
-        # return self.__adapter.getItemTooltipData(domainObject)
-        return item_data
-
-    def getItemImage(self, domainObject: Any, columnIndex: int = 0):
-        """Récupère l'image d'un élément pour une colonne spécifique."""
-        item_image = self.__adapter.getItemImage(domainObject, columnIndex)
-        log.debug(
-            "TreeListCtrl.getItemImage : récupère l'image %r d'un élément à partir de l'index colonne %s du domaine %s.",
-            item_image,
-            columnIndex,
-            domainObject,
-        )
-        # return self.__adapter.getItemImage(domainObject, columnIndex)
-        return item_image
-
-    # # === Méthodes du mixin CtrlWithItemsMixin ===
-    # def _itemIsOk(self, item):
-    #     """Vérifie si un élément (item) du Treeview est valide."""
-    #     return item != ''
-    #
-    # def _objectBelongingTo(self, item):
-    #     """Remplaçant de GetItemPyData.!?"""
-    #     log.debug(
-    #         "TreeListCtrl._objectBelongingTo : pour remplacer GetItemPyData pour %s",
-    #         item,
-    #     )
-    #     if not self._itemIsOk(item):
-    #         return None
-    #     return self.item(item, 'tags')
-    #     # return self._item_to_object.get(item, None)
-    # Utiliser la méthode de itemctrltk.py, qui retourne l'objet associé dans self._item_to_object.
-
-    # def SelectItem(self, item, select=True):
-    #     """Sélectionne ou désélectionne un élément."""
-    #     if select:
-    #         self.selection_set(item)
-    #     else:
-    #         self.selection_remove(item)
-    #
-    # def onItemPopupMenu(self, event):
-    #     """Affiche le menu contextuel pour un élément du Treeview."""
-    #     item = self.identify_row(event.y)
-    #     if self._itemIsOk(item):
-    #         self.selection_set(item)
-    #         if self.__itemPopupMenu:
-    #             try:
-    #                 self.__itemPopupMenu.tk_popup(event.x_root, event.y_root)
-    #             finally:
-    #                 self.__itemPopupMenu.grab_release()
-
-    def show_context_menu(self, event):
-        """Affiche le menu contextuel."""
-        item = self.tree.identify_row(event.y)
-        column = self.tree.identify_column(event.x)
-        log.debug(
-            "TreeListCtrl.show_context_menu : Affiche le menu sur l'item %s, à la colonne %s à la position %s.",
-            item, column, event)
-
-        popup_menu = None
-        if item and self.itemPopupMenu:
-            # self.itemPopupMenu.show(event)
-            popup_menu = self.itemPopupMenu
-        elif column and self.columnPopupMenu:
-            # self.columnPopupMenu.show(event)
-            popup_menu = self.columnPopupMenu
-        try:
-            popup_menu.tk_popup(event.x_root, event.y_root)
-        except tk.TclError:
-            log.exception("TreeListCtrl.show_context_menu : erreur lors de l'affichage du menu popup.")
-            pass
-        finally:
-            if popup_menu:
-                popup_menu.grab_release()
-
-    # ========================================================================
-    # GESTION DES COLONNES ET TRI
-    # =========
-    # # === Méthodes du mixin CtrlWithColumnsMixin ===
-    #
-    # def sort_by(self, col, reverse=False):
-    def sort_by(self, col_name: str):
-        """Trie les éléments du Treeview par colonne."""
-        # Attention, réordonne les lignes du Treeview sans nécessairement
-        # réordonner les données métier.
-        # TODO : Il faut déterminer si le tri est purement visuel
-        #  ou s'il doit être délégué au viewer.
-        log.debug(
-            "TreeListCtrl.sort_by : trie les éléments du Treeview selon la colonne %r",
-            col_name,
-        )
-        # data = [(self.set(item, col), item) for item in self.get_children('')]
-        data = [
-            (self.set(item, col_name), item) for item in self.get_children("")
-        ]
-
-        # if col == self.sort_column:
-        #     self.sort_reverse = not self.sort_reverse
-        # else:
-        #     self.sort_column = col
-        #     self.sort_reverse = reverse
-
-        # data.sort(reverse=self.sort_reverse)
-        # data.sort(reverse=False)
-        data.sort()
-
-        for index, (val, item) in enumerate(data):
-            self.move(item, "", index)
-
-    # Tu as deux endroits qui gèrent les colonnes :
-    #
-    # Dans itemctrltk._CtrlWithSortableColumnsMixin,
-    # tu as une implémentation de showSortColumn / showSortOrder
-    # pour un widget type TaskTree.
-    #
-    # Dans treectrltk.TreeListCtrl,
-    # tu as sort_by et showColumn, mais pas showSortColumn dans ce fichier.
-    #
-    # Vérifier que showSortColumn reçoit un nom valide:
-    #
-    # Tu peux implémenter une version minimale de showSortColumn
-    # dans TreeListCtrl qui ne fait que vérifier les noms, puis appeller sort_by.
-    # Ça te permet de tester que :
-    #
-    # column.name() renvoie bien un identifiant qui existe dans self['columns']
-    #
-    # si ça plante, tu verras un [ERREUR] explicite.
-    def showSortColumn(self, column: Column = None):
-        """Affiche l'indicateur d'ordre de tri actuel pour la colonne passée
-        (ou la dernière utilisée) dans la visionneuse."""
-        log.debug(
-            "TreeListCtrl.showSortColumn : affiche l'indicateur de tri pourla colonne %r",
-            column,
-        )
-        # # # Si un objet Column est passé (cas basetk), on récupère son nom interne
-        # # if column is not None:  # Vérifie si un argument a été fourni
-        # #     col_name = column.name()  # Récupère le nom interne de la colonne depuis l'objet Column
-        # # else:
-        # #     col_name = self.sort_column  # Utilise la dernière colonne triée si aucune n'est fournie
-        # #
-        # # if not col_name:  # Si aucun nom de colonne n'est disponible
-        # #     return  # Rien à faire, on quitte la fonction
-        # #
-        # # # Vérifie que le nom de colonne existe bien dans la configuration du Treeview
-        # # if col_name not in self['columns']:  # Vérifie que col_name est un identifiant de colonne valide
-        # #     print(f"[ERREUR] showSortColumn appelé avec un nom de colonne inconnu: {col_name}")  # Log d'erreur
-        # #     return  # Évite de provoquer une erreur Tcl en accédant à un heading inexistant
-        # #
-        # if self.sort_column:
-        #     sort_order = "Ascendant" if not self.sort_reverse else "Descendant"
-        #     print(f"Tri actuel : colonne '{self.sort_column}' ({sort_order})")
-        # else:
-        #     print("Aucun tri actuel.")
-        if hasattr(self, "sort_column") and self.sort_column:
-            order = "↑" if not getattr(self, "sort_reverse", False) else "↓"
-            log.debug(f"TreeListCtrl.showSortColumn : Tri: {self.sort_column} {order}")
-
-        # # Vérifier que la colonne triée est bien visible :
-        # if col_name not in self['displaycolumns']:
-        #     print(f"[WARNING] Colonne '{col_name}' triée mais masquée (displaycolumns).")
-        #
-        # # Ici, tu peux simplement déléguer au tri existant
-        # self.sort_by(col_name)  # Appelle la méthode de tri interne avec le nom de colonne validé
-
-    # def showColumn(self, column_name, show=True):
-    def showColumn(self, column_name: str, show: bool = True):
-        """Affiche ou cache une colonne."""
-        visible = list(self["displaycolumns"])
-        log.debug(
-            "TreeListCtrl.showColumn : Liste des colonnes visibles %r",
-            visible,
-        )
-
-        # if show and column_name not in self._visible_columns:
-        if show and column_name not in visible:
-            # self._visible_columns.append(column_name)
-            # self._visible_columns.sort(key=lambda x: [c.name() for c in self._all_columns].index(x))
-            visible.append(column_name)
-            visible.sort(
-                key=lambda x: [c.name() for c in self._columns].index(x)
-            )
-        # elif not show and column_name in self._visible_columns:
-        elif not show and column_name in visible:
-            # self._visible_columns.remove(column_name)
-            visible.remove(column_name)
-
-        # self['displaycolumns'] = self._visible_columns
-        self["displaycolumns"] = visible
-
-    # # === Méthodes du mixin TreeCtrlDragAndDropMixin ===
-    # def on_start_drag(self, event):
-    #     item = self.identify_row(event.y)
-    #     if item:
-    #         self.dragged_items = list(self.selection()) if self.selection() else [item]
-    #         if not self.dragged_items or "" in self.dragged_items:
-    #             self.dragged_items = []
-    #             return
-    #         self.drag_data = self.dragged_items
-    #
-    # def on_dragging(self, event):
-    #     x, y = event.x, event.y
-    #     self.drop_target = self.identify_row(y)
-    #
-    #     if self.drop_target:
-    #         item_bbox = self.bbox(self.drop_target)
-    #         if item_bbox:
-    #             item_height = item_bbox[3]
-    #             rel_y = y - item_bbox[1]
-    #             if rel_y < item_height / 3:
-    #                 self.drop_position = "above"
-    #             elif rel_y > 2 * item_height / 3:
-    #                 self.drop_position = "below"
-    #             else:
-    #                 self.drop_position = "on"
-    #
-    #         if self.is_valid_drop_target(self.drop_target):
-    #             self.config(cursor="hand1")
-    #         else:
-    #             # self.config(cursor="no_entry")
-    #             # Utiliser un curseur approprié selon le système d'exploitation
-    #             try:
-    #                 # Essayer d'abord "notallowed" (macOS)
-    #                 self.config(cursor="notallowed")
-    #             except tk.TclError:
-    #                 try:
-    #                     # Fallback vers "pirate" (disponible sur la plupart des systèmes)
-    #                     self.config(cursor="pirate")
-    #                 except tk.TclError:
-    #                     # Dernier recours : curseur normal
-    #                     self.config(cursor="arrow")
-    #     else:
-    #         self.config(cursor="")
-    #         self.drop_target = None
-    #         self.drop_position = None
-    #     self._item_to_object: dict = {}
-    #     self._object_to_item: dict = {}
-    #
-    # def on_end_drag(self, event):
-    #     self.config(cursor="")
-    #     if self.drop_target and self.is_valid_drop_target(self.drop_target):
-    #         self.OnDrop(self.drop_target, self.dragged_items, self.drop_position)
-    #     self.dragged_items = []
-    #     self.drop_target = None
-    #     self.drop_position = None
-    #
-    # def is_valid_drop_target(self, drop_target):
-    #     if not drop_target:
-    #         return False
-    #
-    #     # Empêcher de glisser un parent sur un enfant
-    #     for dragged_item in self.dragged_items:
-    #         current_item = drop_target
-    #         while current_item:
-    #             if current_item == dragged_item:
-    #                 return False
-    #             current_item = self.parent(current_item)
-    #
-    #     # Empêcher de glisser un élément sur lui-même ou sur un de ses enfants
-    #     if drop_target in self.dragged_items:
-    #         return False
-    #
-    #     return True
-
-    # Reprise des méthodes wxpython
-    # ========================================================================
-    # GESTION DES ÉVÉNEMENTS
-    # ========================================================================
-
-    # === Méthodes spécifiques au TreeListCtrl ===
-    def __on_item_check_or_activate(self, event):
-        """Traite un clic dans la colonne hiérarchique.
-
-        Active la case à cocher si le clic tombe dans sa zone estimée ;
-        sinon, délègue l'action à selectCommand. Gestionnaire historique,
-        non relié directement par _bind_events dans cette version.
-        """
-        log.debug(
-            "TreeListCtrl.__on_item_check_or_activate : vérifie une activation à l'endroit %s.",
-            event
-        )
-        item_id = self.identify_row(event.y)
-        if not item_id:
-            return
-        log.debug(
-            "TreeListCtrl.__on_item_check_or_activate : Il s'agit de l'élément %r.",
-            item_id
-        )
-        bbox = self.bbox(item_id)
-        if not bbox:
-            return
-
-        # x, y, w, h = self.bbox(item_id)
-        x, y, w, h = bbox
-        log.debug(
-            "TreeListCtrl.__on_item_check_or_activate : Il s'agit de la box de taille (x=%s, y=%s, w=%s, h=%s).",
-            x, y, w, h,
-        )
-        # La colonne #0 (l'arborescence) est spéciale et n'est pas dans la liste des colonnes
-        # Identifier la colonne cliquée
-        col_id = self.identify_column(event.x)
-        log.debug(
-            "TreeListCtrl.__on_item_check_or_activate : Il s'agit de la colonne %s.",
-            col_id,
-        )
-        if (
-            col_id == "#0"
-        ):  # Le clic est sur la première colonne (l'arborescence)
-            # box_x = x + self.column("#0", width=None) - self.column("#0", stretch=None) # Calculer la position x de la case à cocher
-            # On vérifie si le clic est sur la zone de la case à cocher
-            tree_width = self.column("#0", width=None)
-            image_width = (
-                16  # Largeur approximative de l'image de la case à cocher
-            )
-            # if event.x > box_x: # Le clic est sur la case à cocher (approximativement)
-            #     self.CheckItem(item_id, not self.IsItemChecked(item_id))
-            # else:
-            #     self.selectCommand(event)
-            # Le clic doit être dans la zone de la case à cocher pour basculer
-            if 0 <= event.x - x <= image_width:
-                self.CheckItem(item_id, not self.IsItemChecked(item_id))
-            elif self.selectCommand:
-                self.selectCommand(event)
-
-    def on_left_click(self, event):
-        """Gère le clic gauche de la souris."""
-        log.info("TreeListCtrl.on_left_click : enclenché !")
-        item_id = self.identify_row(event.y)
-        if item_id:
-            self.selection_set(item_id)
-            if self.selectCommand:
-                self.selectCommand(self.getItemWithId(item_id))
-
-    def _on_left_click(self, event):
-        """Gère le clic gauche (sélection et cases à cocher)."""
-        log.info("TreeListCtrl._on_left_click : Bouton-1 a été enclenché !")
-        item_id = self.identify_row(event.y)
-        if not item_id:
-            # self.after(200, self._debug_tree_state)
-            return
-
-        # Vérifier si on clique sur une case à cocher
-        bbox = self.bbox(item_id)
-        if bbox:
-            x, y, w, h = bbox
-            col_id = self.identify_column(event.x)
-
-            if col_id == "#0":  # Colonne de l'arborescence
-                image_width = 16
-                if 0 <= event.x - x <= image_width:
-                    # # Clic sur la case à cocher
-                    # self.CheckItem(item_id, not self.IsItemChecked(item_id))
-                    # # self.after(200, self._debug_tree_state)
-                    # return
-                    # Ne traiter la zone de la case que pour un item cochable.
-                    if self.GetItemType(item_id) > 0:
-                        self.CheckItem(item_id, not self.IsItemChecked(item_id))
-                        return "break"
-
-        # Sélection normale
-        if self.selectCommand:
-            self.selectCommand(event)
-
-        # self.after(200, self._debug_tree_state)
-
-    # def __on_double_click(self, event):
-    # def on_double_click(self, event):
-    def _on_double_click(self, event):
-        """Gère l'événement de double-clic pour l'édition de label."""
-        log.debug(
-            "TreeListCtrl._on_double_click : à cette endroit %r",
-            event,
-        )
-        item_id = self.identify_row(event.y)
-        log.debug(
-            "TreeListCtrl._on_double_click : Il s'agit de l'élément %r",
-            item_id,
-        )
-        # if item_id:
-        #     self.editCommand(item_id)
-        if self.begin_edit(event) is not None:
-            return "break"
-        if item_id and self.editCommand:
-            # self.editCommand(self.getItemWithId(item_id))
-            self.editCommand(event)
-
-    # def __on_right_click_item(self, event):
-    # def on_right_click(self, event):
-    def _on_right_click(self, event):
-        """Gère le clic droit pour le menu contextuel.
-        Affiche le menu contextuel de l'élément."""
-        log.debug(
-            "TreeListCtrl._on_right_click : à cette endroit : %s.",
-            event,
-        )
-        item_id = self.identify_row(event.y)
-        log.debug(
-            "TreeListCtrl._on_right_click : Il s'agit de l'élément %r",
-            item_id,
-        )
-        if item_id:
-            self.selection_set(item_id)
-            if self.itemPopupMenu:
-                self.itemPopupMenu.post(event.x_root, event.y_root)
-            # if self.onItemPopupMenu:
-            #     self.onItemPopupMenu.post(event.x_root, event.y_root)
-            # if self.__itemPopupMenu:
-            #     self.__itemPopupMenu.post(event.x_root, event.y_root)
-
-    def on_select(self, event):
-        # TODO : à vérifier ! peut-être revenir.
-        # """Gère la sélection d'un élément."""
-        # if self.selectCommand:
-        #     # self.selectCommand(event)
-        #     selected_items = self.tree.selection()
-        #     self.selectCommand(selected_items)
-        """Notifie le viewer, comme le gestionnaire wxPython onSelect."""
-        log.debug(
-            "TreeListCtrl.on_select : à cette endroit : %s.",
-            event,
-        )
-        if not self.__refreshing and self.selectCommand:
-            self.selectCommand()
-
-    def onItemActivated(self, event):
-        """Gère l'activation d'un élément (double-clic)."""
-        log.debug("TreeListCtrl.onItemActivated : essaie d'activer l'éléments à cette position %r", event)
-        if self.editCommand:
-            item = self.identify_row(event.y)
-            log.debug("TreeListCtrl.onItemActivated : activation de %r.", item)
-            if item:
-                event.columnName = self.identify_column(event.x)
-                self.editCommand(event)
-
-    # ========================================================================
-    # GESTION DES CASES À COCHER
-    # ========================================================================
-
-    def CheckItem(self, item: str, check: bool = True):
-        """Coche ou décoche l'élément donné.
-        Gère la logique des cases exclusives (radio) et non-exclusives (checkbox).
-        """
-        log.debug(
-            "TreeListCtrl.CheckItem : essaie de changer l'état %r de la case pour l'élément %r.",
-            check, item,
-        )
-        if self.__checking:
-            return
-
-        self.__checking = True
-
-        try:
-            # Mise à jour des tags de l'élément pour indiquer l'état de la case à cocher
-            # current_state = self.item(item, "tags")
-            tags_list = list(self.item(item, "tags"))
-            # if check and 'checked' not in current_state:
-            #     self.item(item, tags=('checked',))
-            # elif not check and 'checked' in current_state:
-            #     self.item(item, tags=())
-            if check:
-                if "checked" not in tags_list:
-                    tags_list.append("checked")
-            else:
-                if "checked" in tags_list:
-                    tags_list.remove("checked")
-            self.item(item, tags=tags_list)
-
-            # Logique de propagation
-            item_type = self.GetItemType(item)
-
-            # Gère la logique des enfants et des parents comme dans l'original
-            if check:
-                # Coche le parent
-                parent = self.parent(item)
-                if parent:
-                    self.CheckItem(parent, True)
-
-                # Décoche les enfants exclusifs si ce n'est pas un item exclusif
-                # if self.GetItemType(item) != 2:
-                if item_type != 2:
-                    for child in self.get_children(item):
-                        if self.GetItemType(child) == 2:
-                            self.CheckItem(child, False)
-                            for grandchild in self.get_children(child):
-                                self.CheckItem(grandchild, False)
-
-            # Gestion des cases exclusives (radio)
-            # if self.GetItemType(item) == 2:
-            if item_type != 2:
-                # Si cet élément est mutuellement exclusif, décoche les frères et sœurs
-                parent = self.parent(item)
-                if parent:
-                    for sibling in self.get_children(parent):
-                        if sibling != item:
-                            self.CheckItem(sibling, False)
-
-        finally:
-            self.__checking = False
-            log.debug(
-                "TreeListCtrl.CheckItem : La case de %r (type=%r) est passé à %r. Résultat : %r",
-                item, item_type, check, tags_list,
-            )
-        # self.checkCommand(event, final=True)
-
-    def IsItemChecked(self, item: str) -> bool:
-        """Vérifie si un élément est coché."""
-        log.debug("TreeListCtrl.IsItemChacked : vérifie si %r est coché !", item)
-        return "checked" in self.item(item, "tags")
-
-    def GetItemType(self, item):
-        """
-        Retourne le type de l'élément de treectrltk.py.
-        0 : normal
-        1 : case à cocher non exclusive (checkbox)
-        2 : case à cocher exclusive (radio exclusif)
-        """
-        # Dans ce cas, nous stockons le type dans les tags
-        # À adapter à votre modèle de données réel
-        tags = self.item(item, "tags")
-        # TODO : utiliser case !?
-        if "type_checkbox" in tags:
-            return 1
-        if "type_exclusive_checkbox" in tags:
-            return 2
-        return 0
-
-    def getItemCTType(self, item: Any) -> int:  # pylint: disable=W0613
-        """Retourne le type de contrôle pour un élément."""
-        return self.ct_type
-
-    # ========================================================================
-    # GESTION DE LA SÉLECTION
-    # ========================================================================
-
-    # Explications des changements :
-    #
-    # self.selection(): Remplace self.GetSelections() qui est spécifique à wxPython,
-    # par self.selection() qui retourne les identifiants des éléments sélectionnés dans le ttk.Treeview.
-    # self._objectBelongingTo(item): Utilise self._objectBelongingTo(item)
-    # pour récupérer les données associées à l'item,
-    # qui est l'équivalent de self.GetItemPyData(item) dans wxPython.
-    def curselection(self) -> List[Any]:
-        """Retourne la liste des objets de domaine associés aux éléments sélectionnés.
-
-        Retourne les objets métier associés aux lignes sélectionnées.
-
-        Treeview.selection()
-            → identifiants des lignes Treeview
-
-        _objectBelongingTo(item)
-            → objet métier associé à la ligne
-
-        TreeListCtrl.curselection()
-            → objets Task sélectionnés
-        """
-        # Le point important est de lire directement _item_to_object,
-        # qui associe chaque identifiant Treeview (iid) à l’objet métier correspondant.
-
-        # # return [self.GetItemPyData(item) for item in self.GetSelections()]
-        # # wx.lib.agw.ultimatelistctrl.UltimateListCtrl.GetItemPyData
-        # # return [self.GetItemPyData(item) for item in self.GetSelections()]
-        # return [self._objectBelongingTo(item) for item in self.selection()]  # TODO : à revoir !
-        # # return [self._item_to_object[item] for item in self.selection()]
-        selected_iids = self.selection()
-        objects = [
-            self._item_to_object[iid]
-            for iid in selected_iids
-            if iid in self._item_to_object
-        ]
-
-        log.debug(
-            "TreeListCtrl.curselection : iids=%r, mapping=%r, objects=%r",
-            selected_iids,
-            self._item_to_object,
-            objects,
-        )
-        return objects
-
-    def GetSelections(self) -> tuple:
-        """Renvoie une liste des éléments sélectionnés."""
-        log.debug(
-            "TreeListCtrl.GetSelections : retourne la liste des éléments sélectionnés : %r",
-            self.selection(),
-        )
-        return self.selection()
-
-    def clear_selection(self):
-        """Désélectionne tous les éléments."""
-        # self.selection_remove(self.selection())
-        for item in self.selection():
-            self.selection_remove(item)
-
-    # def select(self, selection):
-    #     """ Sélectionne les éléments de la liste 'selection'. """
-    #     self.selection_remove(self.selection())
-    #     for item in selection:
-    #         self.selection_add(item)
-
-    def select(self, items: List[str]):
-        """Sélectionne les éléments donnés."""
-        log.debug(
-            "TreeListCtrl.select : sélectionne les éléments %r.",
-            items,
-        )
-        for item in items:
-            # # TODO: A revoir
-            # vérifier qu'il y a plus d'un item ou au moins un !
-            # pass
-            self.selection_add(item)
-
-    def select_all(self):
-        """Sélectionne tous les éléments de l'arborescence."""
-        # log.debug("TreeListCtrl.select_all : sélectionne tous les éléments de l'arborescence.")
-        # all_items = self.GetChildren(recursively=True)
-        # self.selection_set(all_items)
-
-        # for item in self.get_children():
-        #     self.selection_set(item)
-        items = self.GetItemChildren("", recursively=True)
-        # TODO : vérifier qu'il s'agit bien de tous les éléments !?
-        log.debug(
-            "TreeListCtrl.select_all : sélectionne tous les éléments de l'arborescence : %r",
-            items,
-        )
-        if items:
-            self.selection_set(*items)
-        # A conserver !
-
-    # ========================================================================
-    # RAFRAÎCHISSEMENT DES DONNÉES
-    # ========================================================================
-
-    # Voici une version convertie de la méthode RefreshAllItems de la classe TreeListCtrl pour Tkinter, adaptée pour être incorporée dans la classe TreeListCtrl du fichier treectrltk.py.
-    # Avant de présenter le code, il est important de comprendre le but et le fonctionnement de la méthode RefreshAllItems. En termes simples, cette méthode est responsable de la mise à jour complète du contenu du Treeview. Pour ce faire, elle doit effectuer les opérations suivantes :
-    #
-    # Geler l'affichage : Empêcher les mises à jour pendant le processus de rafraîchissement pour éviter les scintillements ou les artefacts visuels.
-    # Arrêter l'édition : S'assurer qu'aucune cellule n'est en cours d'édition avant de procéder à la mise à jour.
-    # Sauvegarder la sélection : Conserver la sélection actuelle afin de pouvoir la restaurer après la mise à jour.
-    # Supprimer tous les éléments : Vider complètement le Treeview.
-    # Reconstruire l'arborescence : Recréer l'arborescence à partir des données sous-jacentes.
-    # Restaurer la sélection : Sélectionner à nouveau les éléments qui étaient sélectionnés avant la mise à jour.
-    # Dégeler l'affichage : Réactiver les mises à jour de l'affichage.
-    # Explications des changements :
-    #
-    # self.delete(item): Cette ligne supprime un élément du Treeview [[1430, 1431]].
-    # self.insert(parent, index, text, values, tags): Insère un nouvel élément dans le Treeview sous le parent spécifié, à l'index spécifié et avec les valeurs et les tags correspondants.
-    # tk.END : Une ancre qui désigne la fin d'un texte
-    # self.get_children() : Retourne la liste des enfants de l'élément parent donné.
-    # self.selection_add(item): Sélectionne un élément.
-    def _getChildrenOf(self, domain_object=None):
-        """Récupère les enfants d'un objet métier (ou les racines si None).
-
-        Args:
-            domain_object :
-        """
-        log.info(f"TreeListCtrl._getChildrenOf : récupère les enfants de domain_object={domain_object}.")
+    def _hierarchical(self):
+        """Indique si les descendants doivent être représentés."""
+        if self.__show_children is not None:
+            return bool(self.__show_children())
+        callback = getattr(self.__adapter, 'isTreeViewer', None)
+        return bool(callback()) if callable(callback) else True
+
+    def _getChildrenOf(self, domain_object=None, *, hierarchical=None):
+        """Respecte l'ordre/filtrage du viewer ; ne confond pas children de Tk avec une méthode."""
+        adapter = self.__adapter
+        if hierarchical is None:
+            hierarchical = self._hierarchical()
         if domain_object is None:
-            if hasattr(self.__adapter, "getRootItems"):
-                # return list(self.__adapter.getRootItems())
-                log.info("TreeListCtrl._getChildrenOf : retourne list(self.__adapter.getRootItems())")
-                list_to_return = list(self.__adapter.getRootItems())
-            elif hasattr(self.__adapter, "rootItems"):
-                log.info("TreeListCtrl._getChildrenOf : retourne list(self.__adapter.rootItems())", )
-                # return list(self.__adapter.rootItems())
-                list_to_return = list(self.__adapter.rootItems())
-            elif hasattr(self.__adapter, "presentation"):
-                log.info("TreeListCtrl._getChildrenOf : retourne list(self.__adapter.presentation().rootItems())")
-                # return list(self.__adapter.presentation().rootItems())
-                list_to_return = list(self.__adapter.presentation().rootItems())
-            else:
-                log.info("TreeListCtrl._getChildrenOf : retourne une liste vide.")
-                # return []
-                list_to_return = []
-            log.info("TreeListCtrl._getChildrenOf : retourne %s !", list_to_return)
-            return list_to_return
-
-        # En mode liste, l'adaptateur fournit déjà les sous-tâches parmi
-        # les racines. Ne pas les insérer de nouveau sous leur parent.
-        if self.__show_children is not None and not self.__show_children():
+            for name in ('getRootItems', 'rootItems'):
+                callback = getattr(adapter, name, None)
+                if callable(callback):
+                    return list(callback())
+            for name in ('get_domain_children', 'get_tree_children', 'children'):
+                callback = getattr(adapter, name, None)
+                if callable(callback):
+                    return list(callback(None))
+            presentation = getattr(adapter, 'presentation', None)
+            if callable(presentation):
+                values = presentation()
+                root = getattr(values, 'rootItems', None)
+                return list(root() if callable(root) and hierarchical else values)
+            raise TypeError('Adaptateur sans fournisseur de racines')
+        if not hierarchical:
             return []
-        
-        # if hasattr(self.__adapter, "get_domain_children"):
-        #     # return list(self.__adapter.get_domain_children(domain_object))
-        #     list_to_return = list(self.__adapter.get_domain_children(domain_object))
-        # elif hasattr(self.__adapter, "get_tree_children"):
-        #     # return list(self.__adapter.get_tree_children(domain_object))
-        #     list_to_return = list(self.__adapter.get_tree_children(domain_object))
-        # elif hasattr(domain_object, "children"):
-        #     children = domain_object.children()
-        #     if hasattr(self.__adapter, "presentation"):
-        #         pres = self.__adapter.presentation()
-        #         # return [c for c in pres if c in children]
-        #         list_to_return = [c for c in pres if c in children]
-        #     # return list(children)
-        #     list_to_return = list(children)
-        # else:
-        #     # return []
-        #     list_to_return = []
+        callback = getattr(adapter, 'get_domain_children', None)
+        if callable(callback):
+            return list(callback(domain_object))
+        children = getattr(domain_object, 'children', None)
+        presentation = getattr(adapter, 'presentation', None)
+        # Le viewer actuel get_tree_children appelle parent.get_tree_children(),
+        # absent de plusieurs objets métier. Préserver le chemin de production
+        # historique (children + presentation) lorsque ces deux API existent.
+        if children is not None and callable(presentation):
+            values = list(children() if callable(children) else children)
+            return [obj for obj in presentation() if obj in values]
+        for name in ('get_tree_children', 'children'):
+            callback = getattr(adapter, name, None)
+            if callable(callback):
+                return list(callback(domain_object))
+        return list(children() if callable(children) else children or ())
 
-        # Récupération des enfants d'un objet métier.
-        # Pourquoi cet ordre ?
-        # - Category.children() fournit les sous-catégories de l'objet métier.
-        # - Le filtrage par présentation conserve uniquement les enfants appartenant à la vue actuelle, si c'est bien le comportement voulu pour ce visualiseur.
-        # - Les méthodes de l'adaptateur restent disponibles pour les objets qui n'exposent pas directement children().
-        # Attention : ce filtrage par présentation peut masquer des enfants si la présentation ne contient pas tous les descendants. Si ton objectif est d'afficher toutes les sous-catégories, même lorsqu'elles ne sont pas elles-mêmes des éléments racines de la présentation, il faudra vérifier le fonctionnement exact de CategorySorter avant de conserver ce filtrage.
-        # Les catégories disposent de children(), mais pas nécessairement
-        # de get_tree_children().
-        if hasattr(domain_object, "children"):
-            children = domain_object.children()
-
-            # Si une présentation existe, ne conserver que les enfants
-            # présents dans celle-ci.
-            if hasattr(self.__adapter, "presentation"):
-                presentation = self.__adapter.presentation()
-                # return [child for child in children if child in presentation]
-                list_to_return = [child for child in children if child in presentation]
-                log.info("TreeListCtrl._getChildrenOf : retourne une presentation.")
-            else:
-                # return list(children)
-                list_to_return = list(children)
-                log.info("TreeListCtrl._getChildrenOf : retourne une liste d'enfants.")
-
-        # Utiliser les méthodes de l'adaptateur uniquement si l'objet
-        # métier ne fournit pas directement ses enfants.
-        elif hasattr(self.__adapter, "get_domain_children"):
-            # return list(
-            #     self.__adapter.get_domain_children(domain_object)
-            # )
-            list_to_return = list(
-                self.__adapter.get_domain_children(domain_object)
-            )
-            log.info("TreeListCtrl._getChildrenOf : retourne une liste de domaines d'enfants.")
-
-        elif hasattr(self.__adapter, "get_tree_children"):
-            # return list(
-            #     self.__adapter.get_tree_children(domain_object)
-            # )
-            list_to_return = list(
-                self.__adapter.get_tree_children(domain_object)
-            )
-            log.info("TreeListCtrl._getChildrenOf : retourne une liste d'arbres enfants.")
-        else:
-            log.info("TreeListCtrl._getChildrenOf : retourne une liste vide.")
-            # return []
-            list_to_return = []
-
-        return list_to_return
-
-    def _renderColumnValues(self, domain_object):
-        """Récupère les valeurs de texte pour chaque colonne de données (hors #0)."""
-        data_columns = [col for col in self._columns if col.name() != "#0"]
-        return [col.render(domain_object) if hasattr(col, "render") else "" for col in data_columns]
-
-    # _PLACEHOLDER_TAG = "__tree_placeholder__"
-    #
-    # def _item_is_placeholder(self, item_id: str) -> bool:
-    #     """Indique si un item est une ligne factice utilisée pour afficher le chevron."""
-    #     return (
-    #         item_id not in self._item_to_object
-    #         and self._PLACEHOLDER_TAG in self.item(item_id, "tags")
-    #     )
-    #
-    # def _insert_placeholder(self, parent_item: str) -> None:
-    #     """Ajoute une seule ligne factice si le parent a des enfants non chargés."""
-    #     if not self.get_children(parent_item):
-    #         self.insert(
-    #             parent_item,
-    #             tk.END,
-    #             text="",
-    #             tags=(self._PLACEHOLDER_TAG,),
-    #         )
-
-    def _get_item_expanded(self, domain_object: Any) -> bool:
-        """Lit et retourne l'état d'expansion demandé et mémorisé par l'adaptateur pour l'objet métier."""
-        if hasattr(self.__adapter, "getItemExpanded"):
-            return bool(self.__adapter.getItemExpanded(domain_object))
-        if hasattr(domain_object, "isExpanded"):
-            return bool(domain_object.isExpanded())
-        return False
-
-    def RefreshAllItems(self, count: int = 0):
-        """Rafraîchit tous les éléments du Treeview.
-
-        Reconstruit entièrement le contenu du TreeListCtrl.
-        Reconstruit l'arbre à partir de l'adaptateur en conservant la sélection.
-        Reconstruit l'arbre complet, y compris les branches repliées.
-
-        Tous les descendants sont insérés dans le Treeview. L'option ``open``
-        contrôle uniquement leur visibilité, pas leur création : l'expansion
-        native de ttk.Treeview peut ainsi afficher immédiatement les enfants.
-        """
-        log.debug(
-            "TreeListCtrl.RefreshAllItems : appelé, widget=%s, début, count=%d, adapter=%r",
-            self,
-            count,
-            self.__adapter,
-        )
-        # # Geler l'affichage
-        # self.StopEditing()
-        # self.__selection = self.curselection()
-        if self.__refreshing:
-            return
-
-        self.__refreshing = True
-
-        try:
-            # # Supprimer tous les éléments existants
-            # for item in self.get_children():
-            #     self.delete(item)
+    def _setObjectForItem(self, item, obj):
+        """Synchronise les deux index, y compris les objets non hachables."""
+        old = self._item_to_object.get(item)
+        super()._setObjectForItem(item, obj)
+        if old is not None and old is not obj:
+            if self._identity_to_item.get(id(old)) == item:
+                self._identity_to_item.pop(id(old), None)
             try:
-                selected_objects = [
-                    obj for obj in self.curselection() if obj is not None
-                ]
-            except (tk.TclError, AttributeError):
-                selected_objects = []
-
-            for item_id in self.get_children(""):
-                self.delete(item_id)
-            # if hasattr(self, "_item_to_object"):
-            #     self._item_to_object.clear()
-            self._item_to_object.clear()
-            # if hasattr(self, "_object_to_item"):
-            #     self._object_to_item.clear()
-            self._object_to_item.clear()
-
-            # Construire chaque racine et tous ses descendants, sans placeholder.
-            # root_items = self._getChildrenOf(None)
-            #
-            # log.info(
-            #     "TreeListCtrl.RefreshAllItems DEBUG : racines=%r, nombre=%d",
-            #     root_items,
-            #     len(root_items),
-            # )
-            # for domain_object in root_items:
-            for domain_object in self._getChildrenOf(None):
-                # # children = self._getChildrenOf(domain_object)
-                # #
-                # # if children:
-                # #     log.info(
-                # #         "TreeListCtrl.RefreshAllItems DEBUG : catégorie=%r, développée=%r, enfants=%r",
-                # #         domain_object,
-                # #         (
-                # #             self.__adapter.getItemExpanded(domain_object)
-                # #             if hasattr(self.__adapter, "getItemExpanded")
-                # #             else (
-                # #                 domain_object.isExpanded()
-                # #                 if hasattr(domain_object, "isExpanded")
-                # #                 else None
-                # #             )
-                # #         ),
-                # #         children,
-                # #     )
-                # expanded = self._get_item_expanded(domain_object)
-                # # column_values = self._renderColumnValues(domain_object)
-                # # Simule un élément pour avoir le "+" de l'arbre
-                tree_item = self.insert(
-                    "",
-                    tk.END,
-                    text="",
-                    # values=column_values,
-                    values=self._renderColumnValues(domain_object),
-                    tags=(str(self.getItemCTType(domain_object)),),
-                    # open=expanded,
-                    open=self._get_item_expanded(domain_object),
-                )
-                self._setObjectForItem(tree_item, domain_object)
-                self._item_to_object[tree_item] = domain_object
-                log.debug(
-                    "TreeListCtrl.RefreshAllItems : MAPPING racine : iid=%r objet=%r",
-                    tree_item,
-                    domain_object,
-                )
-                # if hasattr(self, "_object_to_item"):
-                self._object_to_item[domain_object] = tree_item
-                self._refreshObjectMinimally(tree_item, domain_object)
-
-                # # expanded = False
-                # # if hasattr(self.__adapter, "getItemExpanded"):
-                # #     expanded = self.__adapter.getItemExpanded(domain_object)
-                # # elif hasattr(domain_object, "isExpanded"):
-                # #     expanded = domain_object.isExpanded()
-                # if expanded:
-                self._addObjectRecursively(tree_item, domain_object)
-                # elif self._getChildrenOf(domain_object):
-                #     self._insert_placeholder(tree_item)
-
-            #     # # Reconstruction
-            #     # # self.__columns_with_images = [
-            #     # #     index
-            #     # #     for index in range(len(self._columns))  # TODO : La gestion des images est en cours de développement
-            #     # #     # if self.__adapter.hasColumnImages(index)
-            #     # # ]
-            #     # for i in range(count):
-            #     #     item = self.__adapter.getItemWithIndex(i)
-            #     #     values = [
-            #     #         self.getItemText(item, j) for j in range(len(self["columns"]))
-            #     #     ]
-            #     #     self.insert
-            #     children = self._getChildrenOf(domain_object)
-            #     if expanded:
-            #         self._addObjectRecursively(
-            #             tree_item,
-            #             domain_object,
-            #         )
-            #     elif children:
-            #         self.insert(
-            #             tree_item,
-            #             tk.END,
-            #             text="",
-            #         )
-            # # # Reconstruire l'arborescence
-            # # root_item = self.GetRootItem()
-            # # if not root_item:
-            # #     root_item = self.insert("", tk.END, text="Hidden root")  # Use insert instead of AddRoot
-            # # self._addObjectRecursively(root_item)
-            # #
-            # # # Restaurer la sélection
-            # # for item in self.__selection:
-            # #     self.selection_add(item)
-            # Les iid changent à chaque reconstruction : restaurer par objet métier.
-            selected_iids = [
-                self._object_to_item[obj]
-                for obj in selected_objects
-                if obj in self._object_to_item
-            ]
-            if selected_iids:
-                self.selection_set(selected_iids)
-
-            log.debug(
-                "TreeListCtrl.RefreshAllItems : %d lignes racines affichées, %d objets métier chargés !",
-                len(self.get_children("")),
-                len(self._item_to_object),
-            )
-        finally:
-            self.__refreshing = False
-
-    def _addObjectRecursively(
-        self, parent_item: str, parent_object: Any = None
-    ):
-        """Ajoute récursivement des objets à l'arborescence du Treeview.
-
-        Insère les enfants métier; les descendants reçoivent un placeholder si nécessaire.
-        Insère récursivement tous les descendants, même sous les branches fermées.
-        """
-        # Devrait faire référence à la méthode viewer.task.RootNode.get_domain_children !
-        # au lieu de tkinter.Misc.get_domain_children !
-        log.debug(
-            f"TreeListCtrl._addObjectRecursively : self.__adapter est de type {type(self.__adapter)}."
-        )
-        # # for child_object in self.__adapter.get_domain_children(parent_object):  # 'dict' object is not callable !
-        # children = self._getChildrenOf(parent_object)
-
-        # log.info("TreeListCtrl._addObjectRecursively DEBUG : parent=%r, enfants=%r", parent_object, children)
-
-        # # for child_object in self.__adapter.children(
-        # #         parent_object
-        # # ):  # 'dict' object is not callable !
-        # for child_object in children:
-        for child_object in self._getChildrenOf(parent_object):
-            # # # LIGNE CORRIGÉE : Utiliser la méthode renommée 'get_domain_children' pour récupérer les objets de domaine.
-            # # # for child_object in self.__adapter.get_domain_children(parent_object):
-            # # # child_item = self.AppendItem(parent_item, '',
-            # # # child_item = self.Append(parent_item, "",
-            # # # AppendItem est utilisé dans wx !
-            # # # child_item = self.AppendItem(parent_item, "", self.getItemCTType(child_object), data=child_object)
-            # # # child_item = self.insert(parent_item, tk.END, text="", values=[self.__adapter.getItemText(child_object, i) for i in range(len(self._columns))], tags=self.getItemCTType(child_object), data=child_object)
-            # # # Correction : la méthode insert du Treeview attend des valeurs pour le paramètre 'values'.
-            # # # On utilise une liste des textes de colonnes, et on stocke l'objet lui-même dans 'tags' (ou 'data' qui n'est pas standard Tkinter, mais simulé).
-            # # # Récupération des valeurs de colonnes
-            # # # column_values = [
-            # # #     self.__adapter.getItemText(child_object, i)
-            # # #     for i in range(len(self._columns))
-            # # # ]
-            # # column_values = self._renderColumnValues(child_object)
-            # expanded = self._get_item_expanded(child_object)
-            child_item = self.insert(
-                parent_item,
-                tk.END,
-                text="",
-                # values=column_values,
-                values=self._renderColumnValues(child_object),
-                tags=(str(self.getItemCTType(child_object)),),
-                # open=expanded,
-                open=self._get_item_expanded(child_object),
-            )
-            self._setObjectForItem(child_item, child_object)
-            self._item_to_object[child_item] = child_object
-            log.debug(
-                "TreeListCtrl._addObjectRecursively : MAPPING enfant : iid=%r objet=%r",
-                child_item,
-                child_object,
-            )
-            # if hasattr(self, "_object_to_item"):
-            self._object_to_item[child_object] = child_item
-            # Rafraîchissement minimal
-            self._refreshObjectMinimally(child_item, child_object)
-
-            # # # Gestion de l'expansion
-            # # expanded = False
-            # # if hasattr(self.__adapter, "getItemExpanded"):
-            # #     expanded = self.__adapter.getItemExpanded(child_object)
-            # # elif hasattr(child_object, "isExpanded"):
-            # #     expanded = child_object.isExpanded()
-            # child_children = self._getChildrenOf(child_object)
-            # # if expanded:
-            # if expanded and child_children:
-            #     self._addObjectRecursively(child_item, child_object)
-            # # Call Expand on the item instead of on the tree
-            # # (self.Expand(childItem)) to prevent lots of events
-            # # (EVT_TREE_ITEM_EXPANDING/EXPANDED) being sent
-            # # child_item.Expand()
-            # elif child_children:
-            #     # # self.SetItemHasChildren(child_item, self.__adapter.get_domain_children(child_object))
-            #     # # self.insert(child_item, tk.END, text='')
-            #     # # Ajouter un élément factice pour permettre l'expansion
-            #     # # si l'élément a des enfants dans le modèle de données.
-            #     # # L'appel à children(child_object) dans le modèle de données détermine
-            #     # # si un "+" doit être affiché.
-            #     # # if self.__adapter.children(
-            #     # #         child_object
-            #     # # ):  # Utiliser le nouveau nom ici aussi
-            #     # self.insert(child_item, tk.END, text="")
-            #     self._insert_placeholder(child_item)
-
-            # Important : toujours construire les descendants. Le Treeview
-            # masque lui-même ceux dont les ancêtres sont repliés.
-            self._addObjectRecursively(child_item, child_object)
-
-    # def _populate_item_children(self, item_id: str) -> None:
-    #     """Remplace les placeholders par les enfants réels, sans recréer les enfants déjà chargés."""
-    #     if not item_id or not self.exists(item_id):
-    #         return
-    #
-    #     domain_object = self._item_to_object.get(item_id)
-    #     if domain_object is None:
-    #         return
-    #
-    #     model_children = self._getChildrenOf(domain_object)
-    #     current_children = self.get_children(item_id)
-    #     real_children = [
-    #         child_id for child_id in current_children
-    #         if child_id in self._item_to_object
-    #     ]
-    #
-    #     # Supprimer uniquement les placeholders, jamais les enfants métier.
-    #     for child_id in current_children:
-    #         if self._item_is_placeholder(child_id):
-    #             self.delete(child_id)
-    #
-    #     if real_children or not model_children:
-    #         return
-    #
-    #     self._addObjectRecursively(item_id, domain_object)
-    #
-    # def _populate_open_item_after_release(self, event=None) -> None:
-    #     """Charge les enfants après le clic natif sur le chevron, sans dépendre du clic gauche custom."""
-    #     item_id = self.identify_row(event.y) if event is not None else self.focus()
-    #     if not item_id:
-    #         return
-    #
-    #     def populate_if_open():
-    #         try:
-    #             if self.winfo_exists() and self.exists(item_id) and self.item(item_id, "open"):
-    #                 self._populate_item_children(item_id)
-    #         except tk.TclError:
-    #             # Le widget ou l'item peut avoir été détruit entre-temps.
-    #             return
-    #
-    #     try:
-    #         self.after_idle(populate_if_open)
-    #     except tk.TclError:
-    #         # Le widget a pu être détruit pendant la propagation de l'événement.
-    #         return
-    #
-    # def _populate_focused_open_item(self, event=None) -> None:
-    #     """Charge les enfants lors d'une expansion au clavier."""
-    #     item_id = self.focus()
-    #     if item_id:
-    #         self._populate_open_item_after_release()
-
-    def _refreshObjectMinimally(self, item: str, domain_object: Any):
-        """Rafraîchit les aspects minimaux d'un objet (colonnes, couleurs, police, sélection)."""
-        self.__refresh_aspects(
-            ("Columns", "Colors", "Font", "Selection"), item, domain_object
-        )
-
-    def _refreshObjectCompletely(
-        self, item: str, domain_object: Any = None, *args
-    ):
-        """Rafraîchit complètement un objet."""
-        self.__refresh_aspects(
-            ("ItemType", "Columns", "Font", "Colors", "Selection"),
-            item,
-            domain_object,
-            check=True,
-            *args,
-        )
-        # TODO : Rafraîchir la vue
-        # if isinstance(self.GetMainWindow(), customtree.CustomTreeCtrl):  # Semble plutôt être une instance de _CtrlWithDropTargetMixin
-        #     self.GetMainWindow().RefreshLine(item)  # Seule customtreectrl a une méthode RefreshLine.
-
-    def __refresh_aspects(
-        self, aspects: tuple, item: str, domain_object: Any, *args, **kwargs
-    ):
-        """Rafraîchit des aspects spécifiques d'un élément."""
-        for aspect in aspects:
-            method_name = f"_refresh{aspect}"
-            # # refresh_aspect = getattr(self, "_refresh%s" % aspect)
-            # refresh_aspect = getattr(self, f"_refresh{aspect}")
-            # refresh_aspect(domain_object, *args, **kwargs)
-            if hasattr(self, method_name):
-                refresh_method = getattr(self, method_name)
-                refresh_method(item, domain_object, *args, **kwargs)
-
-    def RefreshItems(self, *items):
-        """Rafraîchit les éléments spécifiés."""
-        for item in items:
-            # if self.exists(item):
-            #     self._refreshObjectMinimally(item, None)
-            item_id = item if isinstance(item, str) and self.exists(item) else self._object_to_item.get(item)
-            if item_id and self.exists(item_id):
-                self._refreshObjectMinimally(item_id, self._item_to_object.get(item_id))
-
-    def scheduleRefresh(self, count=0):
-        """
-        Programme un rafraîchissement différé
-        et regroupe les demandes rapprochées pour éviter les appels multiples.
-        """
-        # if self.__refresh_scheduled:
-        if hasattr(self, "__refresh_scheduled") and self.__refresh_scheduled:
-            return
-        self.__refresh_scheduled = True
-
-        def do_refresh():
-            # # Protection contre la destruction de l'objet
-            # if not self:
-            #     return
-            self.__refresh_scheduled = False
-            log.debug(
-                f"TreeListCtrl.__doRefresh : exécution du rafraîchissement planifié."
-            )
-            # self.RefreshAllItems(count)
+                if self._object_to_item.get(old) == item:
+                    self._object_to_item.pop(old, None)
+            except TypeError:
+                pass
+        if obj is not None:
+            self._identity_to_item[id(obj)] = item
             try:
-                if self.winfo_exists():
-                    self.RefreshAllItems(count)
-            except tk.TclError:
-                # Le widget a été détruit avant l'exécution du callback.
+                self._object_to_item[obj] = item
+            except TypeError:
                 pass
 
-        # Utilisation de wx.CallAfter pour wxPython
-        # self.after(1, do_refresh)
-        try:
-            self.after_idle(do_refresh)
-        except tk.TclError:
-            self.__refresh_scheduled = False
+    def itemForObject(self, obj):
+        """Retourne un iid existant ou None ; accepte un objet non hachable."""
+        iid = self._identity_to_item.get(id(obj))
+        if iid is None:
+            try:
+                iid = self._object_to_item.get(obj)
+            except TypeError:
+                pass
+        # Les anciens viewers peuvent encore remplir directement le mapping.
+        if iid and self.exists(iid):
+            current = self._item_to_object.get(iid)
+            if current is obj or (current is not None and current == obj):
+                return iid
+        for candidate, value in self._item_to_object.items():
+            if value is obj and self.exists(candidate):
+                return candidate
+        return None
 
-    # def _on_treeview_open(self, event=None):
-    #     # """Remplace les enfants factices par les vrais enfants du modèle."""
-    #     # log.warning(
-    #     #     "TreeListCtrl._on_treeview_open : événement TreeviewOpen reçu, focus=%r, widget=%r",
-    #     #     self.focus(),
-    #     #     event.widget if event else None,
-    #     # )
-    #     #
-    #     # item_id = self.focus()
-    #     # if not item_id:
-    #     #     return
-    #     #
-    #     # # Récupérer l'objet métier associé à l'élément Treeview.
-    #     # # Elle retrouve la catégorie via _item_to_object, initialisé par _setObjectForItem().
-    #     # domain_object = self._item_to_object.get(item_id)
-    #     # if domain_object is None:
-    #     #     log.warning(
-    #     #         "TreeListCtrl._on_treeview_open : "
-    #     #         "aucun objet métier associé à %r",
-    #     #         item_id,
-    #     #     )
-    #     #     return
-    #     #
-    #     # # Récupérer les enfants réels.
-    #     # children = self._getChildrenOf(domain_object)
-    #     # if not children:
-    #     #     return
-    #     #
-    #     # # Si les vrais enfants sont déjà présents, ne rien reconstruire.
-    #     # existing_children = self.get_children(item_id)
-    #     # if (
-    #     #         existing_children
-    #     #         and all(
-    #     #     child in self._item_to_object
-    #     #     for child in existing_children
-    #     # )
-    #     # ):
-    #     #     return
-    #     #
-    #     # # Supprimer les lignes factices.
-    #     # for child_id in existing_children:
-    #     #     self.delete(child_id)
-    #     #     self._item_to_object.pop(child_id, None)
-    #     #
-    #     # # Insérer les vrais enfants.
-    #     # self._addObjectRecursively(item_id, domain_object)
-    #     #
-    #     # log.info(
-    #     #     "TreeListCtrl._on_treeview_open : Ouverture : item=%r, objet=%r, enfants existants=%r, enfants métier=%r",
-    #     #     item_id,
-    #     #     domain_object,
-    #     #     self.get_children(item_id),
-    #     #     children,
-    #     # )
-    #     """Charge à la demande les enfants de l'item que Treeview vient d'ouvrir."""
-    #     item_id = self.focus()
-    #     if item_id:
-    #         self._populate_item_children(item_id)
-    #
-    # def _on_treeview_close(self, event=None):
-    #     """Le repli conserve les enfants chargés; ils seront réutilisés à la prochaine ouverture."""
-    #     log.warning(
-    #         "TreeListCtrl._on_treeview_close : événement TreeviewClose reçu, focus=%r",
-    #         self.focus(),
-    #     )
-    #     return None
+    def delete(self, *items):
+        """Nettoie aussi les index d'identité et les références d'images."""
+        valid = list(dict.fromkeys(i for i in items if i and self.exists(i)))
+        selected = set(valid)
+        roots = []
+        for iid in valid:
+            parent = self.parent(iid)
+            while parent and parent not in selected:
+                parent = self.parent(parent)
+            if not parent:
+                roots.append(iid)
+        if not roots:
+            return None
+        removed = set()
+        for iid in roots:
+            removed.add(iid)
+            removed.update(_walk(self, iid))
+        objects = {iid: self._item_to_object.get(iid) for iid in removed}
+        result = super().delete(*roots)
+        for iid, obj in objects.items():
+            if self._identity_to_item.get(id(obj)) == iid:
+                self._identity_to_item.pop(id(obj), None)
+            self._images.pop(iid, None)
+            # itemctrltk/TreeHelperMixin traitent l'index inverse hachable.
+            try:
+                if self._object_to_item.get(obj) == iid:
+                    self._object_to_item.pop(obj, None)
+            except TypeError:
+                pass
+        return result
 
-    # ========================================================================
-    # UTILITAIRES
-    # ========================================================================
+    def getItemWithIndex(self, rowIndex):
+        """Retourne l'objet à l'index de présentation ou d'arbre."""
+        callback = getattr(self.__adapter, 'getItemWithIndex', None)
+        if callable(callback):
+            return callback(rowIndex)
+        return self.GetItemPyData(list(self._iter_domain_items())[rowIndex])
 
-    def isAnyItemExpandable(self) -> bool:
-        # """Vérifie si un élément est déployable."""
-        # for item in self.get_children():
-        #     # if self.item(item, 'open') == 0:
-        #     if not self.item(item, "open"):
-        #         return True
-        # return False
-        """Indique si un item métier fermé possède des enfants."""
-        for item_id in self._iter_domain_items():
-            if not self.item(item_id, "open") and self.get_children(item_id):
-                return True
-        return False
+    def getItemText(self, domainObject, columnIndex=0):
+        """Rend la colonne logique, indépendamment de son numéro physique Tcl."""
+        return self._getColumn(columnIndex).render(domainObject)
 
-    def isAnyItemCollapsable(self):
-        # """Vérifie si un élément est réductible."""
-        # for item in self.get_children():
-        #     if self.get_children(item):
-        #         return True
-        # return False
-        """Indique si un item métier ouvert possède des enfants."""
-        for item_id in self._iter_domain_items():
-            if self.item(item_id, "open") and self.get_children(item_id):
-                return True
-        return False
+    def getItemTooltipData(self, domainObject):
+        """Retourne les sections d'info-bulle fournies par le viewer."""
+        callback = getattr(self.__adapter, 'getItemTooltipData', None)
+        return callback(domainObject) if callable(callback) else []
 
+    def getItemImage(self, domainObject, columnIndex=0):
+        """Délègue à l'adaptateur lorsqu'il fournit une image directe."""
+        callback = getattr(self.__adapter, 'getItemImage', None)
+        return callback(domainObject, columnIndex) if callable(callback) else None
+
+    def GetItemData(self, item):
+        """Alias historique de GetItemPyData."""
+        return self.GetItemPyData(item)
+
+    def SetItemData(self, item, data):
+        """Alias historique de SetItemPyData."""
+        self.SetItemPyData(item, data)
+
+    def getItemWithId(self, item):
+        """Retourne l'objet métier associé à un identifiant graphique."""
+        return self.GetItemPyData(item)
+
+    # --- Sélection / parcours ----------------------------------------------------
     def _iter_domain_items(self):
-        """Parcourt les items métier en excluant les lignes factices."""
-        stack = list(self.get_children(""))
-        while stack:
-            item_id = stack.pop()
-            if item_id in self._item_to_object:
-                yield item_id
-                stack.extend(self.get_children(item_id))
+        """Parcourt les seules lignes métier dans l'ordre de l'arbre."""
+        return (iid for iid in _walk(self) if self._item_to_object.get(iid) is not None)
 
-    def GetItemCount(self) -> int:
-        """Renvoie le nombre total d'éléments."""
-        return len(self.GetChildren(recursively=True))
+    def GetRootItem(self):
+        """Retourne la racine virtuelle Tk, jamais la première tâche."""
+        return ''
 
-    def GetItemChildren(
-        self, item: str = None, recursively: bool = False
-    ) -> List[str]:
-        """
-        Renvoie la liste des enfants d'un élément.
-        Surcharge la méthode du mixin pour la compatibilité.
-        """
-        log.info("TreeListCtrl.GetItemChildren : récupère la liste des enfants de %s de façon récursive(%s).", item, recursively)
-        parent_id = "" if item is None else item
-        if not recursively:
-            # return self.get_children(item)
-            return list(self.get_children(parent_id))
-        # else:
-        # Parcours en largeur, sans modifier la liste en cours d'itération.
-        children = []
-        # queue = list(self.get_children(item))
-        queue = list(self.get_children(parent_id))
-        while queue:
-            child = queue.pop(0)
-            children.append(child)
-            queue.extend(self.get_children(child))
-        log.info("TreeListCtrl.GetItemChildren : renvoie %s !", children)
-        return children
+    def GetItemChildren(self, item=None, recursively=False):
+        """Retourne les iid enfants directs ou tous les descendants."""
+        parent = '' if item is None else item
+        if parent and not self.exists(parent):
+            return []
+        return list(_walk(self, parent) if recursively else self.get_children(parent))
 
-    def GetChildren(
-        self, item: str = None, recursively: bool = False
-    ) -> List[str]:
-        """Alias pour GetItemChildren pour la compatibilité avec l'original."""
+    def GetChildren(self, item=None, recursively=False):
+        """Alias du parcours historique."""
         return self.GetItemChildren(item, recursively)
 
-    def GetRootItem(self) -> Optional[str]:
-        """Renvoie le premier élément de premier niveau, ou None.
+    def GetItemCount(self):
+        """Compte les lignes métier (racine exclue)."""
+        return sum(1 for _ in self._iter_domain_items())
 
-        Attention : contrairement à TreeHelperMixin.GetRootItem(), cette
-        méthode ne renvoie pas la racine implicite ``""`` de ttk.Treeview.
-        """
-        log.info("TreeListCtrl.GetRootItem : renvoie le 1er élément de la racine.")
-        # return self.get_children()[0] if self.get_children() else None
-        children = self.get_children()
-        # return children[0] if children else None
-        children_to_return = children[0] if children else None
-        log.info("TreeListCtrl.GetRootItem : %s !", children_to_return)
-        return children_to_return
+    def GetChildrenCount(self, item=None, recursively=False):
+        """Compte les enfants directs ou récursifs."""
+        return len(self.GetItemChildren(item, recursively))
 
-    def IsLabelBeingEdited(self) -> bool:
-        """Indique si le label est en cours d'édition."""
-        return self._edit_widget is not None
+    def ItemHasChildren(self, item):
+        """Teste si une ligne existante possède des descendants directs."""
+        return bool(self.GetItemChildren(item))
+
+    # def curselection(self) -> List[Any]:
+    def curselection(self):
+        """Retourne les objets métier sélectionnés, jamais les iid Tcl."""
+        if self._destroyed:
+            return []
+        return [self._item_to_object[i] for i in self.selection()
+                if self._item_to_object.get(i) is not None]
+
+    def GetSelections(self):
+        """Retourne les identifiants Tcl sélectionnés."""
+        return self.selection() if not self._destroyed else ()
+
+    def _resolve_item(self, value):
+        """Résout d'abord un objet métier puis, à défaut, un iid explicite."""
+        iid = self.itemForObject(value)
+        if iid is None and isinstance(value, str) and value and self.exists(value):
+            iid = value
+        return iid
+
+    def select(self, items):
+        """Remplace la sélection par des objets métier ou iid ; retourne le premier iid."""
+        iids = list(dict.fromkeys(i for obj in items if (i := self._resolve_item(obj)) is not None))
+        if self.cget('selectmode') == 'browse':
+            iids = iids[:1]
+        if self.cget('selectmode') == 'none':
+            iids = []
+        self.selection_set(iids)
+        if iids:
+            self.focus(iids[0])
+        self._queue_selection()
+        return iids[0] if iids else None
+
+    def clear_selection(self):
+        """Désélectionne toutes les lignes."""
+        self.selection_remove(*self.selection())
+        self._queue_selection()
+
+    def select_all(self):
+        """Sélectionne les objets chargés, y compris les branches repliées."""
+        self.select(list(self._iter_domain_items()))
+
+    def _queue_selection(self, event=None):
+        """Regroupe les événements de sélection ; compare les objets et non les iid."""
+        if not self._destroyed and not self._refreshing and self._selection_after is None:
+            self._selection_after = self.after_idle(self._notify_selection)
+
+    def _notify_selection(self):
+        """Notifie une seule fois les changements réels de sélection."""
+        self._selection_after = None
+        if self._destroyed or self._refreshing:
+            return
+        current = tuple(id(obj) for obj in self.curselection())
+        if current != self._last_selection:
+            self._last_selection = current
+            _command(self.selectCommand)
+
+    def on_select(self, event=None):
+        """Handler public de la sélection Tkinter."""
+        self._queue_selection(event)
+
+    onSelect = on_select
+
+    # --- Construction / rafraîchissement ----------------------------------------
+    def _get_item_expanded(self, obj):
+        """Lit l'état métier, ou l'état local si aucun fournisseur n'existe."""
+        callback = getattr(self.__adapter, 'getItemExpanded', None)
+        if callable(callback):
+            return bool(callback(obj))
+        if id(obj) in self._last_open:
+            return self._last_open[id(obj)]
+        callback = getattr(obj, 'isExpanded', None)
+        return bool(callback()) if callable(callback) else False
+
+    def _renderColumnValues(self, domain_object):
+        """Rend toutes les colonnes de données, y compris celles masquées."""
+        return [col.render(domain_object) for col in self._all_columns if col.name() != '#0']
+
+    def _plan_tree(self, parent_object=None):
+        """Prépare un ordre parent/enfant et détecte cycles/doublons avant effacement."""
+        plan = []
+        seen = set()
+        hierarchical = self._hierarchical()
+        stack = [(None, obj) for obj in reversed(self._getChildrenOf(parent_object, hierarchical=hierarchical))]
+        while stack:
+            parent_index, obj = stack.pop()
+            if obj is None:
+                log.warning('Objet None ignoré dans la présentation')
+                continue
+            if id(obj) in seen:
+                raise ValueError(f'Objet répété ou cycle dans la présentation : {obj!r}')
+            seen.add(id(obj))
+            index = len(plan)
+            plan.append((parent_index, obj, self._get_item_expanded(obj)))
+            stack.extend((index, child) for child in reversed(self._getChildrenOf(obj, hierarchical=hierarchical)))
+        return plan
+
+    def _insert_plan(self, plan, parent=''):
+        """Insère les lignes préparées et actualise tous leurs aspects."""
+        iids = []
+        for parent_index, obj, expanded in plan:
+            iid = self.insert(parent if parent_index is None else iids[parent_index],
+                              'end', open=expanded)
+            iids.append(iid)
+            self._setObjectForItem(iid, obj)
+            self._refreshObjectMinimally(iid, obj)
+        return iids
+
+    def _addObjectRecursively(self, parent_item, parent_object=None):
+        """Ajoute tous les descendants, sans placeholder ni chargement paresseux."""
+        return self._insert_plan(self._plan_tree(parent_object), parent_item or '')
+
+    def RefreshAllItems(self, count=0):
+        """Reconstruit la présentation, conserve sélection, focus et défilement."""
+        if self._destroyed or self._refreshing:
+            return
+        self._cancel_after('_refresh_after')
+        self._refreshing = True
+        try:
+            # Si l'adaptateur échoue en produisant la hiérarchie, ne rien effacer.
+            self._last_open = {id(obj): self.tk.getboolean(self.item(iid, 'open'))
+                               for iid, obj in self._item_to_object.items() if self.exists(iid)}
+            plan = self._plan_tree()
+            selected = self.curselection()
+            focused = self.GetItemPyData(self.focus())
+            x, y = self.xview()[0], self.yview()[0]
+            self.StopEditing()
+            self.HideTip()
+            if getattr(self, '_dragActive', False) or getattr(self, '_dragStartPos', None):
+                self.cancel_drag()
+            roots = self.get_children('')
+            if roots:
+                self.delete(*roots)
+            self._item_to_object.clear()
+            self._object_to_item.clear()
+            self._identity_to_item.clear()
+            self._images.clear()
+            self._insert_plan(plan)
+            self._fit_hierarchy_column(plan)
+            first = self.select(selected)
+            focus = self.itemForObject(focused) if focused is not None else None
+            self.focus(focus or first or '')
+            self.xview_moveto(x)
+            self.yview_moveto(y)
+        finally:
+            self._refreshing = False
+            self._queue_selection()
+
+    def _fit_hierarchy_column(self, plan):
+        """Réserve la place des indentations et icônes de la colonne structurelle #0."""
+        if '#0' in self.get_all_column_names():
+            return
+        depths = []
+        for parent_index, _, _ in plan:
+            depths.append(0 if parent_index is None else depths[parent_index] + 1)
+        depth = max(depths, default=0)
+        # Tk's default indent is about 20 pixels; scale with the display.
+        scale = max(1.0, float(self.tk.call('tk', 'scaling')) / (4 / 3))
+        width = round((24 + (20 if self.ct_type or self._images else 0) + 20 * depth) * scale)
+        self.column('#0', width=max(24, width))
+
+    def _refreshObjectMinimally(self, item, domain_object):
+        """Actualise type, textes, image et apparence de la ligne."""
+        self._refreshItemType(item, domain_object)
+        self._refreshColumns(item, domain_object)
+        self._refreshImage(item, domain_object)
+        self._refreshAppearance(item, domain_object)
+
+    def _refreshObjectCompletely(self, item, domain_object=None, *args):
+        """Actualise une ligne existante sans reconstruire ses descendants."""
+        obj = self.GetItemPyData(item) if domain_object is None else domain_object
+        if obj is not None:
+            self._refreshObjectMinimally(item, obj)
+
+    def _refreshColumns(self, item, domain_object, check=False):
+        """Délègue le rendu au gestionnaire maître de colonnes."""
+        self.updateItemValues(item)
+
+    def _refreshItemType(self, item, domain_object, check=False):
+        """Synchronise le type 0 (normal), 1 (case) ou 2 (radio)."""
+        self.SetItemType(item, self.getItemCTType(domain_object))
+
+    def RefreshItems(self, *items):
+        """Rafraîchit les objets concernés sans modifier la hiérarchie."""
+        if self._destroyed or self._refreshing:
+            return
+        for obj in items:
+            iid = self._resolve_item(obj)
+            if iid and self.GetItemPyData(iid) is not None:
+                if self.item_being_edited() == iid:
+                    self.StopEditing()
+                self._refreshObjectCompletely(iid)
+
+    def scheduleRefresh(self, count=0):
+        """Planifie au plus une reconstruction à la prochaine période idle."""
+        if self._destroyed or self._refresh_after is not None:
+            return
+        self._refresh_after = self.after_idle(self._run_refresh, count)
+
+    def _run_refresh(self, count):
+        """Libère le jeton avant d'exécuter la reconstruction."""
+        self._refresh_after = None
+        if not self._destroyed:
+            self.RefreshAllItems(count)
+
+    def forceRefresh(self):
+        """Annule un rafraîchissement en attente et en demande un nouveau."""
+        self._cancel_after('_refresh_after')
+        self.scheduleRefresh()
+
+    def _cancel_after(self, name):
+        """Annule un callback Tk mémorisé par ce module."""
+        token = getattr(self, name, None)
+        if token is not None:
+            self.after_cancel(token)
+            setattr(self, name, None)
+
+    def _on_tree_destroy(self, event):
+        """Annule les callbacks et libère les références propres à l'arbre."""
+        if event.widget is not self:
+            return
+        self._destroyed = True
+        self._cancel_after('_refresh_after')
+        self._cancel_after('_selection_after')
+        for token in self._drop_after:
+            self.after_cancel(token)
+        self._drop_after.clear()
+        self._images.clear()
+        self._appearance_tags.clear()
+        self._appearance_options.clear()
+        self._item_to_object.clear()
+        self._object_to_item.clear()
+        self._identity_to_item.clear()
+        self._last_open.clear()
+
+    # --- Apparence ---------------------------------------------------------------
+    def AssignImageList(self, images, which=None):
+        """Accepte une séquence ou un mapping d'images Tk indexées."""
+        self._image_list = images
+
+    def _resolve_image(self, value):
+        """Traduit une image Tk ou un index via le fournisseur configuré."""
+        if value is None or value == -1 or value == '':
+            return None
+        if isinstance(value, (tuple, list)):
+            return self._resolve_image(value[0]) if value else None
+        if isinstance(value, tk.Image):
+            return value
+        if self._image_provider is not None:
+            return self._image_provider(value)
+        if self._image_list is not None:
+            try:
+                return self._image_list[value]
+            except (KeyError, IndexError, TypeError):
+                return None
+        if isinstance(value, str) and value in self.tk.splitlist(self.tk.call('image', 'names')):
+            return value
+        return None
+
+    def _refreshImage(self, item, domain_object, column_index=0, check=False):
+        """Affiche une seule image dans #0, limitation native du Treeview."""
+        if self.GetItemType(item):
+            return  # CheckTreeCtrl gère l'image de cochage.
+        image = None
+        # Le sujet reste une colonne de données ; son image occupe #0.
+        candidates = sorted(self._all_columns, key=lambda col: col.name() not in ('#0', 'subject'))
+        # Les callbacks d'indices du viewer supposent une imageList initialisée.
+        # Ne pas les invoquer sur les viewers qui n'ont pas encore ce registre.
+        if self._image_provider is not None or self._image_list is not None:
+            for col in candidates:
+                if col.hasImages():
+                    indices = col.imageIndices(domain_object) or {}
+                    value = indices.get(0, indices.get('normal')) if isinstance(indices, dict) else indices
+                    image = self._resolve_image(value)
+                    if image is not None:
+                        break
+        if image is None:
+            icon = getattr(domain_object, 'icon', None)
+            if callable(icon):
+                name = icon(recursive=True)
+                if name:
+                    # Import tardif : éviter une dépendance circulaire avec guitk.
+                    from taskcoachlib.guitk import artprovidertk
+                    image = artprovidertk.getIcon(name)
+        self._set_row_image(item, image)
+
+    def _set_row_image(self, item, image):
+        """Conserve une référence Python tant que l'image est affichée."""
+        self.item(item, image=image if image is not None else '')
+        if image is None:
+            self._images.pop(item, None)
+        else:
+            self._images[item] = image
+
+    def _refreshAppearance(self, item, obj):
+        """Applique les couleurs et polices Tk via des tags réutilisables."""
+        options = {}
+        for name, option in (('foregroundColor', 'foreground'), ('backgroundColor', 'background'), ('font', 'font')):
+            callback = getattr(obj, name, None)
+            if not callable(callback):
+                continue
+            value = callback(recursive=True)
+            if not value:
+                continue
+            if option != 'font' and isinstance(value, (tuple, list)) and len(value) >= 3:
+                value = '#%02x%02x%02x' % tuple(int(v) for v in value[:3])
+            try:
+                if option == 'font':
+                    self.tk.call('font', 'actual', value)
+                else:
+                    self.winfo_rgb(value)
+            except (tk.TclError, TypeError, ValueError):
+                log.debug('Apparence non compatible Tk : %s=%r', option, value)
+                continue
+            options[option] = value
+        tags = [tag for tag in self.item(item, 'tags') if not tag.startswith('_tc_appearance_')]
+        if options:
+            key = tuple((name, str(value)) for name, value in sorted(options.items()))
+            tag = self._appearance_tags.get(key)
+            if tag is None:
+                tag = f'_tc_appearance_{len(self._appearance_tags)}'
+                self.tag_configure(tag, **options)
+                self._appearance_tags[key] = tag
+                self._appearance_options[tag] = options  # conserve les objets Font
+            tags.append(tag)
+        self.item(item, tags=tags)
+
+    # --- Expansion / édition / événements ---------------------------------------
+    def _bind_events(self):
+        """Installe uniquement les handlers non couverts par itemctrltk et DnD."""
+        self.bind('<Button-1>', self._on_left_click, add='+')
+        self.bind('<Double-1>', self._on_double_click, add='+')
+        self.bind('<<TreeviewSelect>>', self.on_select, add='+')
+        self.bind('<<TreeviewOpen>>', self._on_tree_open, add='+')
+        self.bind('<<TreeviewClose>>', self._on_tree_close, add='+')
+        self.bind('<F2>', self._on_f2, add='+')
+        self.bind('<Return>', self.onItemActivated, add='+')
+        self.bind('<space>', self._on_space, add='+')
+        self.bind('<Destroy>', self._on_tree_destroy, add='+')
+
+    def bindEventHandlers(self, selectCommand, editCommand, dragAndDropCommand):
+        """Remplace les callbacks historiques sans réinstaller les bindings."""
+        self.selectCommand, self.editCommand = selectCommand, editCommand
+        self.dragAndDropCommand = dragAndDropCommand
+
+    def _is_indicator(self, event):
+        """Reconnaît l'indicateur natif d'expansion du thème Tk."""
+        return 'indicator' in self.identify_element(event.x, event.y).lower()
+
+    def _is_check_icon(self, event, item):
+        """Teste la véritable image de #0, pas une bande fixe de 16 pixels."""
+        return (self.GetItemType(item) > 0 and self.identify_column(event.x) == '#0'
+                and 'image' in self.identify_element(event.x, event.y).lower())
+
+    def _on_left_click(self, event):
+        """Ne détourne que les clics sur une case ; Tk gère Ctrl/Maj/indicateur."""
+        iid = self.identify_row(event.y)
+        if iid and self._is_check_icon(event, iid):
+            if self.IsItemEnabled(iid):
+                self.CheckItem(iid, not self.IsItemChecked(iid))
+            return 'break'
+        return None
+
+    def on_left_click(self, event):
+        """Alias historique du handler de clic."""
+        return self._on_left_click(event)
+
+    def show_context_menu(self, event):
+        """Délègue la répartition des menus au mixin, sans liaison supplémentaire."""
+        return self._dispatch_popup(event)
+
+    def _on_right_click(self, event):
+        """Alias historique du menu contextuel."""
+        return self.show_context_menu(event)
+
+    def _on_double_click(self, event):
+        """Un double-clic sur l'indicateur ou une case n'ouvre pas l'éditeur."""
+        iid = self.identify_row(event.y)
+        if not iid or self.identify_region(event.x, event.y) not in ('tree', 'cell'):
+            return None
+        if self._is_indicator(event) or self._is_check_icon(event, iid):
+            return 'break'
+        return self.onItemActivated(event)
+
+    def onItemActivated(self, event):
+        """Transmet le nom logique de colonne à la commande d'édition."""
+        keyboard = getattr(event, 'keysym', '') in ('Return', 'KP_Enter')
+        iid = self.focus() if keyboard else self.identify_row(event.y)
+        if not iid or self.GetItemPyData(iid) is None:
+            return None
+        name = None if keyboard else self.columnNameAt(event.x)
+        if name is not None:
+            event.columnName = name
+        # Comme le wx original : double-clic/Entrée ouvre l'éditeur métier ; F2 inline.
+        if self.editCommand is not None:
+            _command(self.editCommand, event)
+            return 'break'
+        if not keyboard and name is not None and self.begin_edit(event) is not None:
+            return 'break'
+        return None
+
+    def _on_f2(self, event=None):
+        """Ouvre l'éditeur inline de la première colonne éditable visible."""
+        iid = self.focus() or next(iter(self.selection()), '')
+        if iid:
+            for col in self._visibleColumns():
+                if col.isEditable():
+                    self.edit_item(iid, col)
+                    return 'break'
+        return None
+
+    def _on_space(self, event=None):
+        """Espace bascule la case de la ligne focalisée si elle est cochable."""
+        iid = self.focus()
+        if iid and self.GetItemType(iid):
+            if self.IsItemEnabled(iid):
+                self.CheckItem(iid, not self.IsItemChecked(iid))
+            return 'break'
+        return None
+
+    def IsLabelBeingEdited(self):
+        """Lit l'état réel du mixin d'édition inline."""
+        return self.item_being_edited() is not None
+
+    def GetLabelTextCtrl(self):
+        """Retourne le véritable éditeur inline ou None."""
+        return self._entry
 
     def StopEditing(self):
-        """Arrête l'édition du label."""
-        if self._edit_widget:
-            log.debug(
-                f"TreeListCtrl.StopEditing : Arrêt et destruction du widget {self._edit_widget}."
-            )
-            self._edit_widget.destroy()
-            self._edit_widget = None
+        """Annule l'édition inline via son gestionnaire propriétaire."""
+        self.cancel_edit()
 
-    # ========================================================================
-    # GLISSER-DÉPOSER
-    # ========================================================================
-    def OnDrop(
-        self, drop_item: str, dragged_items: List[str], part: int, column: int
-    ) -> Any:
-        """
-        Cette méthode doit être surchargée dans la classe dérivée de TreeCtrlDragAndDropMixin.
-        Gère le dépôt (drop) d'éléments dans l'arborescence.
+    def EditLabel(self, item, column=0):
+        """Démarre une édition inline pour une ligne et colonne logique."""
+        return self.edit_item(item, column)
 
-        Transmet le dépôt au modèle via le callback, comme la version wxPython.
+    def showColumn(self, column, show=True):
+        """Arrête l'édition avant de déléguer visibilité et redimensionnement."""
+        self.StopEditing()
+        return super().showColumn(column, show)
 
-        Les identifiants Treeview sont convertis en objets métier. Le contrôle
-        ne déplace pas lui-même les lignes : le callback met à jour le modèle,
-        dont les notifications peuvent ensuite déclencher un rafraîchissement.
+    def IsExpanded(self, item):
+        """Retourne l'état ouvert d'un iid (racine implicitement ouverte)."""
+        return True if item == '' else bool(item and self.exists(item) and self.tk.getboolean(self.item(item, 'open')))
 
-        Args :
-            drop_item: Item cible du drop
-            dragged_items: Items glissés
-            part: Position relative : -1 (avant/above), 0 (sur/on), 1 (après/below).
-            column: Index de colonne transmis par le mixin.
-        """
-        log.debug(
-            "TreeList.OnDrop : Éléments glissés: %s items sur %s à la position (%s).",
-            len(dragged_items),
-            drop_item,
-            part,
-        )
-        # if not dragged_items:
-        if not dragged_items or not self.dragAndDropCommand:
-            return  # Rien à faire
-
-        # # Récupérer l'objet métier associé à l'élément sur lequel on dépose
-        # if drop_item:
-        #     drop_object = self.GetItemPyData(drop_item)
-        # else:
-        #     drop_object = None  # Dépôt à la racine
-        drop_object = self._item_to_object.get(drop_item) if drop_item else None
-        log.debug(f"OnDrop : Objet cible du drop: {drop_object}")
-
-        # # Récupérer les objets métiers associés aux éléments déplacés
-        # dragged_objects = [self.GetItemPyData(item) for item in dragged_items]
-        dragged_objects = [
-            self._item_to_object[item_id]
-            for item_id in dragged_items
-            if item_id in self._item_to_object
-        ]
-        if not dragged_objects:
+    def _notify_expansion(self, item, expanded):
+        """Transmet un changement d'expansion au setter facultatif du viewer."""
+        if self._destroyed or self._refreshing:
             return
+        obj = self.GetItemPyData(item)
+        setter = getattr(self.__adapter, 'setItemExpanded', None)
+        if obj is not None and callable(setter):
+            setter(obj, expanded)
 
-        # # Exemple de déplacement simple
-        # for item in dragged_items:
-        #     if part == "on":
-        #         # Déplacer l'élément pour qu'il devienne un enfant
-        #         self.move(item, drop_item, "end")
-        #     else:
-        #         # Déplacer l'élément au-dessus ou en-dessous
-        #         index = self.index(drop_item)
-        #         if part == "below":
-        #             index += 1
-        #         self.move(item, self.parent(drop_item), index)
-        #
-        # # Logique de déplacement des éléments dans le modèle de données
-        # try:
-        #     self.move_items(dragged_objects, drop_object, part)
-        # except Exception as e:
-        #     print(f"Erreur lors du déplacement des éléments : {e}")
-        #     return
-        def perform_drop():
-            """ Effectue le dépôt et appelle le callback dragAndDropCommand.
+    def _on_tree_open(self, event=None):
+        """Tk émet TreeviewOpen avant de définir open=True."""
+        self._notify_expansion(self.focus(), True)
 
-            Transmet le dépot à la commande TaskCoach.
-            """
-            try:
-                if not self.winfo_exists():
-                    return
-                # # Transmission des objets métier :
-                # # Il faut toutefois vérifier la signature réelle
-                # # de dragAndDropCommand dans les viewers,
-                # # car le contrôle transmet quatre arguments.
-                # self.dragAndDropCommand(
-                #     drop_object, dragged_objects, part, column
-                # )
-                command = self.dragAndDropCommand
-                activate = getattr(command, "onCommandActivate", None)
+    def _on_tree_close(self, event=None):
+        """Tk émet TreeviewClose après avoir fermé la branche."""
+        self._notify_expansion(self.focus(), False)
 
-                if not callable(activate):
-                    log.error(
-                        "TreeListCtrl.OnDrop : la commande %r ne fournit pas "
-                        "onCommandActivate().",
-                        command,
-                    )
-                    return
+    def _set_expanded(self, item, expanded):
+        """Change l'état graphique et informe le setter facultatif du viewer."""
+        if item and self.exists(item) and self.IsExpanded(item) != bool(expanded):
+            self.item(item, open=expanded)
+            self._notify_expansion(item, bool(expanded))
 
-                log.debug(
-                    "TreeListCtrl.OnDrop : appel de onCommandActivate "
-                    "avec cible=%r, éléments=%r, part=%r, colonne=%r",
-                    drop_object,
-                    dragged_objects,
-                    part,
-                    column,
-                )
+    def _expand_hover(self, item):
+        """Conserve l'expansion automatique DnD dans l'état métier."""
+        before = self.IsExpanded(item)
+        super()._expand_hover(item)
+        if not before and self.IsExpanded(item):
+            self._notify_expansion(item, True)
 
-                # activate(drop_object, dragged_objects, part, column)
-                # L'indice fourni par Treeview ne correspond pas à l'indice
-                # attendu par la commande dans viewer.visibleColumns().
-                # activate(drop_object, dragged_objects, part, -1)
-                # Le -1 indique qu’aucune colonne de tri n’est sélectionnée
-                # pour ce déplacement.
-                # Cela évite l’accès hors limites constaté dans onCommandActivate().
-                if column in command.viewer.visibleColumns():
-                    activate(drop_object, dragged_objects, part, column)
-                else:
-                    activate(drop_object, dragged_objects, part, -1)
+    def Expand(self, item):
+        """Ouvre graphiquement une branche déjà chargée."""
+        self._set_expanded(item, True)
 
-                # C'est la bonne séparation des responsabilités pour Task Coach :
-                # le contrôle gère l'interaction, tandis que
-                # la commande métier modifie les tâches.
-                # Je recommande de conserver cette approche plutôt
-                # que de déplacer directement les lignes avec Treeview.move().
+    def Collapse(self, item):
+        """Ferme graphiquement une branche sans supprimer ses enfants."""
+        self._set_expanded(item, False)
 
-                # # Rendre visibles les nouveaux enfants si le dépôt cible un item.
-                # target_item = self._object_to_item.get(drop_object)
-                # if target_item and self.exists(target_item):
-                #     self.item(target_item, open=True)
-                #     # self._populate_item_children(target_item)
-            # except tk.TclError:
-            #     # Le widget peut avoir été détruit avant l'exécution différée.
-            #     return
-            except Exception:
-                log.exception(
-                    "TreeListCtrl.OnDrop : échec de l'exécution de la commande "
-                    "de déplacement."
-                )
+    def isAnyItemExpandable(self):
+        """Indique s'il existe une branche fermée ayant des enfants."""
+        return any(self.get_children(i) and not self.IsExpanded(i) for i in self._iter_domain_items())
 
-        # # Reconstruire le modèle de données/l'arborescence pour refléter les changements
-        # self.rebuild_data_model()
-        #
-        # # Appeler le callback dragAndDropCommand si défini
-        # if self.dragAndDropCommand:
-        #     # self.dragAndDropCommand(None)  # Passer un event fictif
-        #     self.dragAndDropCommand(dragged_objects, drop_object, part)
-        try:
-            self.after_idle(perform_drop)
-        except tk.TclError:
+    def isAnyItemCollapsable(self):
+        """Indique s'il existe une branche ouverte ayant des enfants."""
+        return any(self.get_children(i) and self.IsExpanded(i) for i in self._iter_domain_items())
+
+    def ScrollTo(self, item):
+        """Affiche une ligne en utilisant see()."""
+        if item and self.exists(item):
+            self.see(item)
+
+    def debug_columns(self):
+        """Journalise le registre maître et le schéma effectivement affiché."""
+        log.debug('Colonnes=%r ; visibles=%r', self.get_all_column_names(), self.cget('displaycolumns'))
+
+    # --- Glisser-déposer ---------------------------------------------------------
+    def _column_at(self, x):
+        """Convertit la colonne physique en indice logique visible pour DnD."""
+        return self.columnIndexAt(x)
+
+    def _get_column_index(self, x):
+        """Même conversion pour les autres chemins du mixin DnD."""
+        return self._column_at(x)
+
+    def _viewer_column_index(self, column, owner=None):
+        """Traduit un indice logique vers visibleColumns() du destinataire métier."""
+        if not isinstance(column, int) or not 0 <= column < len(self._visibleColumns()):
+            return -1
+        name = self._visibleColumns()[column].name()
+        visible = getattr(owner, 'visibleColumns', None)
+        if not callable(visible):
+            return column
+        for index, col in enumerate(visible()):
+            col_name = col.name() if callable(getattr(col, 'name', None)) else col
+            if col_name == name:
+                return index
+        return -1
+
+    def _validate_domain_drop(self, drop, dragged, column):
+        """Adapte l'indice de validation au contrat du viewer actuel."""
+        return self.validateDragCallback(drop, dragged, self._viewer_column_index(column, self.__adapter))
+
+    def OnDrop(self, drop_item, dragged_items, part, column=-1):
+        """Transmet les objets métier au UICommand, jamais un déplacement visuel."""
+        command = self.dragAndDropCommand
+        if self._destroyed or command is None or part not in (-1, 0, 1):
             return
+        if drop_item and self.GetItemPyData(drop_item) is None:
+            return
+        if not drop_item and not self.allow_root_drop:
+            return
+        dragged_items = list(dict.fromkeys(dragged_items))
+        if not dragged_items or any(self.GetItemPyData(i) is None for i in dragged_items):
+            return
+        # Évite un cycle même lorsqu'OnDrop est appelé directement.
+        selected = set(dragged_items)
+        ancestor = drop_item
+        while ancestor:
+            if ancestor in selected:
+                return
+            ancestor = self.parent(ancestor)
+        def has_selected_parent(iid):
+            while iid:
+                iid = self.parent(iid)
+                if iid in selected:
+                    return True
+            return False
+        dragged = [self.GetItemPyData(i) for i in dragged_items if not has_selected_parent(i)]
+        drop = self.GetItemPyData(drop_item) if drop_item else None
+        # Un callable générique reçoit l'indice logique du widget ; un UICommand
+        # utilise le registre visible de son viewer (encore en conversion).
+        owner = getattr(command, 'viewer', None)
+        index = self._viewer_column_index(column, owner)
+        token = None
+        def perform():
+            """Exécute une fois la commande et laisse le modèle notifier le viewer."""
+            self._drop_after.discard(token)
+            if not self._destroyed:
+                _command(command, drop, dragged, part, index)
+        token = self.after_idle(perform)
+        self._drop_after.add(token)
+
+    def move_items(self, dragged_objects, drop_object, part):
+        """Déplacement demandé par objets, via le même chemin que le DnD."""
+        target = self.itemForObject(drop_object) if drop_object is not None else ''
+        items = [self.itemForObject(obj) for obj in dragged_objects]
+        if target is not None and all(items):
+            return self.OnDrop(target, items, part, -1)
 
     def rebuild_data_model(self):
-        """
-        Journalise la hiérarchie actuellement affichée.
+        """Retourne un instantané des relations graphiques, sans modifier le modèle."""
+        return [(self.GetItemPyData(i), self.GetItemPyData(self.parent(i))) for i in self._iter_domain_items()]
 
-        Cette méthode ne reconstruit pas le modèle métier : celui-ci est
-        modifié par dragAndDropCommand dans OnDrop().
-        """
-        # TODO : est-elle sensé Reconstruire la structure de données sous-jacente
-        #         (après une opération de glisser-déposer) ?
-        log.debug(
-            "Reconstruction du modèle de données. La structure de l'arborescence a été mise à jour."
-        )
-        items = self.get_children("")
-        for item_id in items:
-            parent_id = self.parent(item_id)
-            item_text = self.item(item_id, "text")
-            parent_text = (
-                self.item(parent_id, "text") if parent_id else "Racine"
-            )
-            log.debug(
-                f"TreeListCtrl: Élément/Item : {item_text}, Parent : {parent_text}"
-            )
+    # --- API des cases ; état silencieux et état métier distincts -----------------
+    def getItemCTType(self, item):
+        """Type par défaut d'une ligne de cet arbre."""
+        return self.ct_type
 
-            # Traiter récursivement les enfants
-            self._print_children(item_id, 1)
+    def SetItemType(self, item, item_type):
+        """Modifie les tags de type en supprimant l'ancien type."""
+        if item_type not in (0, 1, 2):
+            raise ValueError(f'Type de case invalide : {item_type}')
+        tags = [tag for tag in self.item(item, 'tags') if tag not in ('type_checkbox', 'type_exclusive_checkbox', '0', '1', '2')]
+        if item_type:
+            tags.append('type_checkbox' if item_type == 1 else 'type_exclusive_checkbox')
+        else:
+            tags = [tag for tag in tags if tag not in ('checked', 'mixed', '_tc_disabled')]
+        self.item(item, tags=tags)
 
-    def move_items(
-        self, dragged_objects: List[Any], drop_object: Any, part: int
-    ):
-        """
-        Déplace les éléments dans le modèle de données.
-        Cette méthode doit être implémentée en fonction de la structure de données
-        spécifique de votre application.
-        """
-        # TODO: Implémenter la logique de déplacement des éléments
-        # dans votre modèle de données ici.
-        #
-        # Vous devrez probablement manipuler les relations parent-enfant
-        # des objets dragged_objects et drop_object.
-        #
-        # Exemple:
-        # for obj in dragged_objects:
-        #     obj.parent = drop_object
-        raise NotImplementedError(
-            "Implémenter la logique de déplacement des éléments dans le modèle de données."
-        )
+    def GetItemType(self, item):
+        """Retourne 0 pour normal, 1 pour checkbox, 2 pour radio."""
+        if not item or not self.exists(item):
+            return 0
+        tags = self.item(item, 'tags')
+        return 2 if 'type_exclusive_checkbox' in tags else 1 if 'type_checkbox' in tags else 0
 
-    def _print_children(self, parent_item: str, level: int):
-        """Méthode helper pour imprimer la hiérarchie des enfants.
+    def GetItemCheckState(self, item):
+        """Retourne True, False ou None (indéterminé)."""
+        tags = self.item(item, 'tags') if item and self.exists(item) else ()
+        return None if 'mixed' in tags else 'checked' in tags
 
-        Affiche récursivement la hiérarchie des enfants."""
-        for child in self.get_children(parent_item):
-            child_text = self.item(child, "text")
-            indent = "  " * level
-            log.debug(
-                f"TreeListCtrl._print_children : {indent}-> {child_text}"
-            )
-            self._print_children(child, level + 1)
+    def IsItemChecked(self, item):
+        """Teste uniquement l'état entièrement coché."""
+        return self.GetItemCheckState(item) is True
 
-    def hasColumnImages(self, column):
-        """
-        Vérifie si une colonne contient des images.
+    def IsItemEnabled(self, item):
+        """Indique si la case peut recevoir un geste utilisateur."""
+        return bool(item and self.exists(item) and '_tc_disabled' not in self.item(item, 'tags'))
 
-        Args :
-            column : (int?) La colonne à vérifier.
+    def EnableItem(self, item, enable=True, **kwargs):
+        """Active/désactive le cochage ; ne désactive pas la ligne Tk entière."""
+        tags = [tag for tag in self.item(item, 'tags') if tag != '_tc_disabled']
+        if not enable:
+            tags.append('_tc_disabled')
+        self.item(item, tags=tags)
 
-        Returns :
-            (bool) : True si la colonne contient des images, sinon False.
-        """
-        # # return self.visibleColumns()[column].hasImages()
-        # return self._visible_columns[column].hasImages()
-        # Or _visible_columns contient des chaînes de caractères.
-        # La nouvelle méthode héritée utilise :
-        return self._getColumn(column).hasImages()
+    def CheckItem2(self, item, checked=True, **kwargs):
+        """Change silencieusement l'état graphique ; ne notifie pas le modèle."""
+        if not self.GetItemType(item):
+            return
+        tags = [tag for tag in self.item(item, 'tags') if tag not in ('checked', 'mixed')]
+        if checked is None:
+            tags.append('mixed')
+        elif checked:
+            tags.append('checked')
+        self.item(item, tags=tags)
 
-    # def _visible_columns(self):
-    #     # def visibleColumns(self) -> list:
-    #     """
-    #     Retourne la liste des colonnes visibles.
-    #
-    #     Returns :
-    #         Liste des colonnes actuellement visibles.
-    #     """
-    #     return self._visible_columns
+    def CheckItem(self, item, check=True):
+        """Modifie l'état d'une case ; CheckTreeCtrl ajoute la logique métier."""
+        self.CheckItem2(item, check)
 
 
-# --- Nouvelle classe : CheckTreeCtrl ---
-# ============================================================================
-# CLASSE AVEC CASES À COCHER
-# ============================================================================
+@dataclass(frozen=True)
+class TreeCheckEvent:
+    """Événement Python de cochage : iid, objet et état au moment du changement."""
+    widget: Any
+    item: str
+    domain_object: Any
+    checked: bool
+
+    def GetItem(self):
+        """Retourne l'iid Tkinter (pas un objet wx.TreeItemId)."""
+        return self.item
+
+    def IsChecked(self):
+        """Retourne l'état capturé ; utilisable après un changement ultérieur."""
+        return self.checked
 
 
 class CheckTreeCtrl(TreeListCtrl):
-    """
-    Hérite de TreeListCtrl et ajoute la fonctionnalité de case à cocher,
-    y compris la gestion des cases d'option (radio buttons) exclusives.
+    """Arbre à cases binaires/mixtes et groupes radio pouvant être décochés.
 
-    TreeListCtrl avec support des cases à cocher et radio buttons.
-    Équivalent de wx CustomTreeCtrl avec CT_AUTO_CHECK_CHILD.
+    checkCommand(event, final=...) reçoit les changements induits avec final=False,
+    puis le changement déclencheur avec final=True. Le refresh ne notifie jamais.
     """
 
-    # # def __init__(self, parent: tk.Widget, columns: List, selectCommand: Callable, checkCommand: Callable,
-    # #              editCommand: Callable, dragAndDropCommand: Callable, itemPopupMenu: Any = None,
-    # #              *args, **kwargs):
-    # def __init__(self, parent: tk.Widget, adapter: Any, columns: List, selectCommand: Callable, checkCommand: Callable,
-    #              editCommand: Callable, dragAndDropCommand: Callable, itemPopupMenu: Any = None,
-    #              *args, **kwargs):
-    def __init__(
-        self,
-        parent: tk.Widget,
-        adapter: Any,
-        columns: List[Column],
-        selectCommand: Callable = None,
-        checkCommand: Callable = None,
-        editCommand: Callable = None,
-        dragAndDropCommand: Callable = None,
-        itemPopupMenu: tk.Menu = None,
-        columnPopupMenu: tk.Menu = None,
-        *args,
-        **kwargs,
-    ):
-        """
-        Initialise CheckTreeCtrl.
+    ct_type = 1
 
-        Args:
-            parent: Widget parent
-            adapter: Adaptateur de données
-            columns: Liste de colonnes
-            selectCommand: Callback appelé lors de la sélection
-            checkCommand: Callback appelé lors du cochage
-            editCommand: Callback appelé lors de l'édition
-            dragAndDropCommand: Callback glisser-déposer
-            itemPopupMenu: Menu contextuel des items
-            columnPopupMenu: Menu contextuel des colonnes
-        """
-
-        self.__checking = False
+    def __init__(self, parent, adapter, columns, selectCommand=None,
+                 checkCommand=None, editCommand=None, dragAndDropCommand=None,
+                 itemPopupMenu=None, columnPopupMenu=None, *args, **kwargs):
+        """Initialise les états cochables et la commande avant le widget."""
         self.checkCommand = checkCommand
-        # self._mainWin = parent  # Référence au parent, utilisé pour l'accès aux accesseurs de données
-        self._mainWin = adapter  # <-- CORRECTION 1 (utiliser l'adapter)
+        self._checking = False
+        self._check_images = {}
+        self.getIsItemCheckable = getattr(adapter, 'getIsItemCheckable', lambda obj: True)
+        self.getIsItemChecked = getattr(adapter, 'getIsItemChecked', lambda obj: False)
+        self.getItemParentHasExclusiveChildren = getattr(adapter, 'getItemParentHasExclusiveChildren', lambda obj: False)
+        super().__init__(parent, adapter, columns, selectCommand, editCommand,
+                         dragAndDropCommand, itemPopupMenu, columnPopupMenu, *args, **kwargs)
+        self.checked_image = self._checkbox_image(1, True, True)
+        self.unchecked_image = self._checkbox_image(1, False, True)
 
-        # Récupération des méthodes de l'adapter
-        # Récupère les fonctions d'accès aux données depuis le parent (ou fournit des stubs par défaut)
-        # self.getIsItemCheckable = (
-        #     getattr(parent, "getIsItemCheckable")
-        #     if hasattr(parent, "getIsItemCheckable")
-        #     else lambda item: True
-        # )
-        self.getIsItemCheckable = getattr(
-            adapter, "getIsItemCheckable", lambda item: True
-        )
-        # self.getIsItemChecked = getattr(parent, "getIsItemChecked", lambda item: False)
-        self.getIsItemChecked = getattr(
-            adapter, "getIsItemChecked", lambda item: False
-        )
-        # self.getItemParentHasExclusiveChildren = getattr(parent, "getItemParentHasExclusiveChildren", lambda item: False)
-        self.getItemParentHasExclusiveChildren = getattr(
-            adapter, "getItemParentHasExclusiveChildren", lambda item: False
-        )
+    def getItemCTType(self, domain_object):
+        """Détermine si l'objet est normal, checkbox ou radio exclusif."""
+        if domain_object is None or not self.getIsItemCheckable(domain_object):
+            return 0
+        return 2 if self.getItemParentHasExclusiveChildren(domain_object) else 1
 
-        # Initialisation de la classe parente
-        # # Initialisation de la classe de base TreeListCtrl
-        # super().__init__(parent, columns,
-        # super().__init__(parent, adapter, columns,  # <-- CORRECTION 2 (passer l'adapter)
-        #                  selectCommand, editCommand, dragAndDropCommand,
-        #                  itemPopupMenu, *args, **kwargs)
-        super().__init__(
-            parent,
-            adapter,
-            columns,
-            selectCommand=selectCommand,
-            editCommand=editCommand,
-            dragAndDropCommand=dragAndDropCommand,
-            itemPopupMenu=itemPopupMenu,
-            columnPopupMenu=columnPopupMenu,
-            *args,
-            **kwargs,
-        )
-
-        # Le binding de <Button-1> de la classe parente est onItemLeftClick
-        # On le remplace par notre gestionnaire onMouseLeftDown
-        # Remplacement du binding du clic gauche
-        # self.unbind("<Button-1>")
-        # # Remplacez self.unbind("<Button-1>") par :
-        # self.after(0, lambda: self.unbind("<Button-1>"))
-        # try:
-        #     self.unbind("<Button-1>")
-        # except Exception as e:
-        #     print(f"Note: Erreur lors de l'unbind : {e}")
-        # # Par (vérification de sécurité) :
-        # if hasattr(self, '_w'):
-        #     self.unbind("<Button-1>")
-        #     # Python 3.13 a renforcé la vérification des états des objets internes.
-        #     # Si CheckTreeCtrl hérite d'une classe personnalisée qui elle-même oublie d'appeler super().__init__,
-        #     # l'attribut _w manquera toujours.
-        #     self.bind("<Button-1>", self.onMouseLeftDown)
-        # else:
-        #     # On diffère l'exécution à la fin de la boucle d'événements
-        #     self.after(0, lambda: self.unbind("<Button-1>") if hasattr(self, '_w') else None)
-
-        # Sous Python 3.13, le widget peut ne pas être prêt pour unbind/bind
-        # immédiatement si la hiérarchie d'héritage est complexe.
-        # On définit une fonction d'initialisation des événements
-        def rebind_events():
-            log.info("CheckTreeCtrl.rebind_events : appel de rebind_events !")
-            if hasattr(self, "_w"):
-                # self.unbind("<Button-1>")
-                # Remplacer le traitement des cases sans supprimer le
-                # gestionnaire de démarrage DnD (même séquence Tk).
-                self.bind("<Button-1>", self.onMouseLeftDown)
-                self.bind("<Button-1>", self._on_press, add="+")
-
-        # On planifie l'exécution dès que Tkinter est prêt
-        self.after(0, rebind_events)
-        # AttributeError: 'CheckTreeCtrl' object has no attribute 'tk'
-        # L'erreur AttributeError: 'CheckTreeCtrl' object has no attribute 'tk' signifie que
-        # l'objet Python existe, mais il n'est connecté à aucune instance réelle de Tkinter.
-
-    def getItemCTType(self, domain_object: Any) -> int:
-        """Utilise la logique originale pour déterminer le type de case à cocher.
-
-        Détermine le type de case à cocher pour un objet."""
-        if self.getIsItemCheckable(domain_object):
-            return (
-                2
-                if self.getItemParentHasExclusiveChildren(domain_object)
-                else 1
-            )
-        # else:
-        return 0
-
-    def CheckItem(self, item: str, checked: bool = True):
-        """
-        Coche/décoche un élément avec gestion radio/checkbox.
-        Surcharge de la méthode parente CheckItem
-        pour ajouter la logique de propagation radio/checkbox
-        et la commande de vérification.
-        """
-        if self.__checking:
-            # Si déjà en cours de vérification, on ne fait que mettre à jour l'état
-            # de base et on sort pour éviter la récursion de commande.
-            super().CheckItem(item, checked)
-            return
-
-        self.__checking = True
-
-        item_type = self.GetItemType(item)
-
-        try:
-            if item_type == 2:  # Bouton Type Radio (Exclusif)
-                if checked:
-                    # 1. Décoche tous les frères et sœurs si on coche celui-ci
-                    parent = self.parent(item)
-                    if parent:
-                        for sibling in self.get_children(parent):
-                            if sibling != item and self.IsItemChecked(sibling):
-                                # Appel direct pour mettre à jour l'état sans déclencher
-                                # un événement de commande ou la logique de propagation
-                                super().CheckItem(sibling, False)
-
-                    # 2. Coche l'élément actuel
-                    super().CheckItem(item, True)
-
-                    # 3. Coche le parent non-radio si c'est applicable
-                    # parent = self.parent(item)  # Doublon avec 1.
-                    if (
-                        parent
-                        and self.GetItemType(parent) > 0
-                        and self.GetItemType(parent) != 2
-                    ):
-                        super().CheckItem(parent, True)
-
+    def _checkbox_image(self, kind, state, enabled):
+        """Crée une image Tk locale sans fichier d'icône ni dépendance wx."""
+        key = kind, state, enabled
+        if key in self._check_images:
+            return self._check_images[key]
+        photo = tk.PhotoImage(master=self, width=16, height=16)
+        edge, mark = ('#606060', '#1866ac') if enabled else ('#a0a0a0', '#999999')
+        for y in range(2, 14):
+            for x in range(2, 14):
+                if kind == 2:
+                    d = (x - 7.5)**2 + (y - 7.5)**2
+                    if d > 36:
+                        continue
+                    color = edge if d >= 24 else '#ffffff'
+                    if state is True and d <= 10:
+                        color = mark
                 else:
-                    # Décochage d'un radio button. Ne devrait se produire que via onMouseLeftDown
-                    super().CheckItem(item, False)
+                    color = edge if x in (2, 13) or y in (2, 13) else '#ffffff'
+                    if state is True and ((4 <= x <= 7 and abs(y - (x + 3)) <= 1) or (7 <= x <= 11 and abs(y - (17 - x)) <= 1)):
+                        color = mark
+                if state is None and 5 <= x <= 10 and 7 <= y <= 8:
+                    color = mark
+                photo.put(color, (x, y))
+        self._check_images[key] = photo
+        return photo
 
-            else:  # Type Checkbox (Non-exclusif) ou Normal
-                # Mise à jour de l'état
-                # 1. Mise à jour de l'état de l'élément actuel (et propagation aux parents)
-                super().CheckItem(item, checked)
+    def _paint_check(self, item):
+        """Actualise l'image de case/radio en fonction des tags."""
+        kind = self.GetItemType(item)
+        if kind:
+            self._set_row_image(item, self._checkbox_image(kind, self.GetItemCheckState(item), self.IsItemEnabled(item)))
 
-                # Propagation aux enfants radio si décoché
-                # 2. Gère la propagation aux enfants (pour le type 1)
-                if item_type == 1 and not checked:
-                    # Si un parent non-exclusif est décoché, ses enfants radio doivent être décochés
-                    for child in self.get_children(item):
-                        if self.GetItemType(child) == 2 and self.IsItemChecked(
-                            child
-                        ):
-                            # Décocher l'enfant radio et tous ses descendants
-                            self.CheckItem(child, False)
-                            for grandchild in self.GetItemChildren(
-                                child, recursively=True
-                            ):
-                                super().CheckItem(grandchild, False)
+    def CheckItem2(self, item, checked=True, **kwargs):
+        """Met à jour état et image, sans notification ni propagation."""
+        super().CheckItem2(item, checked, **kwargs)
+        self._paint_check(item)
+
+    def EnableItem(self, item, enable=True, **kwargs):
+        """Met à jour l'état interactif et l'aspect de la case."""
+        super().EnableItem(item, enable, **kwargs)
+        self._paint_check(item)
+
+    def _refreshObjectMinimally(self, item, domain_object):
+        """Actualise la ligne puis lit l'état de cochage depuis l'adaptateur."""
+        super()._refreshObjectMinimally(item, domain_object)
+        self._refreshCheckState(item, domain_object)
+
+    def _refreshCheckState(self, item, domain_object):
+        """Synchronise le cochage et l'activation suivant les ancêtres radio."""
+        if not self.GetItemType(item):
+            return
+        self.CheckItem2(item, self.getIsItemChecked(domain_object))
+        self.EnableItem(item, self._radio_ancestors_checked(item))
+
+    def _radio_ancestors_checked(self, item):
+        """Un descendant est inactif si un ancêtre radio n'est pas coché."""
+        parent = self.parent(item)
+        while parent:
+            if self.GetItemType(parent) == 2 and not self.IsItemChecked(parent):
+                return False
+            parent = self.parent(parent)
+        return True
+
+    def refreshAllCheckStates(self):
+        """Rafraîchit types et états, en préordre, sans envoyer de commandes."""
+        for item in self._iter_domain_items():
+            obj = self.GetItemPyData(item)
+            self._refreshItemType(item, obj)
+            if self.GetItemType(item):
+                self._refreshCheckState(item, obj)
+            else:
+                self._refreshImage(item, obj)
+
+    def RefreshItems(self, *items):
+        """Après mise à jour ciblée, resynchronise aussi les états dépendants."""
+        super().RefreshItems(*items)
+        if not self._destroyed and not self._refreshing:
+            self.refreshAllCheckStates()
+
+    def CheckItem(self, item, checked=True):
+        """Applique la règle d'exclusivité historique puis notifie le modèle.
+
+        Les radios d'une même fratrie sont exclusifs ; décocher un radio
+        décoche ses descendants. Changer une case parente réinitialise les
+        branches radio directes. Un parent checkbox d'un radio est décoché,
+        comme dans CheckTreeCtrl wx (et non coché automatiquement).
+        """
+        if self._checking or not self.GetItemType(item) or not self.IsItemEnabled(item):
+            return
+        if self.GetItemCheckState(item) is bool(checked):
+            return
+        checked = bool(checked)
+        self._checking = True
+        try:
+            changed = {}
+            def set_state(iid, state):
+                """Enregistre uniquement les vrais changements d'une ligne cochable."""
+                if self.GetItemType(iid) and self.GetItemCheckState(iid) is not state:
+                    self.CheckItem2(iid, state)
+                    changed[iid] = TreeCheckEvent(self, iid, self.GetItemPyData(iid), state)
+            def clear_branch(iid):
+                """Décoche toute une branche, sans réentrer dans CheckItem."""
+                for node in (iid, *self.GetItemChildren(iid, recursively=True)):
+                    set_state(node, False)
+            set_state(item, checked)
+            kind = self.GetItemType(item)
+            for child in self.get_children(item):
+                if self.GetItemType(child) == 2 or (kind == 2 and not checked):
+                    clear_branch(child)
+            if kind == 2 and checked:
+                parent = self.parent(item)
+                for sibling in self.get_children(parent):
+                    if sibling != item:
+                        clear_branch(sibling)
+                if parent and self.GetItemType(parent) == 1:
+                    set_state(parent, False)
+            for iid in self._iter_domain_items():
+                if self.GetItemType(iid):
+                    self.EnableItem(iid, self._radio_ancestors_checked(iid))
+            if self.checkCommand is not None:
+                for iid, event in changed.items():
+                    if iid != item:
+                        self.checkCommand(event, final=False)
+                self.checkCommand(changed[item], final=True)
         finally:
-            self.__checking = False
-
-            # Callback
-            # Appel de la commande de vérification finale
-            # On suppose que `checkCommand` prend (item_id, checked_state, final=True/False)
-            if self.checkCommand:
-                self.checkCommand(item, checked, final=True)
+            self._checking = False
 
     def onMouseLeftDown(self, event):
-        """Gère le clic gauche avec support du décochage de radio buttons.
-
-        Surcharge la gestion du clic gauche pour autoriser le décochage d'un bouton radio
-        déjà sélectionné, ce que le comportement par défaut d'une case à cocher n'autorise pas.
-        """
-        log.info("CheckTreeCtrl.onMouseLeftDown : événement Bouton-1 reçu, focus=%r, widget=%r", self.focus(), event.widget if event else None,)
-        item_id = self.identify_row(event.y)
-        if not item_id:
-            # return self.onItemLeftClick(event)
-            return self.on_left_click(
-                event
-            )  # TODO : vérifier qu'il s'agit de la bonne méthode car on_left_click ne ertourne rien !
-
-        # 1. Vérification si le clic est sur l'icône de vérification (case)
-        # x_start, y_start, w, h = self.bbox(item_id)
-        # image_width = 16
-        # is_on_check_icon = self.GetItemType(item_id) > 0 and (0 <= event.x - x_start <= image_width)
-        bbox = self.bbox(item_id)
-        if bbox:
-            x_start, y_start, w, h = bbox
-            image_width = 16
-            is_on_check_icon = self.GetItemType(item_id) > 0 and (
-                0 <= event.x - x_start <= image_width
-            )
-
-            # Décochage spécial pour radio buttons
-            if (
-                item_id
-                and self.GetItemType(item_id)
-                == 2  # C'est un bouton radio (exclusive)
-                and is_on_check_icon  # Le clic est sur l'icône
-                and self.IsItemChecked(item_id)  # Il est déjà coché
-            ):
-                # Clic sur un radio button déjà coché: on le force à se décocher
-                self.__uncheck_item_recursively(item_id)
-                return "break"  # Stoppe l'événement Tkinter par défaut
-
-        # Si la condition de décochage radio est fausse, on laisse la classe de base gérer
-        # return self.onItemLeftClick(event)
+        """Alias historique : pas de deuxième binding de la souris."""
         return self._on_left_click(event)
 
-    def __uncheck_item_recursively(self, item_id: str):
-        """Décoche récursivement un élément et ses enfants (pour le radio-décochage forcé)."""
-        if self.GetItemType(item_id) > 0:
-            # On appelle CheckItem qui gère la commande finale
-            self.CheckItem(item_id, checked=False)
-
-        # Parcourt récursivement les enfants
-        for child_id in self.get_children(item_id):
-            self.__uncheck_item_recursively(child_id)
-
-    def _refreshObjectCompletely(
-        self, item: str, domain_object: Any = None, *args
-    ):
-        """Rafraîchit complètement un objet incluant l'état de case."""
-        # La méthode n'est pas nativement dans TreeListCtrl, mais dans ses mixins
-        if hasattr(super(), "_refreshObjectCompletely"):
-            super()._refreshObjectCompletely(item, domain_object, *args)
-
-        self._refreshCheckState(item, domain_object)
-
-    def _refreshObjectMinimally(self, item: str, domain_object: Any):
-        """Rafraîchit minimalement un objet incluant l'état de case."""
-        if hasattr(super(), "_refreshObjectMinimally"):
-            super()._refreshObjectMinimally(item, domain_object)
-        self._refreshCheckState(item, domain_object)
-
-    def _refreshCheckState(self, item: str, domain_object: Any):
-        """
-        Mise à jour de l'état de la case à cocher sans déclencher d'événement de commande.
-        """
-        # 1. Mise à jour de l'état de l'élément (checked/unchecked) et du type (1/2)
-        is_checked = self.getIsItemChecked(domain_object)
-        item_type = self.getItemCTType(domain_object)
-        tags_list = list(self.item(item, "tags"))
-
-        # Mise à jour du tag 'checked'
-        if is_checked and "checked" not in tags_list:
-            tags_list.append("checked")
-        elif not is_checked and "checked" in tags_list:
-            tags_list.remove("checked")
-
-        # Mise à jour des tags de type (checkbox ou exclusive_checkbox)
-        if item_type == 1 and "type_checkbox" not in tags_list:
-            tags_list.extend(["type_checkbox"])
-        elif item_type == 2 and "type_exclusive_checkbox" not in tags_list:
-            tags_list.extend(["type_exclusive_checkbox"])
-
-        # Nettoyage des tags non pertinents
-        if item_type != 1 and "type_checkbox" in tags_list:
-            tags_list.remove("type_checkbox")
-        if item_type != 2 and "type_exclusive_checkbox" in tags_list:
-            tags_list.remove("type_exclusive_checkbox")
-
-        self.item(item, tags=tags_list)
-
-        # 2. Logique d'activation/désactivation (simplifiée/ignorée car non standard Tkinter)
-        # On peut ignorer la partie self.EnableItem pour l'instant.
-
-
-# --- Exemple d'utilisation ---
-# ============================================================================
-# EXEMPLE D'UTILISATION
-# ============================================================================
-
-if __name__ == "__main__":
-    # Configuration du logging pour voir ce qui se passe
-    logging.basicConfig(level=logging.DEBUG)
-
-    from tkinter import Menu
-
-    try:
-        from itemctrltk import Column
-    except ImportError:
-        # Fallback pour test local si la structure de dossier n'est pas respectée
-        # Si les classes sont dans le même fichier ou accessibles via le module courant
-        from taskcoachlib.widgetstk.itemctrltk import Column
-
-    # Pour résoudre le problème de l'erreur "is_shown()",
-    # ajoutez cette méthode à la classe Column de votre fichier itemctrltk.py
-    # Assurer que la classe Column a la méthode is_shown
-    # def add_is_shown_to_column():
-    #     if not hasattr(Column, 'is_shown'):
-    #         def is_shown(self):
-    #             # Par défaut, une colonne est affichée.
-    #             return True
-    #         Column.is_shown = is_shown
-    #
-    # add_is_shown_to_column()
-    # # redondant puisque is_shown est déjà défini dans la classe Column dans itemctrltk.py.
-
-    class SimpleAdapter:
-        """Adaptateur simple pour démonstration."""
-
-        def __init__(self):
-            self.data = []  # Liste d'objets métier fictifs
-
-        def getItemWithIndex(self, index):
-            return self.data[index] if index < len(self.data) else None
-
-        def getItemText(self, obj, col_index):
-            return str(obj.get("values", [""])[col_index]) if obj else ""
-
-        def children(self, obj):
-            return obj.get("children", []) if obj else self.data
-
-        def getItemExpanded(self, obj):
-            return obj.get("expanded", False) if obj else False
-
-        def getItemTooltipData(self, obj):
-            return ""
-
-        def getItemImage(self, obj, col_index):
-            return None
-
-        # AJOUTER CES MÉTHODES POUR ÉVITER DES CRASH SI ON CLIQUE PARTOUT
-        # Méthodes requises par CheckTreeCtrl (même si des lambdas par défaut existent)
-        def getIsItemCheckable(self, item):
-            return True
-
-        def getIsItemChecked(self, item):
-            # Simulation simple : on regarde les tags de l'item dans le treeview
-            # Note: Dans une vraie app, on regarderait l'objet métier
-            return False
-
-        def getItemParentHasExclusiveChildren(self, item):
-            return False
-
-        # Note : Dans votre CheckTreeCtrl.__init__,
-        # vous avez mis des getattr(adapter, ..., lambda: ...)
-        # qui gèrent l'absence de ces méthodes, donc ce n'est pas bloquant,
-        # mais c'est mieux pour la compréhension.
-
-    class Application(tk.Tk):
-        """Application de démonstration."""
-
-        def __init__(self):
-            super().__init__()
-            self.title("TreeCtrl Tkinter - Démonstration TaskCoach")
-            # self.geometry("400x300")
-            # self.geometry("600x400")
-            self.geometry("800x600")
-
-            # Création de l'adaptateur
-            self.adapter = SimpleAdapter()
-
-            # Définir les colonnes
-            # Keep the task subject in a regular data column; Treeview's
-            # built-in #0 column is reserved for the hierarchy.
-            self.columns = [
-                Column(
-                    "subject",
-                    "Sujet",
-                    width=300,
-                    renderCallback=lambda task: task["subject"],
-                    # is_shown=True,
-                ),
-                Column(
-                    "due_date",
-                    "Date d’échéance",
-                    width=120,
-                    renderCallback=lambda task: task["due_date"],
-                    # is_shown=True,
-                ),
-                Column(
-                    "priority",
-                    "Priorité",
-                    width=100,
-                    renderCallback=lambda task: task["priority"],
-                    # is_shown=True,
-                ),
-            ]
-
-            # Créer des menus contextuels de test
-            item_menu = Menu(self, tearoff=0)
-            item_menu.add_command(label="Modifier", command=self.on_edit_menu)
-            item_menu.add_command(
-                label="Supprimer", command=self.on_delete_menu
-            )
-            item_menu.add_separator()
-            item_menu.add_command(
-                label="Propriétés", command=self.on_properties
-            )
-
-            column_menu = Menu(self, tearoff=0)
-            column_menu.add_command(
-                label="Trier ascendant", command=self.on_sort_asc
-            )
-            column_menu.add_command(
-                label="Trier descendant", command=self.on_sort_desc
-            )
-            column_menu.add_separator()
-            column_menu.add_command(
-                label="Cacher la colonne", command=self.on_hide_column
-            )
-
-            # Scrollbars
-            vsb = ttk.Scrollbar(self, orient="vertical")
-            hsb = ttk.Scrollbar(self, orient="horizontal")
-
-            self.tree = CheckTreeCtrl(
-                self,  # Parent widget
-                self.adapter,  # Adapter
-                columns=self.columns,  # Colonnes
-                checkCommand=self.on_check,
-                dragAndDropCommand=self.on_drag_drop,
-                itemPopupMenu=item_menu,
-                columnPopupMenu=column_menu,
-                # Configuration du scroll via kwargs supportés par ttk.Treeview
-                yscrollcommand=vsb.set,
-                xscrollcommand=hsb.set,
-            )
-
-            # Liaison des scrollbars au treeview
-            vsb.config(command=self.tree.yview)
-            hsb.config(command=self.tree.xview)
-
-            # Layout avec grid
-            self.tree.grid(row=0, column=0, sticky="nsew")
-            vsb.grid(row=0, column=1, sticky="ns")
-            hsb.grid(row=1, column=0, sticky="ew")
-
-            self.grid_rowconfigure(0, weight=1)
-            self.grid_columnconfigure(0, weight=1)
-
-            # Barre de boutons
-            button_frame = ttk.Frame(self)
-            button_frame.grid(
-                row=2, column=0, columnspan=2, sticky="ew", padx=10, pady=5
-            )
-
-            ttk.Button(button_frame, text="Ajouter", command=self.on_add).pack(
-                side=tk.LEFT, padx=2
-            )
-            ttk.Button(
-                button_frame, text="Supprimer", command=self.on_delete
-            ).pack(side=tk.LEFT, padx=2)
-            ttk.Button(
-                button_frame,
-                text="Développer tout",
-                command=self.on_expand_all,
-            ).pack(side=tk.LEFT, padx=2)
-            ttk.Button(
-                button_frame, text="Réduire tout", command=self.on_collapse_all
-            ).pack(side=tk.LEFT, padx=2)
-
-            # Peuplement initial
-            self.populate_tree()
-
-        def populate_tree(self):
-            """Ajoute des éléments de test à l'arborescence."""
-            # Note: Ceci peuple le widget visuel, pas l'adaptateur.
-            parent1 = self.insert_task(
-                "",
-                "Projet A - Migration TaskCoach",
-                "2025-03-01",
-                "Haute",
-                tags=("type_checkbox",),
-            )
-
-            self.insert_task(
-                parent1,
-                "Convertir itemctrl.py",
-                "2025-02-01",
-                "Haute",
-                tags=("type_checkbox", "checked"),
-            )
-
-            self.insert_task(
-                parent1,
-                "Convertir treectrl.py",
-                "2025-02-15",
-                "Haute",
-                tags=("type_checkbox",),
-            )
-
-            self.insert_task(
-                parent1,
-                "Tests d'intégration",
-                "2025-02-28",
-                "Moyenne",
-                tags=("type_checkbox",),
-            )
-
-            # Élément parent 2 avec une case à cocher exclusive - Projet B avec statut exclusif
-            parent2 = self.insert_task(
-                "",
-                "Projet B - Documentation",
-                "2025-04-01",
-                "Moyenne",
-                tags=("type_checkbox",),
-            )
-
-            status_parent = self.insert_task(
-                parent2, "Statut", "", "", tags=()
-            )
-
-            self.insert_task(
-                status_parent,
-                "En cours",
-                "",
-                "",
-                tags=("type_exclusive_checkbox", "checked"),
-            )
-
-            self.insert_task(
-                status_parent,
-                "En attente",
-                "",
-                "",
-                tags=("type_exclusive_checkbox",),
-            )
-
-            self.insert_task(
-                status_parent,
-                "Terminé",
-                "",
-                "",
-                tags=("type_exclusive_checkbox",),
-            )
-
-            # Projet C
-            parent3 = self.insert_task(
-                "",
-                "Projet C - Maintenance",
-                "2025-12-31",
-                "Basse",
-                tags=("type_checkbox",),
-            )
-
-            self.insert_task(
-                parent3,
-                "Corriger bugs mineurs",
-                "2025-06-01",
-                "Basse",
-                tags=("type_checkbox",),
-            )
-
-        def insert_task(self, parent, subject, due_date, priority, tags=()):
-            """Insert a demo task by rendering values through each Column."""
-            task = {
-                "subject": subject,
-                "due_date": due_date,
-                "priority": priority,
-            }
-            values = [column.render(task) for column in self.columns]
-            return self.tree.insert(
-                parent, "end", text="", values=values, tags=tags
-            )
-
-        def task_subject(self, item_id):
-            """Return the subject stored in the subject data column."""
-            return self.tree.set(item_id, "subject")
-
-        def on_select(self, event):
-            """Gère la sélection d'un élément."""
-            item_id = self.tree.identify_row(event.y)
-            if item_id:
-                print(f"Élément sélectionné : {self.task_subject(item_id)}")
-
-        def on_edit(self, item_id):
-            """Gère l'édition du label d'un élément."""
-            print(f"Édition de l'élément : {self.task_subject(item_id)}")
-            # L'implémentation de l'édition réelle se trouve dans le mixin ou dans la classe principale
-
-        def on_check(self, item, checked, final=True):
-            """Callback lors du cochage."""
-            if final:
-                text = self.task_subject(item)
-                state = "cochée" if checked else "décochée"
-                print(f"Tâche '{text}' {state}")
-
-        def on_drag_and_drop(self, event):
-            """Gère l'action de glisser-déposer."""
-            print("Action de glisser-déposer terminée.")
-
-        def on_drag_drop(self, event):
-            """Callback après glisser-déposer."""
-            print("Glisser-déposer effectué, hiérarchie mise à jour")
-
-        def on_edit_menu(self):
-            """Éditer l'élément sélectionné."""
-            selection = self.tree.selection()
-            if selection:
-                print(f"Édition de: {self.task_subject(selection[0])}")
-
-        def on_delete_menu(self):
-            """Supprimer l'élément sélectionné."""
-            self.on_delete()
-
-        def on_properties(self):
-            """Afficher les propriétés."""
-            selection = self.tree.selection()
-            if selection:
-                item = selection[0]
-                print(f"\nPropriétés de '{self.task_subject(item)}':")
-                print(f"  Valeurs: {self.tree.item(item, 'values')}")
-                print(f"  Tags: {self.tree.item(item, 'tags')}")
-                print(f"  Coché: {self.tree.IsItemChecked(item)}")
-                print(f"  Type: {self.tree.GetItemType(item)}")
-
-        def on_sort_asc(self):
-            """Tri ascendant."""
-            print("Tri ascendant demandé")
-
-        def on_sort_desc(self):
-            """Tri descendant."""
-            print("Tri descendant demandé")
-
-        def on_hide_column(self):
-            """Masquer une colonne."""
-            print("Masquage de colonne demandé")
-
-        def on_add(self):
-            """Ajouter un nouvel élément."""
-            selection = self.tree.selection()
-            parent = selection[0] if selection else ""
-
-            new_item = self.insert_task(
-                parent,
-                "Nouvelle tâche",
-                "",
-                "Normale",
-                tags=("type_checkbox",),
-            )
-            self.tree.selection_set(new_item)
-            self.tree.see(new_item)
-            print("Nouvelle tâche ajoutée")
-
-        def on_delete(self):
-            """Supprimer les éléments sélectionnés."""
-            selection = self.tree.selection()
-            for item in selection:
-                text = self.task_subject(item)
-                self.tree.delete(item)
-                print(f"Tâche '{text}' supprimée")
-
-        def on_expand_all(self):
-            """Développer tous les éléments."""
-
-            def expand_recursive(item):
-                self.tree.item(item, open=True)
-                for child in self.tree.get_children(item):
-                    expand_recursive(child)
-
-            for item in self.tree.get_children():
-                expand_recursive(item)
-
-        def on_collapse_all(self):
-            """Réduire tous les éléments."""
-
-            def collapse_recursive(item):
-                self.tree.item(item, open=False)
-                for child in self.tree.get_children(item):
-                    collapse_recursive(child)
-
-            for item in self.tree.get_children():
-                collapse_recursive(item)
-
-    # Lancement de l'application
-    app = Application()
-    app.mainloop()
+    def onItemChecked(self, event):
+        """Applique un événement de cochage explicite au contrôle."""
+        return self.CheckItem(event.GetItem(), event.IsChecked())

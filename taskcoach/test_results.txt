@@ -1,0 +1,23 @@
+Tests locaux : Tk 8.6 sous Xvfb ; mixins itemctrltk et draganddroptk substitués pour ce run.
+
+test_autonomous_tree_no_cycle (TreeCtrlTkTest.TreeCtrlTkTest.test_autonomous_tree_no_cycle) ... ok
+test_check_icon_and_indicator_are_distinct (TreeCtrlTkTest.TreeCtrlTkTest.test_check_icon_and_indicator_are_distinct) ... ok
+test_cycle_does_not_erase_old_tree (TreeCtrlTkTest.TreeCtrlTkTest.test_cycle_does_not_erase_old_tree) ... ok
+test_delete_subtree_cleans_mappings (TreeCtrlTkTest.TreeCtrlTkTest.test_delete_subtree_cleans_mappings) ... ok
+test_destroy_cancels_pending_refresh (TreeCtrlTkTest.TreeCtrlTkTest.test_destroy_cancels_pending_refresh) ... ok
+test_drop_callback_and_cycle (TreeCtrlTkTest.TreeCtrlTkTest.test_drop_callback_and_cycle) ... ok
+test_drop_visible_column_translation (TreeCtrlTkTest.TreeCtrlTkTest.test_drop_visible_column_translation) ... ok
+test_explicit_tree_column (TreeCtrlTkTest.TreeCtrlTkTest.test_explicit_tree_column) ... ok
+test_flat_mode (TreeCtrlTkTest.TreeCtrlTkTest.test_flat_mode) ... ok
+test_hidden_columns_and_sort (TreeCtrlTkTest.TreeCtrlTkTest.test_hidden_columns_and_sort) ... ok
+test_radio_mixed_and_callbacks (TreeCtrlTkTest.TreeCtrlTkTest.test_radio_mixed_and_callbacks) ... ok
+test_root_and_descendants (TreeCtrlTkTest.TreeCtrlTkTest.test_root_and_descendants) ... ok
+test_schedule_coalescing (TreeCtrlTkTest.TreeCtrlTkTest.test_schedule_coalescing) ... ok
+test_selection_model_and_refresh (TreeCtrlTkTest.TreeCtrlTkTest.test_selection_model_and_refresh) ... ok
+test_targeted_refresh (TreeCtrlTkTest.TreeCtrlTkTest.test_targeted_refresh) ... ok
+test_unhashable_object (TreeCtrlTkTest.TreeCtrlTkTest.test_unhashable_object) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.642s
+
+OK
