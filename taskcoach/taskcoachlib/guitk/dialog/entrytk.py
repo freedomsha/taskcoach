@@ -549,7 +549,9 @@ class FontEntry(paneltk.FrameWithBoxSizer):
         """Définit la police."""
         checked = new_font is not None
         self._font_use_variable.set(checked)
-        self._fontCheckBox.state(['selected'] if checked else [])
+        self._fontCheckBox.state(
+            ['selected'] if checked else ['!selected']
+        )
         if checked:
             self._fontPicker.SetSelectedFont(new_font)
         self._fontPicker.config(state=tk.NORMAL if checked else tk.DISABLED)
@@ -819,6 +821,8 @@ class TaskEntry(tk.Frame):
         if task in self._taskItems:
             index = self._taskItems.index(task)
             self._comboTreeBox.current(index)
+        else:
+            self._comboTreeBox.set('')  # Efface la sélection si la tâche n'est pas trouvée
 
     def GetValue(self):
         """

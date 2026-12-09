@@ -222,7 +222,7 @@ class ColumnPicker(ttk.Frame):
             ).pack(side="top", anchor="w")
             return
 
-        visible_columns = [col.name for col in viewer.visibleColumns()]
+        visible_columns = [col.name() for col in viewer.visibleColumns()]
 
         # for col in self.viewer.columns():
         #     var = tk.BooleanVar(value=True) # Par défaut, toutes les colonnes sont cochées
@@ -230,13 +230,17 @@ class ColumnPicker(ttk.Frame):
         #     chk.pack(side="top", anchor="w", padx=5)
         #     self.column_vars[col.name] = var
         for col in viewer.selectableColumns():
-            var = tk.BooleanVar(value=col.name in visible_columns)
+            name = col.name()
+            # var = tk.BooleanVar(value=col.name in visible_columns)
+            var = tk.BooleanVar(master=self, value=name in visible_columns)
             chk = ttk.Checkbutton(
                 self.columns_frame, text=col.header(), variable=var
             )
             chk.pack(side="top", anchor="w", padx=5)
-            self.column_vars[col.name] = var
-            self.columns_data[col.name] = col
+            # self.column_vars[col.name] = var
+            self.column_vars[name] = var
+            # self.columns_data[col.name] = col
+            self.columns_data[name] = col
 
     def selectedColumns(self):
         """Retourne la liste des colonnes actuellement sélectionnées (objets MockColumn)."""

@@ -184,8 +184,17 @@ class BackupManifest(object):
             del self.__files[sha]
 
     def restoreFile(self, filename, dateTime, dstName):
+        # La méthode commence par supprimer le fichier de destination ! :
         if os.path.exists(dstName):
             os.remove(dstName)
+        # Elle ouvre ensuite la sauvegarde compressée.
+        #
+        # Si cette sauvegarde est corrompue, inexistante ou illisible,
+        # le fichier de destination aura déjà été supprimé.
+        #
+        # TODO : Il faudrait effectuer la restauration dans un fichier temporaire
+        #  placé dans le même répertoire, puis remplacer le fichier de destination
+        #  avec os.replace() uniquement après une décompression réussie.
         sha = SHA(filename)
         src = bz2.BZ2File(
             os.path.join(
