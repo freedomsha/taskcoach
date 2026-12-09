@@ -15,6 +15,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
+import queue
 
 from . import data
 import threading
@@ -71,7 +72,8 @@ class VersionChecker(threading.Thread):
             wx.CallAfter(self.showDialog, dialog, latestVersion, message)
         elif get_gui() == "tk":
             import tkinter as tk
-            tk.Tk.after_idle(self.showDialog, dialog, latestVersion, message)
+            # tk.Tk.after_idle(self.showDialog, dialog, latestVersion, message)
+            queue.Queue.after_idle(self.showDialog, dialog, latestVersion, message)
 
     def showDialog(self, VersionDialog, latestVersion, message=""):
         if get_gui() == "wx":

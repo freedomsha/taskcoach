@@ -1351,7 +1351,7 @@ class IOController(object):
             #     # Il faut attendre la validation du dialogue de restauration
             #     # avant de récupérer le nom du fichier restauré.
             if dlg.showModal() == "OK" and dlg.restoredFilename():
-                self.__parent_window.after(10, self.open, dlg.restoredFilename)
+                self.__parent_window.after(10, self.open, dlg.restoredFilename())
 
     def __updateDefaultPath(self, filename):
         """

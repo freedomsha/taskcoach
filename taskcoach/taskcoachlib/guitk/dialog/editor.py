@@ -448,8 +448,15 @@ class SubjectPage(Page):
 
     def addDescriptionEntry(self):
         """Synchronise réellement le texte multiligne."""
+        from taskcoachlib.guitk.dialog.preferencestk import (
+            applyDescriptionFont,
+        )
         current = self.items[0].description() if len(self.items)==1 else _('Edit to change all descriptions')+'\n\n'+'\n\n'.join(i.description() for i in self.items)
         self._descriptionEntry = tk.Text(self,height=6,wrap='word',undo=True)
+        applyDescriptionFont(
+            self._descriptionEntry,
+            self.settings,
+        )
         self._descriptionEntry.insert('1.0',current)
         self.addEntry(_('Description'),self._descriptionEntry,growable=True)
         self._descriptionSync = self._sync('description',self._descriptionEntry,current,command.EditDescriptionCommand,'<FocusOut>')
@@ -2058,6 +2065,15 @@ class EffortEditBook(Page):
             self, current_description
         )
         # La gestion des polices est complexe en Tkinter et est ignorée pour l'instant.
+        # Plus maintenant :
+        from taskcoachlib.guitk.dialog.preferencestk import (
+            applyDescriptionFont,
+        )
+
+        applyDescriptionFont(
+            self._descriptionEntry,
+            self.settings,
+        )
 
         self._descriptionSync = attributesync.AttributeSync(
             "description",
