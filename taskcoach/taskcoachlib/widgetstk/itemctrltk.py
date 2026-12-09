@@ -747,8 +747,8 @@ class CtrlWithToolTipMixin(_CtrlWithItemsMixin):
                 lines = [str(line) for line in lines if line is not None]
             if not any(lines):
                 continue
-            if isinstance(icon, str):
-                icon = self._tooltip_image_provider(icon) if self._tooltip_image_provider else None
+            if isinstance(icon, str) and self._tooltip_image_provider:
+                icon = self._tooltip_image_provider(icon)
             result.append((icon, lines))
         return result
 

@@ -84,6 +84,12 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
         # Initialiser tkScheduler avec ce frame comme master
         tkScheduler.__init__(self, self, *args, **kwargs)
 
+        # Initialise le mixin
+        tooltip.ToolTipMixin.__init__(
+            self,
+            tooltipWidget=self.canvas,
+        )
+
         log.debug(f"_CalendarContent.__init__ : après super args={args}, kwargs={kwargs}")
 
         self.getItemTooltipData = parent.getItemTooltipData
