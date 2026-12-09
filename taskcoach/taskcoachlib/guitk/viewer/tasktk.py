@@ -2786,6 +2786,7 @@ class Taskviewer(
             f"Taskviewer.createWidget : Configuration des colonnes : {self.widget['columns']}."
         )
         # Configurer la liste d'images
+        self.widget.AssignImageList(imageList)
         if self.hasOrderingColumn():
             log.debug(
                 "Taskviewer.createWidget : Configuration de la colonne d'ordre manuel."

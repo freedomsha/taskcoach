@@ -19,75 +19,21 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-Vous devez spécifier les classes de mixin avant les autres classes.
+Extensions coopératives des viewers Tkinter de Task Coach.
 
-Ce code est une bibliothèque Python qui permet d'organiser
-et de visualiser des données. Voici un ressumé rapide des fonctions principales :
-
-1. **Sorter les éléments** : La bibliothèque utilise plusieurs classes
- pour organiser les éléments, tels que task.Task, attachment.Attachment, etc.,
- en fonction de leurs propriétés.
-
-2. **Gestion des pièces jointes** : Les classes AttachmentDropTargetMixin
- permettent aux utilisateurs de glisser-déposer des fichiers et des URL
- dans un widget pour ajouter des pièces jointes à l'élément sélectionné.
-
-3. **Clônes et copie** : La bibliothèque fournit des fonctions pour cloner
- les objets d'un domaine (task.Task et attachment.Attachment) en les passant
- par référence. Elle peut aussi créer de nouveaux objets d'un domaine
- à partir d'informations fournies.
-
-4. **Interaction avec le domaine** : Les classes note.NoteColumnMixin et
- attachment.AttachmentColumnMixin permettent aux utilisateurs de visualiser
- les icônes associées aux notes et aux pièces jointes dans les Treeview de Tkinter.
-
-5. **Configuration du modèle de données** : La bibliothèque utilise une
- configuration modulaire pour définir comment les données sont organisées
- dans le domaine, y compris la relation entre les objets (task.Task est lié
- à note.Note, et vice versa).
-
-6. **Gestion des paramètres par défauts** : Les classes fournissent des
- méthodes pour lire les valeurs par défauts du modèle de données
- (self.settings.get("view", "defaultplannedstartdatetime")) et les utiliser
- dans la création d'objets.
-
-7. **Suppression des objets d'un domaine** : La bibliothèque fournit une
- méthode pour supprimer tous les objets d'un domaine (task.Task.clear()).
-
-8. **Récupération des données par valeur par défaut** : La bibliothèque
- fournit une méthode pour récupérer la valeur par défaut de l'objet actuel
- dans le domaine (self.settings.get("view", "defaultplannedstartdatetime")).
-
-9. **Sauvegarde et chargement des configurations du modèle de données** :
- La bibliothèque permet de sauvegarder et charger les configurations du modèle
- de données pour l'utilisateur.
-
-10. **Gestion des événements de glisser-déposer** : Les classes
- AttachmentDropTargetMixin utilisent des bindings Tkinter pour gérer les
- événements de glisser-déposer pour ajouter des pièces jointes.
-
-Cette bibliothèque est conceptionnelle et peut être adaptée à d'autres
- applications ou domaines en fonction des spécificités du projet.
-Chaque mixin est conçu pour fonctionner avec un Treeview spécifique,
- gérer l'affichage des données et les interactions utilisateur.
- Le code fournit des exemples de comment ces mixins peuvent être utilisés
-dans un application Python.
+Les mixins précèdent les classes de base dans la MRO. Le modèle décoré
+(filtres puis trieur) reste la source de vérité ; les widgets ne trient pas
+les données métier. Les callbacks d'images utilisent le registre imageIndex
+et les états 0 (normal) et 2 (développé), sans dépendance à wxPython.
+Les dépôts sont décodés et résolus en objets métier par les contrôles.
 """
-# J'ai remplacé wx par tkinter et tkinter.ttk.
-# Les mixins NoteColumnMixin et AttachmentColumnMixin ont été simplifiés
-# car la gestion des images dans les widgets Treeview de Tkinter est différente de wx.TreeCtrl.
-# TODO : Il faudra adapter la logique d'affichage des icônes dans les classes de viewer concrètes qui utilisent ces mixins.
-#
-# Je n'ai pas pu convertir la partie widgetCreationKeywordArguments de AttachmentDropTargetMixin
-# car le glisser-déposer en Tkinter nécessite une implémentation spécifique via des bindings.
-# Les méthodes onDropURL, onDropFiles, et onDropMail sont conservées,
-# mais elles devront être liées aux événements de glisser-déposer de Tkinter dans le code du viewer.
 
-
+import ast
 import logging
+import os
+from configparser import Error as ConfigError
+from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
-from pubsub import pub
 
 from taskcoachlib import command
 from taskcoachlib.domain import base, task, category, attachment
@@ -96,46 +42,74 @@ from taskcoachlib.i18n import _
 
 log = logging.getLogger(__name__)
 
+_IMAGE_NORMAL = 0
+_IMAGE_EXPANDED = 2
+
+
+def _registerViewerImage(viewer, name):
+    """Ajoute un nom d'image avant l'initialisation, sans muter la classe."""
+    images = list(viewer.viewerImages)
+    if name not in images:
+        viewer.viewerImages = images + [name]
+
+
+def _readSortKeys(settings, section, default):
+    """Lit une liste de clés sans exécuter de code issu des réglages."""
+    try:
+        raw = settings.get(section, "sortby")
+        keys = ast.literal_eval(raw) if isinstance(raw, str) else raw
+        if not isinstance(keys, (list, tuple)) or not keys or not all(
+            isinstance(key, str) and key and key != "-" and key.lstrip("-").isidentifier()
+            and not key.startswith("--") for key in keys
+        ):
+            raise ValueError("Invalid sort keys")
+        return list(keys)
+    except (ValueError, SyntaxError, TypeError, KeyError, ConfigError):
+        log.warning("Clés de tri invalides dans %s ; utilisation de %s", section, default)
+        return list(default)
+
+
+def _showEditor(dialog):
+    """Affiche un Toplevel sans démarrer de boucle Tk imbriquée."""
+    if dialog is None:
+        return False
+    try:
+        if not dialog.winfo_exists():
+            return False
+        dialog.deiconify()
+        dialog.lift()
+        dialog.focus_set()
+    except tk.TclError:
+        return False
+    return True
+
+
+def _topLevelWindows(parent):
+    """Parcourt les Toplevel, y compris ceux dont le parent est un éditeur."""
+    pending = [parent]
+    while pending:
+        widget = pending.pop()
+        try:
+            if isinstance(widget, tk.Toplevel):
+                yield widget
+            pending.extend(widget.winfo_children())
+        except tk.TclError:
+            continue
+
 
 class SearchableViewerMixin(object):
-    """ Classe Mixin pour obtenir une visionneuse consultable.
-
-    Fournit des méthodes pour gérer les options de recherche, le filtre et
-    les commandes de la barre d'outils pour la recherche.
-
-    Methods :
-        isSearchable() : bool définissant si la visionneuse est consultable.
-        createFilter() : Créer un filtre de recherche.
-        searchOptions() : Créer un dictionnaire d'options de recherche.
-        setSearchFilter() : Configure le filtre de recherche et l'applique à la visionneuse.
-        getSearchFilter() : Récupère et retourne le filtre de recherche.
-        createToolBarUICommands() : Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-    """
+    """Ajoute la recherche au modèle décoré et à la barre d’outils."""
 
     def isSearchable(self):
-        """ Retourne True si la visionneuse est consultable. """
+        """Indique que le viewer prend en charge la recherche."""
         return True
 
     def createFilter(self, presentation):
-        """
-        Crée et retourne un filtre de recherche.
-
-        Args:
-            presentation: La présentation de la visionneuse.
-
-        Returns:
-            Un filtre de recherche.
-        """
-        representation = super().createFilter(presentation)
-        return base.SearchFilter(representation, **self.searchOptions())
+        """Ajoute le filtre de recherche à la chaîne coopérative."""
+        return base.SearchFilter(super().createFilter(presentation), **self.searchOptions())
 
     def searchOptions(self):
-        """
-        Crée et retourne un dictionnaire d'options de recherche.
-
-        Returns :
-            dict : Un dictionnaire d'options de recherche.
-        """
+        """Construit les options du filtre, y compris le mode arborescent."""
         (
             searchString,
             matchCase,
@@ -160,20 +134,13 @@ class SearchableViewerMixin(object):
         searchDescription=False,
         regularExpression=False,
     ):
-        """
-        Configure le filtre de recherche et l'applique à la visionneuse.
-
-        Args:
-            searchString: La chaîne de caractères à rechercher.
-            matchCase: Si True, la recherche est sensible à la casse.
-            includeSubItems: Si True, la recherche inclut les sous-éléments.
-            searchDescription: Si True, la recherche inclut la description.
-            regularExpression: Si True, la recherche utilise une expression régulière.
-        """
+        """Persiste les options et actualise le filtre de recherche du modèle."""
         section = self.settingsSection()
         self.settings.set(section, "searchfilterstring", searchString)
         self.settings.set(section, "searchfiltermatchcase", str(matchCase))
-        self.settings.set(section, "searchfilterincludesubitems", str(includeSubItems))
+        self.settings.set(
+            section, "searchfilterincludesubitems", str(includeSubItems)
+        )
         self.settings.set(section, "searchdescription", str(searchDescription))
         self.settings.set(section, "regularexpression", str(regularExpression))
         self.presentation().setSearchFilter(
@@ -185,609 +152,339 @@ class SearchableViewerMixin(object):
         )
 
     def getSearchFilter(self):
-        """
-        Récupère et retourne le filtre de recherche.
-
-        Returns :
-            tuple : Un tuple contenant les paramètres du filtre de recherche.
-        """
+        """Lit les cinq réglages de recherche dans leur ordre historique."""
         section = self.settingsSection()
         searchString = self.settings.get(section, "searchfilterstring")
         matchCase = self.settings.getboolean(section, "searchfiltermatchcase")
-        includeSubItems = self.settings.getboolean(section, "searchfilterincludesubitems")
-        searchDescription = self.settings.getboolean(section, "searchdescription")
-        regularExpression = self.settings.getboolean(section, "regularexpression")
+        includeSubItems = self.settings.getboolean(
+            section, "searchfilterincludesubitems"
+        )
+        searchDescription = self.settings.getboolean(
+            section, "searchdescription"
+        )
+        regularExpression = self.settings.getboolean(
+            section, "regularexpression"
+        )
         return (
             searchString,
             matchCase,
             includeSubItems,
             searchDescription,
-            regularExpression)
+            regularExpression,
+        )
 
     def createToolBarUICommands(self):
-        """ UI commands to put on the toolbar of this viewer.
-
-        Returns :
-            tuple : Un tuple contenant les commandes de la barre d'outils.
-        """
+        """Ajoute le champ de recherche après les commandes héritées."""
         searchUICommand = uicommand.Search(viewer=self, settings=self.settings)
-        return super().createToolBarUICommands() + (1, searchUICommand)
+        return tuple(super().createToolBarUICommands()) + (1, searchUICommand)
 
 
 class FilterableViewerMixin(object):
-    """
-    A viewer that is filterable. This is a mixin class.
-    Ajoute à la visionneuse l'interface utilisateur des commandes de filtrage.
+    """Expose les commandes de filtre de catégories et de réinitialisation."""
 
-    Methods :
-        isFilterable() : bool
-        getFilterUICommands() : Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-        createFilterUICommands() : Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse. Crée les commandes (Remettre à zéro le filtre, Choix des catégories à filtrer).
-    """
     def __init__(self, *args, **kwargs):
-        log.debug("FilterableViewerMixin.__init__ : Initialisation d'une visionneuse filtrable.")
+        """Initialise l’état du mixin avant de poursuivre la MRO."""
+        log.debug(
+            "FilterableViewerMixin.__init__ : initialisation d'une visionneuse filtrable."
+        )
         self.__filterUICommands = None
         super().__init__(*args, **kwargs)
         log.debug("FilterableViewerMixin initialisé !")
 
     def isFilterable(self):
-        """ Retourne True si la visionneuse est filtrable. """
+        """Indique que le viewer prend en charge les filtres."""
         return True
 
     def getFilterUICommands(self):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Returns :
-            tuple : Un tuple contenant les commandes de filtrage.
-        """
-        if not self.__filterUICommands:
-            self.__filterUICommands = self.createFilterUICommands()
-        return self.__filterUICommands[:2] + self.createCategoryFilterCommands() + self.__filterUICommands[2:]
+        """Réutilise les commandes fixes et reconstruit le menu des catégories."""
+        if self.__filterUICommands is None:
+            self.__filterUICommands = list(self.createFilterUICommands())
+        return (self.__filterUICommands[:2] + self.createCategoryFilterCommands()
+                + self.__filterUICommands[2:])
 
     def createFilterUICommands(self):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils
-        de la visionneuse.
-
-        Crée les commandes Remise à zéro du filtre et Choix des catégories à filtrer.
-        """
-        return [uicommand.ResetFilter(viewer=self),
-                uicommand.CategoryViewerFilterChoice(settings=self.settings),
-                None]
+        """Construit les commandes fixes du menu de filtrage."""
+        return [
+            uicommand.ResetFilter(viewer=self),
+            uicommand.CategoryViewerFilterChoice(settings=self.settings),
+            None,
+        ]
 
     def createToolBarUICommands(self):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Crée la commande Remise à zéro du filtre dans la barre d'outils de la visionneuse.
-        """
+        """Compose les commandes de barre d’outils sans remplacer celles de la MRO."""
         clearUICommand = uicommand.ResetFilter(viewer=self)
-        return super().createToolBarUICommands() + (clearUICommand,)
+        return tuple(super().createToolBarUICommands()) + (clearUICommand,)
 
     def resetFilter(self):
-        """
-        Remise à zéro du filtre des catégories.
-        """
+        """Réinitialise les filtres applicables à ce viewer."""
         self.taskFile.categories().resetAllFilteredCategories()
 
     def hasFilter(self):
-        """
-        Retourne True si le filtre des catégories est actif, False sinon.
-        """
+        """Indique si au moins une catégorie filtrante est active."""
         return bool(self.taskFile.categories().filteredCategories())
 
     def createCategoryFilterCommands(self):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Crée les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-        """
+        """Construit le sous-menu des catégories actuellement disponibles."""
         categories = self.taskFile.categories()
-        commands = [_("&Categories"),
-                    uicommand.ResetCategoryFilter(categories=categories)]
+        commands = [
+            _("&Categories"),
+            uicommand.ResetCategoryFilter(categories=categories),
+        ]
         if categories:
             commands.append(None)
-            commands.extend(self.createToggleCategoryFilterCommands(categories.rootItems()))
+            commands.extend(
+                self.createToggleCategoryFilterCommands(categories.rootItems())
+            )
         return [tuple(commands)]
 
     def createToggleCategoryFilterCommands(self, categories):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Crée les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-        """
+        """Trie les catégories par sujet et construit leurs sous-menus récursivement."""
         categories = list(categories)
         categories.sort(key=lambda category: category.subject())
-        commands = [uicommand.ToggleCategoryFilter(
-            category=eachCategory) for eachCategory in categories]
-        categoriesWithChildren = [eachCategory for eachCategory
-                                  in categories if eachCategory.children()]
+        commands = [
+            uicommand.ToggleCategoryFilter(category=eachCategory)
+            for eachCategory in categories
+        ]
+        categoriesWithChildren = [
+            eachCategory
+            for eachCategory in categories
+            if eachCategory.children()
+        ]
         if categoriesWithChildren:
             commands.append(None)
             for eachCategory in categoriesWithChildren:
-                subCommands = [_("%s (subcategories)") % eachCategory.subject()]
-                subCommands.extend(self.createToggleCategoryFilterCommands(eachCategory.children()))
+                subCommands = [
+                    _("%s (subcategories)") % eachCategory.subject()
+                ]
+                subCommands.extend(
+                    self.createToggleCategoryFilterCommands(
+                        eachCategory.children()
+                    )
+                )
                 commands.append(tuple(subCommands))
         return commands
 
 
 class FilterableViewerForCategorizablesMixin(FilterableViewerMixin):
-    """
-    A viewer that is filterable by categories. This is a mixin class.
-    Un visualiseur filtrable par catégories. C'est une classe mixin.
+    """Filtre les objets catégorisables selon les catégories actives."""
 
-    Methods:
-        createFilter(self, items) : Crée et retourne les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-    """
     def createFilter(self, items):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Crée les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-
-        Returns :
-            tuple : Un tuple contenant les commandes de filtrage.
-        """
-        items = super().createFilter(items)
-        filterOnlyWhenAllCategoriesMatch = self.settings.getboolean("view", "categoryfiltermatchall")
-        return category.filter.CategoryFilter(items,
-                                              categories=self.taskFile.categories(),
-                                              treeMode=self.isTreeViewer(),
-                                              filterOnlyWhenAllCategoriesMatch=filterOnlyWhenAllCategoriesMatch)
+        """Décore la présentation par le filtre global de catégories."""
+        return category.filter.CategoryFilter(
+            super().createFilter(items), categories=self.taskFile.categories(),
+            treeMode=self.isTreeViewer(),
+            filterOnlyWhenAllCategoriesMatch=self.settings.getboolean("view", "categoryfiltermatchall"),
+        )
 
 
 class FilterableViewerForTasksMixin(FilterableViewerForCategorizablesMixin):
-    """
-    A viewer that is filterable by categories. This is a mixin class.
-    Un visualiseur filtrable par catégories. C'est une classe mixin.
+    """Combine le filtre de catégories, les statuts et les tâches composites."""
 
-    Methods:
-        createFilter(self, taskList) : Crée et retourne les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-    """
-    # def createFilter(self, taskList):
     def createFilter(self, items):
-        """
-        Retourne la liste des UI commands à mettre dans la barre d'outils de la visionneuse.
-
-        Crée les commandes (Remise à zéro du filtre, Choix des catégories à filtrer).
-
-        Returns :
-            tuple : Un tuple contenant les commandes de filtrage de visualisation.
-        """
-        # taskList = super().createFilter(taskList)
-        taskList = super().createFilter(items)
-        # return task.filter.ViewFilter(taskList, treeMode=self.isTreeViewer(),
-        #                               **self.viewFilterOptions())
-        return task.filter.ViewFilter(taskList, treeMode=self.isTreeViewer(),
-                                      **self.viewFilterOptions())
+        """Ajoute le filtre de statuts et de tâches composites."""
+        return task.filter.ViewFilter(super().createFilter(items),
+                                     treeMode=self.isTreeViewer(), **self.viewFilterOptions())
 
     def viewFilterOptions(self):
-        """
-        Retourne un dictionnaire contenant les options du filtre de visualisation.
-
-        Returns :
-            dict : Un dictionnaire contenant les options du filtre de visualisation.
-        """
-        return dict(hideCompositeTasks=self.isHidingCompositeTasks(),
-                    statusesToHide=self.hiddenTaskStatuses())
+        """Retourne les options de visibilité des tâches."""
+        return dict(
+            hideCompositeTasks=self.isHidingCompositeTasks(),
+            statusesToHide=self.hiddenTaskStatuses(),
+        )
 
     def hideTaskStatus(self, status, hide=True):
-        """
-        Cacher le status de tâche.
-
-        Args:
-            status: Le statut de la tâche à cacher.
-            hide: Un booléen indiquant si le statut doit être caché.
-
-        Returns:
-            None
-        """
+        """Persiste et applique la visibilité du statut indiqué."""
         self.__setBooleanSetting(f"hide{status}tasks", hide)
         self.presentation().hideTaskStatus(status, hide)
 
     def showOnlyTaskStatus(self, status):
-        """
-        Montrer seulement ce status de tâche.
-
-        Args:
-            status: Le statut de la tâche à montrer.
-
-        Returns:
-            None
-        """
+        """Masque tous les statuts sauf celui indiqué."""
         for taskStatus in task.Task.possibleStatuses():
             self.hideTaskStatus(taskStatus, hide=status != taskStatus)
 
     def isHidingTaskStatus(self, status):
-        """
-        Retourne l'état caché du status de la tâche.
-
-        Args:
-            status: Le statut de la tâche.
-
-        Returns:
-            bool: Un booléen indiquant si le statut est caché.
-        """
+        """Lit le réglage de masquage du statut indiqué."""
         return self.__getBooleanSetting(f"hide{status}tasks")
 
     def hiddenTaskStatuses(self):
-        """
-        Retourne la liste des status cachés.
-
-        Returns:
-            list: Une liste des status cachés.
-        """
-        return [status for status in task.Task.possibleStatuses()
-                if self.isHidingTaskStatus(status)]
+        """Retourne les statuts actuellement masqués."""
+        return [
+            status
+            for status in task.Task.possibleStatuses()
+            if self.isHidingTaskStatus(status)
+        ]
 
     def hideCompositeTasks(self, hide=True):
-        """
-        Cacher les tâches composite.
-
-        Args:
-            hide: Un booléen indiquant si les tâches composite doivent être cachées.
-        Returns:
-            None
-        """
+        """Persiste et applique le masquage des tâches composites."""
         self.__setBooleanSetting("hidecompositetasks", hide)
         self.presentation().hideCompositeTasks(hide)
 
     def isHidingCompositeTasks(self):
-        """
-        Retourne True si les tâches composite sont cachées.
-
-        Returns:
-            bool: Un booléen indiquant si les tâches composite sont cachées.
-        """
+        """Lit le réglage de masquage des tâches composites."""
         return self.__getBooleanSetting("hidecompositetasks")
 
     def resetFilter(self):
+        """Réinitialise les catégories, statuts et composites en mode liste."""
         super().resetFilter()
         for status in task.Task.possibleStatuses():
             self.hideTaskStatus(status, False)
         if not self.isTreeViewer():
+            # Only reset this filter when in list mode, since it only applies
+            # to list mode
             self.hideCompositeTasks(False)
 
     def hasFilter(self):
-        # # return super().hasFilter() or self.presentation().hasFilter()
-        # if hasattr(super(), "hasFilter"):
-        #     return super().hasFilter()
-        # elif hasattr(self.presentation(), "hasFilter"):
-        #     return self.presentation().hasFilter()
-        # else:
-        #     return False
-        if not hasattr(super(), "hasFilter") and not hasattr(self.presentation(), "hasFilter"):
-            log.warning("FilterableViewerForTaskMixin.hasFilter : Aucun filtres de catégories ni de tâches !")
-            return False
-        return super().hasFilter() or self.presentation().hasFilter()
+        """Indique si un filtre de catégories ou de tâches est actif."""
+        return bool(super().hasFilter() or self.presentation().hasFilter())
 
     def createFilterUICommands(self):
-        return super().createFilterUICommands() + [uicommand.ViewerHideTasks(
-            taskStatus, viewer=self, settings=self.settings) for taskStatus in
-             task.Task.possibleStatuses()] + [uicommand.ViewerHideCompositeTasks(viewer=self)]
+        """Construit les commandes fixes du menu de filtrage."""
+        return (
+            super().createFilterUICommands()
+            + [
+                uicommand.ViewerHideTasks(
+                    taskStatus, viewer=self, settings=self.settings
+                )
+                for taskStatus in task.Task.possibleStatuses()
+            ]
+            + [uicommand.ViewerHideCompositeTasks(viewer=self)]
+        )
 
     def __getBooleanSetting(self, setting):
+        """Lit un réglage booléen dans la section du viewer."""
         return self.settings.getboolean(self.settingsSection(), setting)
 
     def __setBooleanSetting(self, setting, booleanValue):
+        """Écrit un réglage booléen dans la section du viewer."""
         self.settings.setboolean(self.settingsSection(), setting, booleanValue)
 
 
 class SortableViewerMixin(object):
-    """ Une visionneuse triable. C'est une classe mixin.
-
-    Gère l'affichage du tri par colonne dans un Treeview.
-    """
+    """Gère le trieur métier, ses paramètres et ses notifications."""
 
     def __init__(self, *args, **kwargs):
-        log.debug("SortableViewerMixin.__init__ : initialisation d'une visionneuse triable.")
+        """Prépare le cache et le sujet PubSub avant la construction du viewer."""
         self._sortUICommands = []
+        self._sortEventTopic = None
         super().__init__(*args, **kwargs)
-        log.debug("SortableViewerMixin initialisée !")
 
     def isSortable(self):
-        """
-        Retourne True si le visualiseur est triable.
-
-        Returns:
-            bool: Un booléen indiquant si le visualiseur est triable.
-        """
+        """Indique que le viewer dispose d’un trieur métier."""
         return True
 
     def registerPresentationObservers(self):
-        """
-        Enregistrer et renvoyer la présentation aux abonnés observateurs.
-        """
-        # if hasattr(super(), "presentation") or hasattr(self, "presentation"):
+        """Enregistre le tri via le registre PubSub de basetk.Viewer."""
+        if self._detached:
+            return
         super().registerPresentationObservers()
-        pub.subscribe(self.onSortOrderChanged,
-                      self.presentation().sortEventType())
+        topic = self.presentation().sortEventType()
+        if self._sortEventTopic != topic:
+            if self._sortEventTopic is not None:
+                self._unsubscribe(self.onSortOrderChanged, self._sortEventTopic)
+            self._subscribe(self.onSortOrderChanged, topic)
+            self._sortEventTopic = topic
 
     def detach(self):
-        """
-        Détacher le visualiseur.
-
-        Arrête les ressources de rafraîchissement secondaire et minutaire
-        si elles existent. Si une erreur survient lors de l'arrêt,
-        elle est journalisée.
-
-        ### Explication de la Méthode detach
-
-        - **Arrêt des Ressources**: La méthode detach arrête les ressources de
-                                    rafraîchissement secondaire (secondRefresher)
-                                    et minutaire (minuteRefresher) si elles existent.
-                                    Ces ressources sont utilisées
-                                    pour mettre à jour automatiquement la vue
-                                    lorsque certaines actions ont lieu.
-        - **Journalisation d'Erreurs**: Si une erreur survient lors de l'arrêt
-                                        des ressources, elle est journalisée
-                                        avec log.exception().
-        - **Appel Parent**: La méthode appelle le méthode parent detach()
-                            pour terminer les actions spécifiques de la classe mixin.
-        - **Unabonnement aux Événements**: L'événement onSortOrderChanged du
-                                           présentateur est abonné,
-                                           ce qui signifie que
-                                           lorsque l'ordre de tri change,
-                                           la vue est rafraîchie et
-                                           le sélectionnement est mis à jour.
-
-        Cette méthode assure que les ressources de rafraîchissement sont
-        correctement arrêtées avant de fermer la visionneuse,
-        réduisant ainsi les coûts d'énergie et garantissant une performance stable.
-
-        Returns:
-            None
-        """
-        try:
-            if self.secondRefresher is not None:
-                self.secondRefresher.stop()
-        except Exception:
-            log.exception("Impossible d'arrêter secondRefresher")
-
-        try:
-            if self.minuteRefresher is not None:
-                self.minuteRefresher.stop()
-        except Exception:
-            log.exception("Impossible d'arrêter minuteRefresher")
+        """Désabonne le tri avant la libération de la présentation par Viewer."""
+        if self._sortEventTopic is not None:
+            self._unsubscribe(self.onSortOrderChanged, self._sortEventTopic)
+            self._sortEventTopic = None
+        # Les refreshers appartiennent aux viewers qui les ont créés.
         super().detach()
-        pub.unsubscribe(self.onSortOrderChanged,
-                        self.presentation().sortEventType())
 
     def onSortOrderChanged(self, sender):
-        """
-        Gestionnaire d'événement qui se déclenche lorsque le tri du modèle de données est modifié.
-
-        Args:
-            sender (EventSender) : L'objet qui a déclenché l'événement.
-
-        Returns:
-            None
-        """
-        # Vérifier si l'événement provient du modèle de données
-        if sender == self.presentation():
-            # Rafraîchir la vue et mettre à jour le sélectionnement
-            self.refresh()
+        """Rafraîchit uniquement le viewer propriétaire de ce trieur."""
+        if self._detached or sender is not self.presentation():
+            return
+        self.refresh()
+        if not self.isRefreshSuspended():
             self.updateSelection(sendViewerStatusEvent=False)
-            self.sendViewerStatusEvent()
+        self.sendViewerStatusEvent()
 
     def createSorter(self, presentation):
-        """
-        Crée un tri de la présentation.
-
-        Args:
-            presentation: Présentation à trier.
-
-        Returns:
-            Sorter: Un objet de tri.
-        """
+        """Construit le trieur du viewer autour de la présentation filtrée."""
         return self.SorterClass(presentation, **self.sorterOptions())
 
     def sorterOptions(self):
-        """
-        Retourne les options de tri.
-
-        Returns:
-            dict: Un dictionnaire contenant les options de tri.
-        """
-        return dict(sortBy=self.sortKey(),
-                    sortCaseSensitive=self.isSortCaseSensitive())
+        """Retourne les paramètres de tri transmis au modèle."""
+        return dict(
+            sortBy=self.sortKey(), sortCaseSensitive=self.isSortCaseSensitive()
+        )
 
     def sortBy(self, sortKey):
-        """
-        Trier par mot-clé.
-
-        Args:
-            sortKey : Mot-clé pour définir le tri.
-
-        Returns:
-            None
-        """
+        """Modifie le critère de tri et persiste les clés résultantes."""
         self.presentation().sortBy(sortKey)
-        self.settings.set(self.settingsSection(), "sortby", str(self.presentation().sortKeys()))
+        self.settings.set(
+            self.settingsSection(),
+            "sortby",
+            str(self.presentation().sortKeys()),
+        )
 
-    def isSortedBy(self, sortKey) -> bool:
-        """
-        Vérifie si le modèle de données est trié par un certain mot-clé.
-
-        Args:
-            sortKey (str) : Le mot-clé utilisé pour définir le tri.
-
-        Returns:
-            bool: True si le modèle est trié par sortKey, False sinon.
-        """
-        # if hasattr(self.presentation(), "isSortedBy"):
-        #     return self.presentation().isSortedBy(sortKey)
-        presentation_obj = self.presentation()
-        # log.debug(f"SortableViewerMixin.isSortBy : Type de presentation_ob: {type(presentation_obj)}")  # Attendu: NoteSorter
-        log.debug(f"SortableViewerMixin.isSortBy : self.presentation(): {presentation_obj} pour self={self.__class__.__name__}.")
-        if hasattr(presentation_obj, "sortKeys"):
-            # sortKeys = self.presentation().sortKeys()
-            sortKeys = presentation_obj.sortKeys()
-            # return sortKeys and (sortKeys[0] == sortKey or sortKeys[0] == "-" + sortKey)
-            result_isSortBy = sortKeys and (sortKeys[0] == sortKey or sortKeys[0] == "-" + sortKey)
-            return result_isSortBy
-        else:
-            return False
+    def isSortedBy(self, sortKey):
+        """Teste la clé principale, indépendamment du sens du tri."""
+        sortKeys = getattr(self.presentation(), "sortKeys", None)
+        keys = sortKeys() if callable(sortKeys) else ()
+        return bool(keys and keys[0] in (sortKey, "-" + sortKey))
 
     def sortKey(self):
-        """
-        Récupère et retourne les clés de tri actuelles depuis les paramètres de configuration.
-
-        Cette méthode lit la valeur du paramètre 'sortby' dans la section de settings
-        de la visionneuse et l'évalue pour convertir la chaîne de caractères en objet Python.
-
-        Returns:
-            list: Une liste de clés de tri (ex : ['subject'] ou ['-description', 'subject']).
-                  Le préfixe '-' indique un tri décroissant.
-
-        Example :
-            >>> viewer.sortKey()
-            ['subject']
-            >>> viewer.sortKey()
-            ['-description', 'subject']
-        """
-        return eval(self.settings.get(self.settingsSection(), "sortby"))
+        """Retourne les clés persistées, sans eval(), ou le tri par sujet."""
+        return _readSortKeys(self.settings, self.settingsSection(), ["subject"])
 
     def isSortOrderAscending(self):
-        """
-        Détermine si l'ordre de tri actuel est ascendant.
-
-        Cette méthode vérifie la première clé de tri de la présentation.
-        Si la clé commence par '-', le tri est décroissant, sinon il est ascendant.
-
-        Returns:
-            bool: True si le tri est ascendant, False s'il est décroissant
-                  ou si aucune clé de tri n'est définie.
-
-        Example :
-            >>> viewer.isSortOrderAscending()
-            True  # Tri ascendant (ex : ['subject'])
-            >>> viewer.isSortOrderAscending()
-            False  # Tri décroissant (ex : ['-subject'])
-        """
-        sortKeys = self.presentation().sortKeys()
-        return sortKeys and not sortKeys[0].startswith("-")
+        """Retourne un booléen ; False si aucune clé principale n'existe."""
+        sortKeys = getattr(self.presentation(), "sortKeys", None)
+        keys = sortKeys() if callable(sortKeys) else ()
+        return bool(keys and not keys[0].startswith("-"))
 
     def setSortOrderAscending(self, ascending=True):
-        """
-        Définie l'ordre de tri actuel comme ascendant selon la valeur de ascending.
-
-        Règle la présentation et les mots clés de réglage.
-
-        Args:
-            ascending: Un booléen pour indiquer si ascendant ou non.
-        """
+        """Applique le sens de tri puis mémorise les clés résultantes."""
         self.presentation().sortAscending(ascending)
-        self.settings.set(self.settingsSection(), "sortby", str(self.presentation().sortKeys()))
+        self.settings.set(
+            self.settingsSection(),
+            "sortby",
+            str(self.presentation().sortKeys()),
+        )
 
     def isSortCaseSensitive(self):
-        """
-        Détermine si le tri est sensible à la casse.
-
-        Cette méthode lit le paramètre 'sortcasesensitive' depuis les paramètres
-        de configuration de la visionneuse.
-
-        Returns:
-            bool: True si le tri est sensible à la casse, False sinon.
-
-        Example :
-            >>> viewer.isSortCaseSensitive()
-            True
-            >>> viewer.isSortCaseSensitive()
-            False
-        """
-        return self.settings.getboolean(self.settingsSection(), "sortcasesensitive")
+        """Lit le réglage de sensibilité à la casse."""
+        return self.settings.getboolean(
+            self.settingsSection(), "sortcasesensitive"
+        )
 
     def setSortCaseSensitive(self, sortCaseSensitive=True):
-        """
-        Définit si le tri doit être sensible à la casse.
-
-        Cette méthode met à jour le paramètre de configuration et la présentation
-        pour appliquer le nouveau paramètre de sensibilité à la casse.
-
-        Args:
-            sortCaseSensitive (bool) : True pour un tri sensible à la casse,
-                                       False pour un tri insensible à la casse.
-                                       Par défaut True.
-
-        Returns:
-            None
-
-        Example :
-            >>> viewer.setSortCaseSensitive(True)
-            >>> viewer.setSortCaseSensitive(False)
-        """
-        self.settings.set(self.settingsSection(), "sortcasesensitive",
-                          str(sortCaseSensitive))
+        """Applique et persiste la sensibilité à la casse."""
+        self.settings.set(
+            self.settingsSection(), "sortcasesensitive", str(sortCaseSensitive)
+        )
         self.presentation().sortCaseSensitive(sortCaseSensitive)
 
     def getSortUICommands(self):
-        """
-        Retourne les commandes d'interface utilisateur pour le tri.
-
-        Cette méthode récupère les commandes d'interface utilisateur liées au tri.
-        Si les commandes n'ont pas encore été créées, elles sont générées via
-        createSortUICommands().
-
-        Returns:
-            list: Une liste de commandes d'interface utilisateur pour le tri.
-        """
+        """Retourne les commandes de tri, construites à la première demande."""
         if not self._sortUICommands:
             self.createSortUICommands()
         return self._sortUICommands
 
     def createSortUICommands(self):
-        """
-        Crée les commandes d'interface utilisateur pour le tri.
-
-        Cette méthode combine les commandes liées à l'ordre de tri et celles liées aux critères de tri.
-        Elle appelle createSortOrderUICommands() pour obtenir les commandes de tri par ordre,
-        puis createSortByUICommands() pour obtenir les commandes de tri par critère.
-
-        Si des commandes de tri par critère sont présentes, une commande None est ajoutée avant ces dernières
-        dans la liste finale.
-
-        Returns:
-            list: Une liste comprenant les commandes d'interface utilisateur pour le tri.
-        """
+        """(Re)Create the UICommands for sorting. These UICommands are put
+        in the View->Sort menu and are used when the user clicks a column
+        header."""
         self._sortUICommands = self.createSortOrderUICommands()
         sortByCommands = self.createSortByUICommands()
         if sortByCommands:
-            self._sortUICommands.append(None)
+            self._sortUICommands.append(None)  # Separator
             self._sortUICommands.extend(sortByCommands)
 
-
     def createSortOrderUICommands(self):
-        """
-        Crée les commandes d'interface utilisateur pour l'ordre de tri.
-
-        Cette méthode crée deux commandes :
-        - ViewerSortOrderCommand pour définir l'ordre parmi les options d'affichage disponibles.
-        - ViewerSortCaseSensitive pour définir si le tri doit être sensible à la casse ou non.
-
-        Returns:
-            list: Une liste comprenant les commandes d'interface utilisateur de l'ordre de tri.
-        """
-        return [uicommand.ViewerSortOrderCommand(viewer=self),
-                uicommand.ViewerSortCaseSensitive(viewer=self)]
+        """Create the UICommands for changing sort order, like ascending/
+        descending, and match case."""
+        return [
+            uicommand.ViewerSortOrderCommand(viewer=self),
+            uicommand.ViewerSortCaseSensitive(viewer=self),
+        ]
 
     def createSortByUICommands(self):
-        """
-        Crée les commandes d'interface utilisateur pour trier par critère.
-
-        Cette méthode crée des commandes pour chaque critère de tri défini, y compris :
-        - "subject" (sujet)
-        - "description" (description)
-        - "creationDateTime" (date de création)
-        - "modificationDateTime" (date de modification)
-
-        Chaque commande est liée à un paramètre 'value' qui identifie le critère de tri,
-        et un 'menuText' qui définit l'affichage dans l'interface utilisateur.
-
-        Returns:
-            list: Une liste des commandes d'interface utilisateur pour trier par critère.
-        """
+        """Create the UICommands for changing what the items are sorted by,
+        i.e. the columns."""
         return [
             uicommand.ViewerSortByCommand(
                 viewer=self,
@@ -817,59 +514,74 @@ class SortableViewerMixin(object):
 
 
 class SortableViewerForEffortMixin(SortableViewerMixin):
+    """Limite le tri des efforts à leur période, dans les deux sens."""
+
     def createSortOrderUICommands(self):
+        """Create the UICommands for changing sort order. The only
+        option for efforts is ascending/descending at the moment."""
         return [uicommand.ViewerSortOrderCommand(viewer=self)]
 
     def createSortByUICommands(self):
+        """Create the UICommands for changing what the items are sorted by,
+        i.e. the columns. Currently, effort is always sorted by period."""
         return []
 
     def sortKey(self):
-        return ["-period"]
+        """Les efforts restent triés par période, avec le sens mémorisé."""
+        keys = _readSortKeys(self.settings, self.settingsSection(), ["-period"])
+        return [keys[0]] if keys[0] in ("period", "-period") else ["-period"]
+
+    def createSorter(self, presentation):
+        """Rétablit le sens car EffortSorter impose initialement -period."""
+        sorter = super().createSorter(presentation)
+        sorter.sortAscending(self.sortKey()[0] == "period")
+        return sorter
 
 
 class ManualOrderingMixin(object):
+    """Ajoute le critère de tri manuel et ses métadonnées graphiques."""
+
     def __init__(self, *args, **kwargs):
-        log.debug("ManualOrderingMixin.__init__ : initialisation de l'ordre manuel.")
+        """Enregistre l'icône d'ordre manuel avant la création du registre."""
+        _registerViewerImage(self, "sort")
         super().__init__(*args, **kwargs)
-        log.debug("ManualOrderingMixin initialisée.")
 
     def createSortByUICommands(self):
-        """
-        Crée les commandes d'interface utilisateur pour trier par critère.
-
-        Cette méthode crée des commandes pour chaque critère de tri défini et
-        ajoute en début de liste l'ordre manuel.
-
-        Returns:
-            list: Une liste des commandes d'interface utilisateur pour trier par critère.
-        """
+        """Compose les critères de tri disponibles pour ce type de viewer."""
         return [
             uicommand.ViewerSortByCommand(
                 viewer=self,
                 value="ordering",
                 menuText=_("&Manual ordering"),
-                helpText=self.sortByOrderingHelpText
-            )] + super(ManualOrderingMixin, self).createSortByUICommands()
+                helpText=self.sortByOrderingHelpText,
+            )
+        ] + super().createSortByUICommands()
 
     def orderingImageIndices(self, item):
-        # TODO : Tkinter ne gère pas les images d'icônes de la même manière que wx,
-        # donc cette méthode doit être adaptée dans les implémentations concrètes
-        # du viewer si nécessaire. Ici, on peut retourner une valeur par défaut.
-        return {}
+        """Retourne l'indice de l'icône de réordonnancement pour les deux états."""
+        index = self.imageIndex.get("sort", -1)
+        return {_IMAGE_NORMAL: index, _IMAGE_EXPANDED: index}
 
 
-class SortableViewerForCategoriesMixin(ManualOrderingMixin, SortableViewerMixin):
+class SortableViewerForCategoriesMixin(
+    ManualOrderingMixin, SortableViewerMixin
+):
+    """Spécialise les commandes de tri pour les catégories."""
+
     sortBySubjectHelpText = _("Sort categories by subject")
     sortByDescriptionHelpText = _("Sort categories by description")
     sortByCreationDateTimeHelpText = _("Sort categories by creation date")
-    sortByModificationDateTimeHelpText = _("Sort categories by last modification date")
+    sortByModificationDateTimeHelpText = _(
+        "Sort categories by last modification date"
+    )
     sortByOrderingHelpText = _("Sort categories manually")
 
 
 class SortableViewerForCategorizablesMixin(SortableViewerMixin):
-    """ Mixin class to create uiCommands for sorting categorizables. """
+    """Ajoute le tri par catégorie aux critères communs."""
 
     def createSortByUICommands(self):
+        """Compose les critères de tri disponibles pour ce type de viewer."""
         commands = super().createSortByUICommands()
         commands.append(
             uicommand.ViewerSortByCommand(
@@ -883,6 +595,8 @@ class SortableViewerForCategorizablesMixin(SortableViewerMixin):
 
 
 class SortableViewerForAttachmentsMixin(SortableViewerForCategorizablesMixin):
+    """Spécialise les commandes de tri pour les pièces jointes."""
+
     sortBySubjectHelpText = _("Sort attachments by subject")
     sortByDescriptionHelpText = _("Sort attachments by description")
     sortByCategoryHelpText = _("Sort attachments by category")
@@ -895,10 +609,8 @@ class SortableViewerForAttachmentsMixin(SortableViewerForCategorizablesMixin):
 class SortableViewerForNotesMixin(
     ManualOrderingMixin, SortableViewerForCategorizablesMixin
 ):
-    """
-     Gère l'affichage du tri par colonne dans un Treeview spécifique aux notes.
+    """Spécialise le tri des notes et leur ordre manuel."""
 
-    """
     sortBySubjectHelpText = _("Sort notes by subject")
     sortByDescriptionHelpText = _("Sort notes by description")
     sortByCategoryHelpText = _("Sort notes by category")
@@ -912,22 +624,27 @@ class SortableViewerForNotesMixin(
 class SortableViewerForTasksMixin(
     ManualOrderingMixin, SortableViewerForCategorizablesMixin
 ):
-    """
-    Gère l'affichage du tri par colonne dans un Treeview spécifique aux tâches.
-    """
+    """Ajoute les critères de tri des tâches et la priorité de statut."""
+
     SorterClass = task.sorter.Sorter
     sortBySubjectHelpText = _("Sort tasks by subject")
     sortByDescriptionHelpText = _("Sort tasks by description")
     sortByCategoryHelpText = _("Sort tasks by category")
     sortByCreationDateTimeHelpText = _("Sort tasks by creation date")
-    sortByModificationDateTimeHelpText = _("Sort tasks by last modification date")
+    sortByModificationDateTimeHelpText = _(
+        "Sort tasks by last modification date"
+    )
     sortByOrderingHelpText = _("Sort tasks manually")
 
     def __init__(self, *args, **kwargs):
+        """Initialise l’état du mixin avant de poursuivre la MRO."""
         self.__sortKeyUnchangedCount = 0
         super().__init__(*args, **kwargs)
 
     def sortBy(self, sortKey):
+        # If the user clicks the same column for the third time, toggle
+        # the SortyByTaskStatusFirst setting:
+        """Inverse la priorité du statut tous les deux clics répétés sur le même critère."""
         if self.isSortedBy(sortKey):
             self.__sortKeyUnchangedCount += 1
         else:
@@ -938,11 +655,13 @@ class SortableViewerForTasksMixin(
         super().sortBy(sortKey)
 
     def isSortByTaskStatusFirst(self):
+        """Lit le réglage de priorité du statut des tâches."""
         return self.settings.getboolean(
             self.settingsSection(), "sortbystatusfirst"
         )
 
     def setSortByTaskStatusFirst(self, sortByTaskStatusFirst):
+        """Applique et persiste le tri prioritaire par statut."""
         self.settings.set(
             self.settingsSection(),
             "sortbystatusfirst",
@@ -951,26 +670,23 @@ class SortableViewerForTasksMixin(
         self.presentation().sortByTaskStatusFirst(sortByTaskStatusFirst)
 
     def sorterOptions(self):
+        """Retourne les paramètres de tri transmis au modèle."""
         options = super().sorterOptions()
-        options.update(treeMode=self.isTreeViewer(),
-                       sortByTaskStatusFirst=self.isSortByTaskStatusFirst())
+        options.update(
+            treeMode=self.isTreeViewer(),
+            sortByTaskStatusFirst=self.isSortByTaskStatusFirst(),
+        )
         return options
 
     def createSortOrderUICommands(self):
+        """Construit les commandes de sens et options de tri."""
         commands = super().createSortOrderUICommands()
         commands.append(uicommand.ViewerSortByTaskStatusFirst(viewer=self))
         return commands
 
     def createSortByUICommands(self):
+        """Compose les critères de tri disponibles pour ce type de viewer."""
         commands = super().createSortByUICommands()
-        dependsOnEffortFeature = [
-            "budget",
-            "timeSpent",
-            "budgetLeft",
-            "hourlyFee",
-            "fixedFee",
-            "revenue",
-        ]
         for menuText, helpText, value in [
             (
                 _("&Planned start date"),
@@ -1013,168 +729,181 @@ class SortableViewerForTasksMixin(
                 "reminder",
             ),
         ]:
-            if value not in dependsOnEffortFeature or (
-                value in dependsOnEffortFeature
-            ):
-                commands.append(
-                    uicommand.ViewerSortByCommand(
-                        viewer=self,
-                        value=value,
-                        menuText=menuText,
-                        helpText=helpText,
-                    )
-                )
+            commands.append(uicommand.ViewerSortByCommand(
+                viewer=self, value=value, menuText=menuText, helpText=helpText,
+            ))
         return commands
 
 
 class AttachmentDropTargetMixin(object):
-    """ Classe Mixin pour les téléspectateurs qui sont des cibles de dépôt
-    pour les pièces jointes (attachments).
-
-    Propose une interface pour ajouter des pièces jointes à un élément.
-    """
-    # Cette classe AttachmentDropTargetMixin est un mixin utilisé dans les
-    # classes de visualisation de documents (par exemple, NoteTreeview ou TaskTreeview)
-    # pour gérer les téléspectateurs qui sont des cibles de dépôt
-    # pour les pièces jointes (attachments).
-    # Voici une explication détaillée du contenu de cette classe et de son utilité :
-    #
-    # L'utilisation du mixin AttachmentDropTargetMixin permet de centraliser
-    # le code relatif au dépôt de pièces jointes dans une classe unique,
-    # ce qui facilite la maintenance et l'extension du code.
+    """Connecte les dépôts externes aux commandes métier et aux éditeurs Tk."""
 
     def widgetCreationKeywordArguments(self):
-        """ Retourne les arguments de création du widget.
-
-        La méthode widgetCreationKeywordArguments est utilisée
-        pour fournir les arguments de création
-        pour les widgets qui sont utilisés dans la vue.
-        Cela peut inclure des options spécifiques comme des icônes personnalisées.
-        """
+        """Transmet les callbacks métier aux contrôles list/tree compatibles."""
         kwargs = super().widgetCreationKeywordArguments()
-        # Tkinter ne gère pas les événements de glisser-déposer de la même manière que wx,
-        # donc les gestionnaires d'événements doivent être liés directement aux widgets.
-        # On garde les noms de méthodes pour la compatibilité, mais elles seront appelées
-        # par des bindings Tkinter.
+        kwargs.update(onDropURL=self.onDropURL, onDropFiles=self.onDropFiles,
+                      onDropMail=self.onDropMail)
         return kwargs
 
     def _addAttachments(self, attachments, item, **itemDialogKwargs):
-        """
-        Ajouter des pièces jointes. Si l'élément fait référence à un objet de domaine existant,
-        ajoutez les pièces jointes à cet objet. Si l'élément est None, utilisez le
-        newItemDialog pour créer un nouvel objet de domaine et ajouter les pièces jointes
-        à ce nouvel objet.
-
-        La méthode _addAttachments est appelée lorsqu'une pièce jointe
-        est déposée sur un élément.
-        Elle gère le processus de création ou d'ajout des pièces jointes
-        en fonction du type d'élément (item) et des paramètres spécifiques.
-        """
-        print(f"mixin.AttachmentDropTargetMixin._addAttachments : 📌 [DEBUG] Ajout des attachements : {attachments}")
+        """Ajoute les pièces jointes via une commande annulable, ou crée un item."""
+        attachments = list(attachments)
+        if not attachments:
+            return False
+        if getattr(self, "_detached", False):
+            return False
+        log.debug("Dépôt de %d pièce(s) jointe(s) sur %s", len(attachments), type(item).__name__)
         if item is None:
-            itemDialogKwargs["subject"] = attachments[0].subject()
-            if self.settings.get(
-                "view", "defaultplannedstartdatetime"
-            ).startswith("preset"):
-                itemDialogKwargs["plannedStartDateTime"] = (
-                    task.Task.suggestedPlannedStartDateTime()
-                )
-            if self.settings.get("view", "defaultduedatetime").startswith(
-                "preset"
-            ):
-                itemDialogKwargs["dueDateTime"] = (
-                    task.Task.suggestedDueDateTime()
-                )
-            if self.settings.get(
-                "view", "defaultactualstartdatetime"
-            ).startswith("preset"):
-                itemDialogKwargs["actualStartDateTime"] = (
-                    task.Task.suggestedActualStartDateTime()
-                )
-            if self.settings.get(
-                "view", "defaultcompletiondatetime"
-            ).startswith("preset"):
-                itemDialogKwargs["completionDateTime"] = (
-                    task.Task.suggestedCompletionDateTime()
-                )
-            if self.settings.get("view", "defaultreminderdatetime").startswith(
-                "preset"
-            ):
-                itemDialogKwargs["reminder"] = (
-                    task.Task.suggestedReminderDateTime()
-                )
-            newItemDialog = self.newItemDialog(
-                bitmap="new", attachments=attachments, **itemDialogKwargs
-            )
-            newItemDialog.Show()
+            if "subject" not in itemDialogKwargs:
+                itemDialogKwargs["subject"] = attachments[0].subject()
+            # Les valeurs de dates Task ne doivent pas polluer les notes/catégories.
+            if issubclass(self.newItemCommandClass(), command.NewTaskCommand):
+                self._setDefaultTaskDates(itemDialogKwargs)
+            dialog = self.newItemDialog(bitmap="new", attachments=attachments, **itemDialogKwargs)
+            return _showEditor(dialog)
+        command.AddAttachmentCommand(self.presentation(), [item], attachments=attachments).do()
+        # La commande est déjà exécutée : un défaut d'éditeur ne doit pas faire
+        # croire au backend DnD que le dépôt a échoué et provoquer un doublon.
+        try:
+            self._openItemEditorOnAttachmentsTab(item, attachments)
+        except Exception:
+            log.exception("Pièces jointes ajoutées, mais ouverture de l'éditeur impossible")
+        return True
+
+    def _openItemEditorOnAttachmentsTab(self, item, newAttachments=None):
+        """Réutilise l'éditeur du propriétaire et ouvre celui des nouveaux fichiers.
+
+        Import local : editor importe lui-même des viewers. Les fenêtres sont
+        parcourues depuis la racine Tk, et non uniquement depuis ce panneau.
+        """
+        from taskcoachlib.guitk.dialog import editor
+        from taskcoachlib.domain import note
+
+        if isinstance(item, task.Task):
+            editorClass, container = editor.TaskEditor, self.taskFile.tasks()
+        elif isinstance(item, category.Category):
+            editorClass, container = editor.CategoryEditor, self.taskFile.categories()
+        elif isinstance(item, note.Note):
+            editorClass, container = editor.NoteEditor, self.taskFile.notes()
         else:
-            addAttachment = command.AddAttachmentCommand(self.presentation(),
-                                                         [item], attachments=attachments)
-            addAttachment.do()
+            return None
+
+        root = self.winfo_toplevel()
+        while root.master is not None:
+            root = root.master.winfo_toplevel()
+        itemEditor = next((window for window in _topLevelWindows(root)
+                           if isinstance(window, editorClass)
+                           and any(obj is item for obj in getattr(window, "_items", ()))), None)
+        if itemEditor is None:
+            itemEditor = editorClass(self.winfo_toplevel(), [item], self.settings,
+                                     container, self.taskFile, bitmap="edit", columnName="attachments")
+        if not _showEditor(itemEditor):
+            return None
+        # L'éditeur programme déjà son focus initial via after(0). Attendre
+        # after_idle évite de voir cette sélection écraser celle du dépôt.
+        attachments = list(newAttachments or ())
+
+        def finishOpeningEditors():
+            """Sélectionne la page, puis ouvre si nécessaire l'éditeur enfant."""
+            try:
+                if not itemEditor.winfo_exists():
+                    return
+                interior = getattr(itemEditor, "_interior", None)
+                if interior is not None:
+                    for page in interior.winfo_children():
+                        if getattr(page, "pageName", None) == "attachments":
+                            interior.select(page)
+                            break
+                    else:
+                        interior.setFocus("attachments")
+                if attachments:
+                    child = editor.AttachmentEditor(
+                        itemEditor, attachments, self.settings,
+                        attachment.AttachmentList(item.attachments()), self.taskFile,
+                        bitmap="edit", columnName="subject",
+                    )
+                    _showEditor(child)
+            except Exception:
+                log.exception("Impossible de terminer l'ouverture des éditeurs après le dépôt")
+
+        itemEditor.after_idle(finishOpeningEditors)
+        return itemEditor
 
     def onDropURL(self, item, url, **kwargs):
-        """ Cette méthode est appelée par le widget lorsqu'une URL est déposée sur un élément.
-
-        Le gestionnaire d'événement onDropURL est appelé lorsque une URL
-        est déposée sur un élément. Cela appelle la méthode _addAttachments
-        pour ajouter les pièces jointes à l'élément correspondant.
-        """
-        attachments = [attachment.URIAttachment(url)]
-        self._addAttachments(attachments, item, **kwargs)
+        """Traite une URL déjà décodée par le widget."""
+        if not url:
+            return False
+        return self._addAttachments([attachment.URIAttachment(url)], item, **kwargs)
 
     def onDropFiles(self, item, filenames, **kwargs):
-        """This method is called by the widget when one or more files
-        are dropped on an item."""
+        """Convertit fichiers et répertoires en pièces jointes appropriées."""
+        if isinstance(filenames, (str, os.PathLike)):
+            filenames = [filenames]
         attachmentBase = self.settings.get("file", "attachmentbase")
-        if attachmentBase:
-            filenames = [attachment.getRelativePath(filename, attachmentBase)
-                         for filename in filenames]
-        attachments = [attachment.FileAttachment(filename) for filename in filenames]
-        self._addAttachments(attachments, item, **kwargs)
+        attachments = []
+        for filename in filenames:
+            if not filename:
+                continue
+            filename = os.fspath(filename)
+            if os.path.isdir(filename):
+                attachments.append(attachment.URIAttachment(Path(filename).absolute().as_uri()))
+            else:
+                if attachmentBase:
+                    filename = attachment.getRelativePath(filename, attachmentBase)
+                attachments.append(attachment.FileAttachment(filename))
+        return self._addAttachments(attachments, item, **kwargs)
 
     def onDropMail(self, item, mail, **kwargs):
-        """
-        This method is called by the widget when a mail message is dropped
-        on an item.
+        """Ajoute un message fourni par le backend de messagerie.
 
-        Le gestionnaire d'événement onDropMail est appelé lorsqu'un message de
-        courrier électronique est déposé sur un élément.
-        Cela appelle la méthode _addAttachments
-        pour ajouter les pièces jointes à l'élément correspondant.
+        Un mailto: seul est une URI, pas le contenu d'un message lisible.
         """
+        if not mail:
+            return False
+        if isinstance(mail, str) and mail.lower().startswith("mailto:"):
+            return self.onDropURL(item, mail, **kwargs)
         att = attachment.MailAttachment(mail)
-        subject, content = att.read()
-        self._addAttachments([att], item, subject=subject, description=content,
-                             **kwargs)
+        if item is None:
+            subject, content = att.read()
+            kwargs.setdefault("subject", subject)
+            kwargs.setdefault("description", content)
+        return self._addAttachments([att], item, **kwargs)
+
+    def _setDefaultTaskDates(self, kwargs):
+        """Applique seulement les dates de tâche préréglées et non explicites."""
+        defaults = (
+            ("defaultplannedstartdatetime", "plannedStartDateTime", task.Task.suggestedPlannedStartDateTime),
+            ("defaultduedatetime", "dueDateTime", task.Task.suggestedDueDateTime),
+            ("defaultactualstartdatetime", "actualStartDateTime", task.Task.suggestedActualStartDateTime),
+            ("defaultcompletiondatetime", "completionDateTime", task.Task.suggestedCompletionDateTime),
+            ("defaultreminderdatetime", "reminder", task.Task.suggestedReminderDateTime),
+        )
+        for setting, key, suggested in defaults:
+            if key not in kwargs and self.settings.get("view", setting).startswith("preset"):
+                kwargs[key] = suggested()
 
 
 class NoteColumnMixin(object):
-    """
-    Propose une interface pour afficher les notes sur le côté d'un élément de la liste.
+    """Fournit les métadonnées de la colonne des notes."""
 
-    La classe NoteColumnMixin est utilisée dans les classes de visualisation
-    de notes (par exemple, NoteTreeview) pour gérer les icônes personnalisées
-    d'une colonne spécifique (note_image_indices).
-    Cela peut inclure l'ajout d'une icône spéciale pour les notes.
-    """
     def noteImageIndices(self, item):
-        # La gestion des icônes dans les Treeview de Tkinter est différente.
-        # Cette méthode devra être implémentée au cas par cas dans la
-        # classe de viewer qui l'utilise.
-        # Pour le moment, on retourne un index par défaut ou un nom d'image.
-        return "note_icon" if item.notes() else ""
+        """Retourne l'indice normal, ou -1 lorsque l'icône ne s'applique pas."""
+        return {_IMAGE_NORMAL: self.imageIndex.get("note_icon", -1) if item.notes() else -1}
+
+    def __init__(self, *args, **kwargs):
+        """Enregistre l'icône avant la construction du contrôle."""
+        _registerViewerImage(self, "note_icon")
+        super().__init__(*args, **kwargs)
 
 
 class AttachmentColumnMixin(object):
-    """
-    Propose une interface pour afficher les pièces jointes sur le côté d'un élément de la liste.
+    """Fournit les métadonnées de la colonne des pièces jointes."""
 
-    La classe AttachmentColumnMixin est utilisée dans les classes de
-    visualisation d'attachments (par exemple, TaskTreeview)
-    pour gérer les icônes personnalisées d'une colonne spécifique
-    (attachment_image_indices).
-    Cela peut inclure l'ajout d'une icône spéciale pour les pièces jointes.
-    """
     def attachmentImageIndices(self, item):
-        # Comme pour NoteColumnMixin, cette méthode doit être adaptée.
-        return "paperclip_icon" if item.attachments() else ""
+        """Retourne l'indice normal, ou -1 lorsque l'icône ne s'applique pas."""
+        return {_IMAGE_NORMAL: self.imageIndex.get("paperclip_icon", -1) if item.attachments() else -1}
+
+    def __init__(self, *args, **kwargs):
+        """Enregistre l'icône avant la construction du contrôle."""
+        _registerViewerImage(self, "paperclip_icon")
+        super().__init__(*args, **kwargs)

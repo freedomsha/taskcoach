@@ -138,13 +138,15 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def domainObjectsToView(self):
         """Retourne les objets du domaine que cette visionneuse doit afficher.
-            Doit être implémentée dans les sous-classes.
 
-            Renvoie les objets de domaine que cette visionneuse doit afficher.
-            Pour les visualiseurs globaux, cela fera partie du fichier de tâches,
-            par ex. self.taskFile.tasks(), pour les visualiseurs locaux, ce sera une liste
-            d'objets transmis au constructeur du visualiseur.
-            À implémenter."""
+        Doit être implémentée dans les sous-classes.
+
+        Renvoie les objets de domaine que cette visionneuse doit afficher.
+        Pour les visualiseurs globaux, cela fera partie du fichier de tâches,
+        par ex. self.taskFile.tasks(), pour les visualiseurs locaux, ce sera une liste
+        d'objets transmis au constructeur du visualiseur.
+
+        À implémenter."""
         raise NotImplementedError
 
     def registerPresentationObservers(self):
@@ -232,12 +234,12 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def statusMessages(self):
         """
-            Retourne les messages de statut.
+        Retourne les messages de statut.
 
-            Returns:
-                tuple: Un tuple contenant les messages de statut.
-            """
-        return ('', '')
+        Returns:
+            tuple: Un tuple contenant les messages de statut.
+        """
+        return '', ''
 
     def title(self):
         """Retourne le titre actuel de la visionneuse."""
@@ -832,7 +834,16 @@ class Viewer(tk.Frame, patterns.Observer):
     def editItemDialog(self, items, bitmap, columnName='', items_are_new=False):
         """Ouvre la fenêtre d'édition pour un item."""
         Editor = self.itemEditorClass()
-        return Editor(self.winfo_toplevel(), items, self.settings, self.presentation(), self.taskFile, bitmap=bitmap, columnName=columnName, items_are_new=items_are_new)
+        return Editor(
+            self.winfo_toplevel(),
+            items,
+            self.settings,
+            self.presentation(),
+            self.taskFile,
+            bitmap=bitmap,
+            columnName=columnName,
+            items_are_new=items_are_new
+        )
 
     def itemEditorClass(self):
         """Retourne la classe d’éditeur métier à définir dans la sous-classe."""
@@ -1416,30 +1427,30 @@ class ViewerWithColumns(Viewer):
 
     def hideColumn(self, visibleColumnIndex):
         """
-            Masque une colonne visible par son index.
+        Masque une colonne visible par son index.
 
-            Args:
-                visibleColumnIndex (int): L'index de la colonne à masquer.
-            """
+        Args:
+            visibleColumnIndex (int): L'index de la colonne à masquer.
+        """
         column = self.visibleColumns()[visibleColumnIndex]
         self.showColumn(column, show=False)
 
     def columns(self):
         """
-            Retourne toutes les colonnes disponibles dans la visionneuse.
+        Retourne toutes les colonnes disponibles dans la visionneuse.
 
-            Returns :
-                (list) : Liste des colonnes.
-            """
+        Returns :
+            (list) : Liste des colonnes.
+        """
         return self._columns
 
     def selectableColumns(self):
         """
-            Retourne les colonnes sélectionnables.
+        Retourne les colonnes sélectionnables.
 
-            Returns :
-                (list) : Liste des colonnes sélectionnables.
-            """
+        Returns :
+            (list) : Liste des colonnes sélectionnables.
+        """
         return self._columns
 
     def isVisibleColumnByName(self, columnName):
@@ -1463,11 +1474,11 @@ class ViewerWithColumns(Viewer):
 
     def hideableColumns(self):
         """
-            Retourne les colonnes qui peuvent être masquées.
+        Retourne les colonnes qui peuvent être masquées.
 
-            Returns :
-                Liste des colonnes masquables.
-            """
+        Returns :
+            Liste des colonnes masquables.
+        """
         return [column for column in self._columns if column.name() not in self.settings.getlist(self.settingsSection(), 'columnsalwaysvisible')]
 
     def isHideableColumn(self, visibleColumnIndex):
@@ -1478,26 +1489,26 @@ class ViewerWithColumns(Viewer):
 
     def getColumnWidth(self, columnName):
         """
-            Retourne la largeur d'une colonne recherchée par son nom.
+        Retourne la largeur d'une colonne recherchée par son nom.
 
-            Args:
-                columnName (str): Le nom de la colonne.
+        Args:
+            columnName (str): Le nom de la colonne.
 
-            Returns:
-                (int): La largeur de la colonne.
-            """
+        Returns:
+            (int): La largeur de la colonne.
+        """
         columnWidths = self.settings.getdict(self.settingsSection(), 'columnwidths')
         defaultWidth = 28 if columnName == 'ordering' else 100
         return columnWidths.get(columnName, defaultWidth)
 
     def onResizeColumn(self, column, width):
         """
-            Gère le redimensionnement d'une colonne et met à jour les paramètres.
+        Gère le redimensionnement d'une colonne et met à jour les paramètres.
 
-            Args:
-                column: La colonne redimensionnée.
-                width (int): La nouvelle largeur de la colonne.
-            """
+        Args:
+            column: La colonne redimensionnée.
+            width (int): La nouvelle largeur de la colonne.
+        """
         columnWidths = self.settings.getdict(self.settingsSection(), 'columnwidths')
         columnWidths[column.name()] = width
         self.settings.setdict(self.settingsSection(), 'columnwidths', columnWidths)
@@ -1572,27 +1583,27 @@ class ViewerWithColumns(Viewer):
 
     def renderCategories(self, item):
         """
-            Rendre les catégories associées à un élément donné.
+        Rendre les catégories associées à un élément donné.
 
-            Args :
-                item : L'élément dont on veut afficher les catégories.
+        Args :
+            item : L'élément dont on veut afficher les catégories.
 
-            Returns :
-                (str) : Une chaîne contenant les catégories de l'élément.
-            """
+        Returns :
+            (str) : Une chaîne contenant les catégories de l'élément.
+        """
         return self.renderSubjectsOfRelatedItems(item, item.categories)
 
     def renderSubjectsOfRelatedItems(self, item, getItems):
         """
-            Rendre les sujets des éléments liés (catégories ou autres relations).
+        Rendre les sujets des éléments liés (catégories ou autres relations).
 
-            Args :
-                item : L'élément pour lequel on veut afficher les sujets liés.
-                getItems : (callable) Fonction pour récupérer les éléments liés.
+        Args :
+            item : L'élément pour lequel on veut afficher les sujets liés.
+            getItems : (callable) Fonction pour récupérer les éléments liés.
 
-            Returns :
-                (str) : Une chaîne des sujets des éléments liés.
-            """
+        Returns :
+            (str) : Une chaîne des sujets des éléments liés.
+        """
         subjects = []
         ownItems = getItems(recursive=False)
         if ownItems:
@@ -1607,14 +1618,14 @@ class ViewerWithColumns(Viewer):
     @staticmethod
     def renderSubjects(items):
         """
-            Rendre les sujets d'une liste d'éléments.
+        Rendre les sujets d'une liste d'éléments.
 
-            Args :
-                items : Liste des éléments dont on veut obtenir les sujets.
+        Args :
+            items : Liste des éléments dont on veut obtenir les sujets.
 
-            Returns :
-                (str) : Une chaîne contenant les sujets des éléments, triés par ordre alphabétique.
-            """
+        Returns :
+            (str) : Une chaîne contenant les sujets des éléments, triés par ordre alphabétique.
+        """
         subjects = [item.subject(recursive=True) for item in items]
         return ', '.join(sorted(subjects))
 

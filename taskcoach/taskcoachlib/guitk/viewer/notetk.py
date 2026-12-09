@@ -638,11 +638,13 @@ class BaseNoteViewer(mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
     # def newItemDialog(self, *args: Any, **kwargs: Any) -> dialog.editor.NoteEditor:
     #     # AttributeError: cannot access submodule 'editor' of module 'taskcoachlib.guitk.dialog' (most likely due to a circular import)
     def newItemDialog(self, *args: Any, **kwargs: Any):  # Comme wxpython
+        """Crée une note avec les catégories actuellement filtrées."""
         from taskcoachlib.guitk.dialog.editor import NoteEditor
 
         kwargs["categories"] = self.taskFile.categories().filteredCategories()
-        # return dialog.editor.NoteEditor(*args, **kwargs)
-        return NoteEditor(*args, **kwargs)
+        # # return dialog.editor.NoteEditor(*args, **kwargs)
+        # return NoteEditor(*args, **kwargs)
+        return super().newItemDialog(*args, **kwargs)
 
     def deleteItemCommand(self) -> command.DeleteNoteCommand:  # Comme wxpython
         return command.DeleteNoteCommand(

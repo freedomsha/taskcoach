@@ -2943,8 +2943,15 @@ class Editor(BalloonTipManager, widgetstk.dialogtk.Dialog):
         self, parent, items, settings, container, task_file, *args, **kwargs
     ):
         """Initialise l'éditeur."""
-        # super().__init__(parent, **kwargs)
-        super().__init__(parent)
+        # # super().__init__(parent, **kwargs)
+        # super().__init__(parent)
+        super().__init__(
+                parent,
+                self.__title(),
+                button_types=("ok", "cancel"),
+                *args,
+                **kwargs
+        )
         self.parent = parent
         self._items = items
         self._settings = settings
@@ -3057,14 +3064,16 @@ class Editor(BalloonTipManager, widgetstk.dialogtk.Dialog):
         #     self, self._items, self._taskFile, self._settings, self.items_are_new
         # )
         # self._interior.pack(expand=True, fill="both", padx=10, pady=10)
-        self._interior = self.createInterior()
+        # self._interior = self.createInterior()
+        self._interior = self.createInterior(self)
         self._interior.pack(fill=tk.BOTH, expand=True)
 
-    def createInterior(self):
+    def createInterior(self, parent):
         """Crée et retourne l'instance de EditBook ou EffortEditBook appropriée."""
         # Note: self.EditBookClass doit être défini dans les sous-classes (TaskEditor, EffortEditor, etc.)
         return self.EditBookClass(
-            self,  # Le parent pour l'intérieur est l'instance Editor
+            # self,  # Le parent pour l'intérieur est l'instance Editor
+            parent,  # Le parent pour l'intérieur est l'instance Editor
             self._items,
             self._taskFile,
             self._settings,
