@@ -193,9 +193,9 @@ from taskcoachlib.guitk import (
     windowdimensionstrackertk,
 )
 from taskcoachlib.guitk.viewer import containertk, factorytk
-from taskcoachlib.guitk.dialog.editor import Editor
 from taskcoachlib.guitk import menutk
 from taskcoachlib.guitk.uicommand import uicommandtk as uicommand
+from taskcoachlib.guitk.dialog.editor import Editor
 # from taskcoachlib.guitk.newidtk import IdProvider  # ? wx.newid n'a pas d'équivalent !
 # from taskcoachlib.thirdparty.aui2 import AUI_DOCK_BOTTOM
 from taskcoachlib.widgetstk import framettk

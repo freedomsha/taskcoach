@@ -1823,6 +1823,8 @@ class AttachmentsPage(PageWithViewer):
     def onAttachmentsChanged(self, event):  # pylint: disable=W0613
         """Rafraîchit le visualiseur d'attachements lorsque la liste des pièces jointes change."""
         if hasattr(self, "viewer") and self.viewer:
+            # TODO : Il serait préférable, ultérieurement, de synchroniser
+            #  uniquement les pièces jointes ajoutées ou supprimées.
             # Vider la liste affichée dans le Viewer
             self.viewer.domainObjectsToView().clear()
             # Étendre la liste interne du viewer avec les pièces jointes actuelles
@@ -2943,6 +2945,10 @@ class Editor(BalloonTipManager, widgetstk.dialogtk.Dialog):
         self, parent, items, settings, container, task_file, *args, **kwargs
     ):
         """Initialise l'éditeur."""
+        self.parent = parent
+        self._items = items
+        self._settings = settings
+        self._taskFile = task_file
         # # super().__init__(parent, **kwargs)
         # super().__init__(parent)
         super().__init__(
@@ -2952,10 +2958,7 @@ class Editor(BalloonTipManager, widgetstk.dialogtk.Dialog):
                 *args,
                 **kwargs
         )
-        self.parent = parent
-        self._items = items
-        self._settings = settings
-        self._taskFile = task_file
+
         self.__items_are_new = kwargs.pop("items_are_new", False)
         column_name = kwargs.pop("columnName", "")
         self.__timer = None

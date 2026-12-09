@@ -2016,6 +2016,12 @@ class EditPaste(base_uicommandtk.UICommand):
     def doCommand(self, event=None):
         # Comme pour EditCopy
         """Exécute la commande de collage."""
+        # La commande globale EditPaste devra également être revue
+        # pour déléguer le collage au viewer destinataire lorsque
+        # celui-ci le prend en charge.
+        # Le collage local est traité dans mon fichier corrigé,
+        # mais pas encore celui du menu principal.
+
         # # windowWithFocus = wx.Window.FindFocus()
         # # if isinstance(windowWithFocus, wx.TextCtrl):
         # #     windowWithFocus.Paste()
@@ -5674,7 +5680,12 @@ class AttachmentNew(
             La fenêtre de dialogue pour la création d'une pièce jointe.
         """
         attachmentDialog = self.viewer.newItemDialog(bitmap=self.bitmap)
-        attachmentDialog.Show(show)
+        # attachmentDialog.Show(show)
+        if show:
+            attachmentDialog.deiconify()
+            attachmentDialog.lift()
+        else:
+            attachmentDialog.withdraw()
         return attachmentDialog  # à des fins de tests
 
 

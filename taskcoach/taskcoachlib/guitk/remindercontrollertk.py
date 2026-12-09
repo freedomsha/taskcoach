@@ -59,7 +59,7 @@ import logging
 from taskcoachlib import patterns, meta, notify
 from taskcoachlib.domain import date, task
 # from taskcoachlib.guitk.dialog import editor  # Plus besoin de remindertk !
-from taskcoachlib.guitk.dialog.editor import TaskEditor
+# from taskcoachlib.guitk.dialog.editor import TaskEditor
 from taskcoachlib.i18n import _
 from . import artprovidertk
 # try:
@@ -206,6 +206,7 @@ class ReminderControllerTk(object):
         del self.__tasksWithReminders[taskWithReminder]
 
     def openTaskEditor(self, taskWithReminder):
+        from taskcoachlib.guitk.dialog.editor import TaskEditor
         editTask = TaskEditor(self.__mainWindow, [taskWithReminder], self.effortList, self.taskList, self.__mainWindow.taskFile, bitmap="edit")
         # editTask.Show(True)
         # else:
