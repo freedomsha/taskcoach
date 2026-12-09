@@ -1347,7 +1347,10 @@ class IOController(object):
             dlg = BackupManagerDialog(
                 self.__parent_window, self.__settings, filename
             )
-            if dlg.restoredFilename():
+            # if dlg.restoredFilename():
+            #     # Il faut attendre la validation du dialogue de restauration
+            #     # avant de récupérer le nom du fichier restauré.
+            if dlg.showModal() == "OK" and dlg.restoredFilename():
                 self.__parent_window.after(10, self.open, dlg.restoredFilename)
 
     def __updateDefaultPath(self, filename):

@@ -46,6 +46,7 @@ from taskcoachlib.widgetstk import autowidthtk as autowidth
 from taskcoachlib.widgetstk import dialogtk
 from taskcoachlib.help.balloontipstk import BalloonTipManager
 from taskcoachlib.guitk import uicommand
+from taskcoachlib.guitk.uicommand.base_uicommandtk import UICommand
 from taskcoachlib.guitk.toolbarttk import ToolBar
 from taskcoachlib.i18n import _
 
@@ -117,108 +118,25 @@ log = logging.getLogger(__name__)
 #                     self.column(self.resize_column, width=resize_width)
 
 
-class _AutoWidthTree(autowidth.AutoColumnWidthMixin, ttk.Treeview):
-    """Simule _AutoWidthTree en utilisant ttk.Treeview."""
-    # def __init__(self, *args, **kwargs):
-    def __init__(self, parent, *args, **kwargs):
-        self._columns_initialized = False
-        # super().__init__(*args, **kwargs)
-        # Treeview de base pour simuler HyperTreeList
-        super().__init__(parent, *args, columns=("Command",), show="tree", **kwargs)
-        self.column("#0", width=0, stretch=tk.NO)  # Masquer la première colonne de l'arbre
-        self.column("Command", anchor="w", width=250)  # ne pas mettre stretch=tk.NO, sinon l’auto-width sera bloqué
-        self.heading("Command", text="Command")
-
-        # Activer l’auto-ajustement des colonnes
-        self.SetResizeColumn("Command")
-        self.bind("<Configure>", self._on_autowidth_resize)
-        self._columns_initialized = True
-
-    def GetRootItem(self):
-        # Simuler la racine pour Treeview (qui est la chaîne vide)
-        return ''
-
-    def GetChildren(self, item):
-        # Obtenir les enfants d'un item
-        return self.get_children(item)
-
-    def GetItemData(self, item):
-        # Récupérer les données associées à l'item (PyData dans wx)
-        return self.set(item, 'data')
-
-    def SetItemData(self, item, data):
-        # Stocker les données associées à l'item
-        self.set(item, 'data', data)
-
-    def GetItemPyData(self, item):  # Pour la compatibilité avec l'ancien code (commenté)
-        # return self.GetItemData(item)
-        return self._item_to_object[item]
-
-    def SetItemPyData(self, item, data): # Pour la compatibilité avec l'ancien code (commenté)
-        self.SetItemData(item, data)
-
-    def EnableItem(self, item, enable):
-        # Simuler l'activation/désactivation d'un item (en changeant la couleur)
-        if enable:
-            self.tag_remove('disabled', item)
-        else:
-            self.tag_add('disabled', item)
-
-        self.tag_configure('disabled', foreground='gray')
-
-    def SelectItem(self, item):
-        self.selection_set(item)
-        self.focus(item)
-
-    # Note: wx.lib.agw.hypertreelist n'utilise pas de méthode 'Append' directe
-    # mais plutôt 'AppendItem', mais le Treeview utilise 'insert'. Nous allons
-    # nous adapter à l'insertion standard de Tkinter.
-    def AppendItem(self, parent, text, data=None):
-        item = self.insert(parent, 'end', text=text, values=(text,))
-        if data is not None:
-            self.SetItemData(item, data)
-        return item
-
-    def InsertItem(self, parent, index, text, data=None):
-        item = self.insert(parent, index, text=text, values=(text,))
-        if data is not None:
-            self.SetItemData(item, data)
-        return item
-
-    def GetItem(self, item):
-        # Simuler un objet 'TreeItem' pour Tkinter
-        class TreeItemMock:
-            def __init__(self, tree, item_id):
-                self.tree = tree
-                self.id = item_id
-
-            def GetText(self):
-                return self.tree.item(self.id, 'text')
-
-            def GetData(self):
-                return self.tree.GetItemData(self.id)
-
-        return TreeItemMock(self, item)
-
-    def ToggleAutoResizing(self, enable):
-        # Méthode simulée
-        pass
-
-    def DeleteAllItems(self):
-        self.delete(*self.get_children())
-
-    def GetRootItem(self):
-        return ''
-
-    def AddRoot(self, text):
-        # Dans Treeview, la racine est implicite ('')
-        return ''
-
-    def Freeze(self):
-        # Simuler Freeze/Thaw
-        pass
-    def Thaw(self):
-        pass
+class _AutoWidthTree(ttk.Treeview):
+    """Arbre conservant les objets Python hors des valeurs Tcl."""
+    def __init__(self,parent,*args,**kwargs):
+        super().__init__(parent,*args,show='tree',**kwargs); self.column('#0',width=250,stretch=True); self._item_to_object={}; self.tag_configure('disabled',foreground='gray')
+    def GetRootItem(self): return ''
+    def GetChildren(self,item): return self.get_children(item)
+    def GetItemData(self,item): return self._item_to_object[item]
+    def SetItemData(self,item,data): self._item_to_object[item]=data
+    GetItemPyData=GetItemData; SetItemPyData=SetItemData
+    def EnableItem(self,item,enable): self.item(item,tags=() if enable else ('disabled',))
+    def SelectItem(self,item): self.selection_set(item); self.focus(item)
+    def AppendItem(self,parent,text,data=None): return self.InsertItem(parent,'end',text,data)
+    def InsertItem(self,parent,index,text,data=None):
+        iid=self.insert(parent,index,text=text); self.SetItemData(iid,data); return iid
+    def DeleteAllItems(self): self.delete(*self.get_children()); self._item_to_object.clear()
+    def AddRoot(self,text): return ''
+    def Freeze(self): pass
+    def Thaw(self): pass
+    def ToggleAutoResizing(self,enable): self.column('#0',stretch=enable)
 
 
 class _ToolBarEditorInterior(ttk.Frame):
@@ -226,7 +144,7 @@ class _ToolBarEditorInterior(ttk.Frame):
     def __init__(self, parent, toolbar, settings):
         self.__toolbar = toolbar
         # Initialiser __visible avec la perspective actuelle de la barre d'outils
-        self.__visible = [cmd for cmd in self.__toolbar.uiCommands() if cmd is not None]  # Simplification pour l'initialisation Tk
+        self.__visible = list(self.__toolbar.visibleUICommands())  # Simplification pour l'initialisation Tk
 
         # super().__init__(parent, *args, **kwargs)
         # self.__toolbar = toolbar
@@ -249,7 +167,7 @@ class _ToolBarEditorInterior(ttk.Frame):
         sb_preview.pack(fill="x", padx=5, pady=5)
 
         # Utiliser ToolBar
-        self.__preview = ToolBar(sb_preview, settings, self.__toolbar.GetToolBitmapSize())
+        self.__preview = ttk.Frame(sb_preview)
         self.__preview.pack(fill="x", padx=5, pady=5)
         self.__HackPreview()
 
@@ -345,10 +263,10 @@ class _ToolBarEditorInterior(ttk.Frame):
 
         # self.__populate()
 
-    def __OnRemainingSelectionChanged(self, event):
-        selected_item = self.__remainingCommands.selection()
-        self.__remainingSelection = selected_item[0] if selected_item else None
-        self.__showButton.config(state=tk.NORMAL if self.__remainingSelection is not None else tk.DISABLED)
+    def __OnRemainingSelectionChanged(self,event=None):
+        selection=self.__remainingCommands.selection(); self.__remainingSelection=selection[0] if selection else None
+        enabled=bool(selection) and 'disabled' not in self.__remainingCommands.item(selection[0],'tags')
+        self.__showButton.configure(state='normal' if enabled else 'disabled')
 
     def __move_command_to_remaining(self):
         selected_items = self.__visibleCommands.selection()
@@ -403,7 +321,7 @@ class _ToolBarEditorInterior(ttk.Frame):
         del self.__visible[idx]
 
         # Si c'est une commande, la réactiver dans la liste restante
-        if isinstance(uiCommand, uicommand.UICommand):
+        if isinstance(uiCommand, UICommand):
             for child in self.__remainingCommands.GetChildren(self.__remainingCommands.GetRootItem()):
                 if self.__remainingCommands.GetItemData(child) == uiCommand:
                     self.__remainingCommands.EnableItem(child, True)
@@ -416,6 +334,8 @@ class _ToolBarEditorInterior(ttk.Frame):
         if not self.__remainingSelection:
             return
 
+        if "disabled" in self.__remainingCommands.item(self.__remainingSelection, "tags"):
+            return
         # Récupérer l'objet uiCommand
         uiCommand = self.__remainingCommands.GetItemData(self.__remainingSelection)
 
@@ -431,7 +351,7 @@ class _ToolBarEditorInterior(ttk.Frame):
         self.__visible.append(uiCommand)
 
         # Si c'est une commande, la désactiver dans la liste restante
-        if isinstance(uiCommand, uicommand.UICommand):
+        if isinstance(uiCommand, UICommand):
             self.__remainingCommands.EnableItem(self.__remainingSelection, False)
             self.__remainingSelection = None
             self.__showButton.config(state=tk.DISABLED)
@@ -439,34 +359,12 @@ class _ToolBarEditorInterior(ttk.Frame):
         self.__visibleCommands.SelectItem(item) # Sélectionner l'élément nouvellement ajouté
         self.__HackPreview()
 
-    def __Swap(self, delta):
-        if not self.__visibleSelection:
-            return
-
-        children = self.__visibleCommands.GetChildren(self.__visibleCommands.GetRootItem())
-        index = children.index(self.__visibleSelection)
-        new_index = index + delta
-
-        if new_index < 0 or new_index >= len(children):
-            return
-
-        # Récupérer l'item sélectionné et ses données
-        selected_item_id = self.__visibleSelection
-        text = self.__visibleCommands.item(selected_item_id, 'text')
-        data = self.__visibleCommands.GetItemData(selected_item_id)
-
-        # Supprimer et réinsérer
-        self.__visibleCommands.delete(selected_item_id)
-
-        # Treeview insert prend l'index *avant* lequel insérer
-        item = self.__visibleCommands.InsertItem(self.__visibleCommands.GetRootItem(), new_index, text, data=data)
-
-        # Mettre à jour la liste interne __visible
-        self.__visible[index], self.__visible[new_index] = self.__visible[new_index], self.__visible[index]
-
-        self.__visibleCommands.SelectItem(item)
-        self.__HackPreview()
-        self.__OnVisibleSelectionChanged(None) # Mettre à jour les boutons de mouvement
+    def __Swap(self,delta):
+        if not self.__visibleSelection: return
+        iid=self.__visibleSelection; i=self.__visibleCommands.index(iid); j=i+delta
+        if not 0<=j<len(self.__visible): return
+        self.__visibleCommands.move(iid,'',j); self.__visible[i],self.__visible[j]=self.__visible[j],self.__visible[i]
+        self.__HackPreview(); self.__OnVisibleSelectionChanged(None)
 
     def __onMoveUp(self):
         self.__Swap(-1)
@@ -481,14 +379,13 @@ class _ToolBarEditorInterior(ttk.Frame):
     # l'alternative la plus simple au D&D.
 
     def __HackPreview(self):
-        # Récupérer la perspective de la barre d'outils
-        self.__preview.loadPerspective(self.getToolBarPerspective(), customizable=False)
-        for uiCommand in self.__preview.visibleUICommands():
-            if uiCommand is not None and not isinstance(uiCommand, int):
-                # Dans wxPython, on 'unbind' la commande de la barre d'outils
-                # Ici, on s'assure que le bouton de prévisualisation est actif (enabled)
-                uiCommand.unbind(self.__preview, uiCommand.id)
-                self.__preview.EnableTool(uiCommand.id, True)
+        """Aperçu inerte : ne réutilise ni bindings ni identifiants des commandes actives."""
+        for child in self.__preview.winfo_children(): child.destroy()
+        for cmd in self.__visible:
+            if cmd is None: control=ttk.Separator(self.__preview,orient='vertical')
+            elif isinstance(cmd,int): control=ttk.Frame(self.__preview,width=15)
+            else: control=ttk.Label(self.__preview,text=cmd.getHelpText())
+            control.pack(side='left',padx=3)
 
     def __populate(self):
         # Simuler les commandes
@@ -541,15 +438,15 @@ class _ToolBarEditorInterior(ttk.Frame):
         all_uiCommands = self.__toolbar.uiCommands(cache=False)
 
         def enableCallback(uiCommand):
-            if isinstance(uiCommand, uicommand.UICommand):
+            if isinstance(uiCommand, UICommand):
                 # La commande est disponible si elle n'est PAS dans la liste visible
-                return uiCommand not in self.__visible
+                return not any(isinstance(c, UICommand) and c.uniqueName() == uiCommand.uniqueName() for c in self.__visible)
             return True # Séparateur et Espaceur toujours disponibles
 
         # Commandes restantes : Séparateur (None), Espaceur (1), et les UICommand non visibles
         commands_to_show = [None, 1] + [
             uiCommand for uiCommand in all_uiCommands
-            if isinstance(uiCommand, uicommand.UICommand)
+            if isinstance(uiCommand, UICommand)
         ]
 
         self.__Populate(
@@ -586,36 +483,10 @@ class _ToolBarEditorInterior(ttk.Frame):
 
 
 class ToolBarEditor(BalloonTipManager, dialogtk.Dialog):
-    def __init__(self, toolbar, settings, parent,  *args, **kwargs):
-        self.__toolbar = toolbar
-        self.__settings = settings
-        # self.title(_("Toolbar Customizer"))
-        # Le titre de la boîte de dialogue doit être défini au début
-        dialog_title = _("Customize Toolbar")
-        # super().__init__(parent, *args, **kwargs)
-        # 1. Appel Correct du chaînage d'héritage (MRO)
-        # On passe le 'parent' au premier super() qui doit le relayer jusqu'à tk.Toplevel
-        # J'ajoute l'argument 'title' pour corriger la première erreur ET je passe le 'parent'
-        # Note : Si widgets.Dialog attend aussi 'parent' en premier, c'est crucial.
-        super().__init__(parent, title=dialog_title, *args, **kwargs)
-        self.geometry("900x700")
-        self.center_window()
-
-        # self._interior = _ToolBarEditorInterior(self, self.__toolbar, self.__settings)
-        # Retire ces lignes ! Elles sont maintenant gérées par dialogtk.Dialog.__init__
-        # self._interior = self.createInterior()
-        # self._interior.pack(fill="both", expand=True)
-
-        # # Buttons OK/Cancel
-        # button_frame = ttk.Frame(self)
-        # button_frame.pack(fill="x", pady=5)
-        #
-        # ok_btn = ttk.Button(button_frame, text=_("OK"), command=self.ok_and_save)
-        # ok_btn.pack(side="right", padx=5)
-        #
-        # cancel_btn = ttk.Button(button_frame, text=_("Cancel"), command=self.destroy)
-        # cancel_btn.pack(side="right", padx=5)
-        self.create_buttons()
+    def __init__(self,toolbar,settings,parent,*args,**kwargs):
+        self.__toolbar=toolbar; self.__settings=settings
+        super().__init__(parent,_('Customize Toolbar'),*args,**kwargs)
+        self.geometry('900x600'); self.center_window()
 
     def center_window(self):
         # Centrer la fenêtre sur l'écran
@@ -650,9 +521,10 @@ class ToolBarEditor(BalloonTipManager, dialogtk.Dialog):
     #     self.ok()
     #     self.__toolbar.savePerspective(self._interior.getToolBarPerspective())
 
-    def ok_and_save(self, event=None):
-        self.__toolbar.savePerspective(self._interior.getToolBarPerspective())
-        super().ok(event=event)
+    def ok_and_save(self,event=None):
+        self.__toolbar.savePerspective(self._interior_frame.getToolBarPerspective()); super().ok(event)
+
+    def ok(self,event=None): self.ok_and_save(event)
 
 
 # Exemple d'utilisation (pour les tests)

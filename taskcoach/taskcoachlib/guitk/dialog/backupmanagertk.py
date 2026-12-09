@@ -84,46 +84,14 @@ class BackupManagerDialog(tk.Toplevel):
     """
     Dialogue pour gérer les sauvegardes de fichiers.
     """
-    def __init__(self, parent, settings, selectedFile=None):
+    def __init__(self,parent,settings,selectedFile=None):
+        """Construit le dialogue ; le résultat n’est fixé qu’après restauration réussie."""
         super().__init__(parent)
-        self.parent = parent
-        self.settings = settings
-        self.title(_("Backup Manager"))
-        self.transient(parent)  # Rendre la fenêtre modale
-        self.grab_set()
-
-        # Variables d'instance
-        self.__manifest = BackupManifest(settings)
-        # self.__selected_file = selectedFile
-        self.__filenames = self.__manifest.listFiles()  # Utiliser listFiles() comme dans l'original
-        self.__filename = selectedFile  # Pour compatibilité avec restoredFilename()
-        self.__selection = (None, None)
-
-        # Sélectionner le fichier initial si fourni
-        # self.__filenames = self.__manifest.listFilenames()
-        # if self.__selected_file in self.__filenames:
-        #     self.__filenames.remove(self.__selected_file)
-        #     self.__filenames.insert(0, self.__selected_file)
-        if selectedFile and selectedFile in self.__filenames:
-            index = self.__filenames.index(selectedFile)
-            self.__files_listbox.selection_set(index)
-            self.__files_listbox.activate(index)
-            self._OnSelectFile(None)
-
-        # Création de l'interface utilisateur
-        self.create_widgets()
-
-        # if self.__selected_file:
-        #     self.select_initial_file()
-
-        # Configurer la fenêtre
-        self.geometry("600x400")
-        self.minsize(400, 300)
-
-        # Centrer la fenêtre
-        self.center_window()
-
-        self.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.parent=parent; self.settings=settings; self.title(_('Backup Manager')); self.transient(parent)
+        self.__manifest=BackupManifest(settings); self.__filenames=list(self.__manifest.listFiles())
+        self.__selected_file=selectedFile; self.__filename=None; self.__selection=(None,None); self._result='Cancel'; self._backup_dates={}
+        self.create_widgets(); self.select_initial_file(); self.geometry('800x420'); self.minsize(400,300); self.center_window()
+        self.protocol('WM_DELETE_WINDOW',self.on_close); self.bind('<Escape>',lambda e:self.on_close()); self.grab_set()
 
     def create_widgets(self):
         """
@@ -147,9 +115,6 @@ class BackupManagerDialog(tk.Toplevel):
         # files_frame.pack(fill="both", expand=True)
         files_frame.pack(side="left", fill="both", expand=True, padx=(0, 5))
 
-        self.__files_listbox = tk.Listbox(files_frame, selectmode="single")
-        self.__files_listbox.pack(side="left", fill="both", expand=True)
-        self.__files_listbox.bind("<<ListboxSelect>>", self._OnSelectFile)
         # Treeview pour les fichiers (pour avoir des colonnes comme dans l'original)
         self.__files = ttk.Treeview(files_frame, columns=("fullpath",), show="tree headings", selectmode="browse")
         self.__files.heading("#0", text=_("File"))
@@ -188,7 +153,6 @@ class BackupManagerDialog(tk.Toplevel):
         backups_scrollbar.pack(side="right", fill="y")
 
         # Initialement désactivé
-        self.__backups.configure(state="disabled")
 
         # # Boutons
         # button_frame = ttk.Frame(self)
@@ -243,99 +207,29 @@ class BackupManagerDialog(tk.Toplevel):
         self.destroy()
 
     def select_initial_file(self):
-        """
-        Sélectionne initialement le fichier si un a été passé en paramètre.
-        """
-        if self.__selected_file:
-            try:
-                index = self.__filenames.index(self.__selected_file)
-                self.__files_listbox.selection_set(index)
-                self._OnSelectFile(None)
-            except ValueError:
-                pass
+        for iid in self.__files.get_children():
+            if self.__files.item(iid,'values')[0]==self.__selected_file:
+                self.__files.selection_set(iid); self.__files.focus(iid); self.__files.see(iid); self._OnSelectFile(None); break
 
-    def _OnSelectFile(self, event):
-        """
-        Gère la sélection d'un fichier dans la liste.
-        """
-        # selected_index = self.__files_listbox.curselection()
-        selection = self.__files.selection()
-        # if not selected_index:
-        if not selection:
-            self._OnDeselectFile(event)
-            return
-
-        # index = selected_index[0]
-        item = selection[0]
-        # filename = self.__filenames[index]
-        filename = self.__files.item(item, "values")[0]
-        # self.__selection = (filename, None)
-
-        # self.__backups_listbox.config(state="normal")
-        # self.__backups_listbox.delete(0, "end")
-        # Effacer la liste des sauvegardes
-        for item in self.__backups.get_children():
-            self.__backups.delete(item)
-
+    def _OnSelectFile(self,event=None):
+        self._OnDeselectFile(None)
+        selection=self.__files.selection()
+        if not selection: return
+        filename=self.__files.item(selection[0],'values')[0]
         try:
-            # Remplir la liste des sauvegardes
-            backups = self.__manifest.listBackups(filename)
-            # for backup_time in backups:
-            #     self.__backups_listbox.insert("end", backup_time.strftime("%Y-%m-%d %H:%M:%S"))
-            for dateTime in backups:
-                date_str = render.dateTime(dateTime, humanReadable=True)
-                self.__backups.insert("", "end", text=date_str)
+            for dt in self.__manifest.listBackups(filename):
+                iid=self.__backups.insert('','end',text=render.dateTime(dt,humanReadable=True)); self._backup_dates[iid]=dt
+            self.__selection=(filename,None)
+        except Exception:
+            log.exception('Could not list backups'); messagebox.showerror(_('Error'),_('Could not list backups for the selected file.'),parent=self)
 
-            # Activer la liste des sauvegardes
-            self.__backups.configure(state="normal")
-            self.__selection = (filename, None)
-        except Exception as e:
-            log.error(f"Erreur lors du chargement des sauvegardes: {e}")
-            messagebox.showerror(_("Error"), _("Could not list backups for the selected file."))
-            # print(e)
-            self._OnDeselectFile(event)
+    def _OnDeselectFile(self,event=None):
+        self.__btnRestore.state(['disabled']); self.__backups.delete(*self.__backups.get_children()); self._backup_dates.clear(); self.__selection=(None,None)
 
-    def _OnDeselectFile(self, event):
-        """
-        Gère la désélection d'un fichier.
-        """
-        # self.__btnRestore.config(state="disabled")
-        self.__btnRestore.configure(state="disabled")
-        # self.__backups_listbox.delete(0, "end")
-        for item in self.__backups.get_children():
-            self.__backups.delete(item)
-        # self.__backups_listbox.config(state="disabled")
-        self.__backups.configure(state="disabled")
-        self.__selection = (None, None)
-
-    def _OnSelectBackup(self, event):
-        """
-        Gère la sélection d'une sauvegarde.
-        """
-        # selected_index = self.__backups_listbox.curselection()
-        selection = self.__backups.selection()
-        # if not selected_index:
-        if not selection or self.__selection[0] is None:
-            self._OnDeselectBackup(event)
-            return
-
-        # filename = self.__selection[0]
-        item = selection[0]
-        index = self.__backups.index(item)
-        filename = self.__selection[0]
-
-        # backup_time_str = self.__backups_listbox.get(selected_index[0])
-        # backup_time = datetime.strptime(backup_time_str, "%Y-%m-%d %H:%M:%S")
-        # self.__selection = (filename, backup_time)
-        # self.__btnRestore.config(state="normal")
-        try:
-            backups = self.__manifest.listBackups(filename)
-            dateTime = backups[index]
-            self.__selection = (filename, dateTime)
-            self.__btnRestore.configure(state="normal")
-        except (IndexError, Exception) as e:
-            log.error(f"Erreur lors de la sélection de la sauvegarde: {e}")
-            self._OnDeselectBackup(event)
+    def _OnSelectBackup(self,event=None):
+        selection=self.__backups.selection(); filename=self.__selection[0]
+        if not filename or not selection or selection[0] not in self._backup_dates: self._OnDeselectBackup(event); return
+        self.__selection=(filename,self._backup_dates[selection[0]]); self.__btnRestore.state(['!disabled'])
 
     def _OnDeselectBackup(self, event):
         """
@@ -347,47 +241,23 @@ class BackupManagerDialog(tk.Toplevel):
         if self.__selection[0] is not None:
             self.__selection = (self.__selection[0], None)
 
-    def _OnRestore(self, event=None):
-        """
-        Gère le processus de restauration.
-        """
-        filename, dateTime = self.__selection
-        if not filename or not dateTime:
-            return
-
-        # Dialogue de sauvegarde
-        # destination_filename = filedialog.asksaveasfilename(
-        destination = filedialog.asksaveasfilename(
-            parent=self,
-            title=_("Choose the restoration destination"),
-            initialdir=os.path.dirname(filename),
-            initialfile=os.path.basename(filename),
-            defaultextension=".tsk",
-            filetypes=[(_("Task Coach files"), "*.tsk")],
-        )
-
-        # if destination_filename:
-        if destination:
-            try:
-                # self.__manifest.restoreFile(filename, dateTime, destination_filename)
-                self.__filename = destination
-                self.__manifest.restoreFile(filename, dateTime, destination)
-                messagebox.showinfo(_("Success"), _("File restored successfully!"))
-                self.grab_release()
-                self.destroy()
-            except Exception as e:
-                log.error(f"Erreur lors de la restauration: {e}")
-                messagebox.showerror(_("Error"), _("Could not restore the file."))
-                # print(e)
-
-        self.on_close()
+    def _OnRestore(self,event=None):
+        filename,dt=self.__selection
+        if filename is None or dt is None: return
+        destination=filedialog.asksaveasfilename(parent=self,title=_('Choose the restoration destination'),initialdir=os.path.dirname(filename),initialfile=os.path.basename(filename),defaultextension='.tsk',filetypes=[(_('Task Coach files'),'*.tsk')])
+        if not destination: return
+        try: self.__manifest.restoreFile(filename,dt,destination)
+        except Exception:
+            log.exception('Could not restore file'); messagebox.showerror(_('Error'),_('Could not restore the file.'),parent=self); return
+        self.__filename=destination; self._result='OK'; self.DoClose()
 
     def on_close(self):
-        """
-        Ferme le dialogue.
-        """
-        self.destroy()
-        self.parent.deiconify()  # Restaurer la fenêtre parente si elle était masquée
+        self.DoClose()
+
+    def showModal(self):
+        if self.winfo_exists(): self.wait_window(self)
+        return self._result
+    ShowModal=showModal
 
 
 # Exemple d'utilisation

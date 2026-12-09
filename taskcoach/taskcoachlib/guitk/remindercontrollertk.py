@@ -132,9 +132,13 @@ class ReminderControllerTk(object):
         )
 
     def __showReminderDialog(self, taskWithReminder):
-        # Créer une fenêtre contextuelle Tkinter pour afficher le rappel
+        """Créer une fenêtre contextuelle Tkinter pour afficher le rappel"""
         message = _("Reminder for: %s") % taskWithReminder.subject()
         if tk.messagebox.askyesno(_("Task Coach Reminder"), message):
+            # Utilise encore une simple messagebox,
+            # au lieu de véritablement exploiter ReminderDialog.
+            # TODO : Il faudra raccorder cette méthode au dialogue de rappel
+            #  et veiller notamment à ne pas déclencher deux fois la répétition du rappel.
             self.openTaskEditor(taskWithReminder)
             #     editTask = TaskEditor(self.__mainWindow, [taskWithReminder], self.effortList, self.taskList, self.__mainWindow.taskFile, bitmap="edit")
         #     editTask.Show(True)

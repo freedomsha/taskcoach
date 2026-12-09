@@ -148,7 +148,8 @@ class ViewerPicker(ttk.Frame):
             state="readonly",
         )
         self.combobox.pack(side="left", fill="x", expand=True, padx=5, pady=5)
-        self.combobox.current(initial_index)
+        if self.exportable_viewers:
+            self.combobox.current(initial_index)
         self.combobox.bind("<<ComboboxSelected>>", self.onViewerChanged)
 
     @property
@@ -161,7 +162,7 @@ class ViewerPicker(ttk.Frame):
         """Gère le changement de viewer."""
         # Dans une application réelle, cela déclencherait un événement pour
         # mettre à jour les colonnes.
-        log.debug(f"Le viewer a changé pour: {self.selectedViewer.title()}")
+        log.debug("Viewer sélectionné: %s", self.selectedViewer)
         if self._viewer_change_callback:
             self._viewer_change_callback(self.selectedViewer)
 
@@ -212,6 +213,8 @@ class ColumnPicker(ttk.Frame):
         self.column_vars.clear()
         self.columns_data.clear()
 
+        if viewer is None:
+            return
         if not viewer.hasHideableColumns():
             ttk.Label(
                 self.columns_frame,
@@ -394,6 +397,8 @@ class ExportDialog(tk.Toplevel):
         self.frame.pack(padx=10, pady=10, fill="both", expand=True)
 
         # self.createInterior(self.frame)
+        self._options = None
+        self.result = None
         self.components = self.createInterior(self.frame)
 
         # Boutons OK et Annuler
@@ -402,6 +407,8 @@ class ExportDialog(tk.Toplevel):
 
         ok_button = ttk.Button(button_frame, text=_("OK"), command=self.on_ok)
         ok_button.pack(side="right", padx=5)
+        if not self.exportableViewers():
+            ok_button.state(["disabled"])
 
         cancel_button = ttk.Button(
             button_frame, text=_("Cancel"), command=self.on_cancel
@@ -446,23 +453,17 @@ class ExportDialog(tk.Toplevel):
         return self.window.viewer_container.activeViewer()
 
     def options(self):
-        """Retourne un dictionnaire contenant les options sélectionnées
-        par l'utilisateur dans la boîte de dialogue.
-        """
-        # result = dict()
-        result = {}
-        for component in self.components:
-            result.update(component.options())
+        """Retourne les valeurs mémorisées même après destruction de Tcl."""
+        if self._options is not None: return dict(self._options)
+        result={}
+        for component in self.components: result.update(component.options())
         return result
 
     def on_ok(self):
-        """Gère le clic sur le bouton OK, sauvegarde les paramètres et ferme."""
-        # print("OK clicked. Exporting...")
-        log.info(f"OK clicked for {self.title}. Options: {self.options()}")
-        for component in self.components:
-            component.saveSettings()
-
-        self.destroy()
+        options=self.options()
+        if options.get('selectedViewer') is None: return
+        for component in self.components: component.saveSettings()
+        self._options=options; self.result=(options['selectedViewer'],{k:v for k,v in options.items() if k!='selectedViewer'}); self.destroy()
 
     def on_cancel(self):
         """Gère le clic sur le bouton Annuler."""
@@ -522,7 +523,7 @@ class ExportAsCSVDialog(ExportDialog):
 
     def __check(self, viewer):
         """Active ou désactive l'option de séparation des dates et heures."""
-        enable = viewer.isShowingTasks() or viewer.isShowingEffort()
+        enable = viewer is not None and (viewer.isShowingTasks() or viewer.isShowingEffort())
         if enable:
             self.separate_date_and_time_check.checkbox.state(["!disabled"])
         else:

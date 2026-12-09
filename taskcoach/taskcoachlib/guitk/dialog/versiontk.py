@@ -62,7 +62,7 @@ class VersionDialog(tk.Toplevel):
         self.message = message
         self.messageInfo = {
             "version": version,
-            "currentVersion": version,
+            "currentVersion": meta.data.version,
             "name": meta.data.name
         }
 
@@ -118,7 +118,7 @@ class VersionUpToDateDialog(VersionDialog):
 
 
 class NoVersionDialog(VersionDialog):
-    title = _("Impossible de trouver la dernière version")
+    dialog_title = _("Impossible de trouver la dernière version")
 
     def createInterior(self, panel: ttk.Frame):
         label_text = _("Impossible de savoir quelle est la dernière version de %(name)s.") % self.messageInfo

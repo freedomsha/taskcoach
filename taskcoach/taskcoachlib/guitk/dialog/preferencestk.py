@@ -408,37 +408,24 @@ class PreferencesPage(ttk.Frame):
         pass
 
     def applySettings(self):
-        """
-        Méthode placeholder pour appliquer et sauvegarder les paramètres de l'interface utilisateur.
-        """
-        # Dans une implémentation réelle, ceci mettrait à jour self.settings
-        # Itera sur les contrôles et sauvegarde les valeurs
-        for (section, option), control_var in self.controls.items():
-            # Si le contrôle est un tuple (pour les choix multiples), on construit la chaîne
-            # if isinstance(control_var, tuple):
-            #     value = ",".join(v.get() for v in control_var)
-            if isinstance(control_var, dict) and all(isinstance(v, tk.BooleanVar) for v in control_var.values()):
-                # Cas: MultipleChoiceSettings (Dictionnaire de BooleanVar)
-                # Construit la chaîne CSV des valeurs sélectionnées (clés)
-                selected_values = [
-                    value for value, var in control_var.items() if var.get()
-                ]
-                value = ",".join(selected_values)
-            elif isinstance(control_var, tuple):
-                # Cas: MultiChoiceSetting (Tuple de StringVar)
-                value = ",".join(v.get() for v in control_var)
-            elif isinstance(control_var, tk.StringVar):
-                # Cas: ChoiceSetting ou PathSetting
-                # Si c'est un ChoiceSetting, on doit retrouver la valeur réelle si on stockait le texte affiché
-                # Ici, on suppose que la StringVar stocke déjà la valeur réelle
-                value = control_var.get()
-            else:
-                # Cas: BooleanVar, StringVar, IntVar (Choix unique, booléen, entier)
-                value = control_var.get()
-
-            self.settings.set(section, option, value)
-
-        print(f"Applying settings for: {self.pageTitle}")
+        """Valide les saisies de la page, puis écrit avec les types Settings."""
+        import ast
+        pending=[]
+        for (section,option),var in self.controls.items():
+            if isinstance(var,dict):
+                selected=[k for k,v in var.items() if v.get()]
+                raw=self.settings.get(section,option)
+                try: is_list=isinstance(ast.literal_eval(raw),list)
+                except (ValueError,SyntaxError,TypeError): is_list=False
+                value=selected if is_list else ','.join(map(str,selected))
+            elif isinstance(var,tuple): value=','.join(str(v.get()) for v in var)
+            else: value=var.get()
+            pending.append((section,option,value))
+        for section,option,value in pending:
+            if isinstance(value,bool): self.settings.setboolean(section,option,value)
+            elif isinstance(value,list): self.settings.setlist(section,option,value)
+            elif isinstance(value,int): self.settings.setint(section,option,value)
+            else: self.settings.settext(section,option,str(value))
 
     def get(self, section, option, default=None):
         """Accès direct aux paramètres (utilisé par FeaturesPage.ok)."""
@@ -505,7 +492,7 @@ class PreferencesPage(ttk.Frame):
         label.grid(row=self.current_row, column=0, sticky="w", padx=5, pady=2)
 
         # 2. Entry
-        var = tk.StringVar(value=self.settings.get(section, option, ""))
+        var = tk.StringVar(value=self.settings.get(section, option))
         self.controls[(section, option)] = var
 
         show_char = '*' if password_mode else ''
@@ -530,7 +517,7 @@ class PreferencesPage(ttk.Frame):
         label.grid(row=self.current_row, column=0, sticky="w", padx=5, pady=2)
 
         # 2. Spinbox (Champ de saisie pour entier)
-        var = tk.IntVar(value=int(self.settings.get(section, option, 0)))
+        var = tk.IntVar(value=int(self.settings.get(section, option)))
         self.controls[(section, option)] = var
 
         # Un Spinbox permet d'incrémenter/décrémenter un entier.
@@ -704,7 +691,7 @@ class PreferencesPage(ttk.Frame):
         combobox_frame.grid(row=self.current_row, column=0, columnspan=self.columns, sticky="ew", padx=5, pady=2)
 
         # Récupère la valeur actuelle (ex: 'preset,today,startofday')
-        current_values = self.settings.get(section, option, "").split(',')
+        current_values = self.settings.get(section, option).split(',')
 
         # Liste pour stocker les variables Tkinter réelles (valeurs internes)
         real_value_vars = []
@@ -774,7 +761,7 @@ class PreferencesPage(ttk.Frame):
         checkbox_frame.grid(row=self.current_row, column=0, columnspan=3, sticky="ew", padx=20, pady=2)
 
         # Le setting actuel est une chaîne CSV des valeurs sélectionnées
-        current_setting_value = self.settings.get(section, option, "")
+        current_setting_value = self.settings.get(section, option)
         current_selected_values = current_setting_value.split(',') if current_setting_value else []
 
         # Dictionnaire pour stocker les variables Tkinter (valeur -> BooleanVar)
@@ -812,7 +799,7 @@ class PreferencesPage(ttk.Frame):
         label.grid(row=row_idx, column=0, sticky="w", padx=5, pady=5)
 
         # 2. Widget (Entry + Button) dans la colonne 1
-        var = tk.StringVar(value=self.settings.get(section, option, ""))
+        var = tk.StringVar(value=self.settings.get(section, option))
         self.controls[(section, option)] = var
 
         frame_widget = ttk.Frame(self)
@@ -885,7 +872,7 @@ class PreferencesPage(ttk.Frame):
     def _addColorSetting(self, section, option, column_index: int, row_index: int):
         """Ajoute un sélecteur de couleur (fgcolor ou bgcolor) dans une cellule spécifique."""
 
-        current_color_hex = self.settings.get(section, option, "black")
+        current_color_hex = self.settings.get(section, option)
         color_var = tk.StringVar(value=current_color_hex)
         self.controls[(section, option)] = color_var
 
@@ -922,7 +909,7 @@ class PreferencesPage(ttk.Frame):
     def _addFontSetting(self, section, option, label_text, column_index: int, row_index: int):
         """Ajoute un sélecteur de police dans une cellule spécifique."""
 
-        current_font_str = self.settings.get(section, option, "TkDefaultFont")
+        current_font_str = self.settings.get(section, option)
         print(f"Current font string for {section}.{option}: {current_font_str}")
         font_var = tk.StringVar(value=current_font_str)
         self.controls[(section, option)] = font_var
@@ -1051,7 +1038,7 @@ class PreferencesPage(ttk.Frame):
             ("star_icon", "★ " + _("Star")),
         ]
 
-        current_icon_code = self.settings.get(section, option, "default")
+        current_icon_code = self.settings.get(section, option)
 
         # Utilisation de _addChoiceSetting simplifié dans cette cellule de grille
         real_value_var = tk.StringVar(value=current_icon_code)
@@ -2393,7 +2380,7 @@ class PreferencesDialog(tk.Toplevel):
         ttk.Button(button_frame, text=_("Cancel"), command=self.onCancel).pack(side="right")
 
         # Protocole pour la fermeture de la fenêtre
-        self.protocol("WM_DELETE_WINDOW", self.onOk)
+        self.protocol("WM_DELETE_WINDOW", self.onCancel)
 
         # Centrer la fenêtre sur l'écran
         self.update_idletasks()
@@ -2408,7 +2395,7 @@ class PreferencesDialog(tk.Toplevel):
 
         # Rendre la boîte de dialogue modale et lui donner le focus
         self.grab_set()
-        self.wait_window(self)  # Attend que la fenêtre soit détruite
+        # Le dialogue est affiché par son appelant ; showModal() permet une attente explicite.  # Attend que la fenêtre soit détruite
 
     def addPages(self):
         """Ajoute les pages au Notebook, en respectant l'ordre défini."""
@@ -2457,22 +2444,12 @@ class PreferencesDialog(tk.Toplevel):
         return None
 
     def onOk(self):
-        """
-        Appelé lorsque l'utilisateur clique sur OK.
-        Applique les paramètres de chaque page, publie un événement et ferme.
-        """
-        for page in self.pageInstances:
-            page.applySettings()
-
-        # Publie un événement de changement de paramètre (si pub est fonctionnel)
-        if self.settings and pub:
-            # pub.publish("setting_changed", setting_name="all")
-            pub.sendMessage("settings_changed", settings=self.settings)
-            # La publication est laissée en commentaire car 'pub' n'est pas instancié ici
-            # pass
-
-        self.destroy()
-        self.parent.focus_set()  # Redonne le focus à la fenêtre parente
+        from tkinter import messagebox
+        try:
+            for page in self.pageInstances: page.applySettings()
+        except (ValueError,tk.TclError):
+            log.exception('Invalid preferences'); messagebox.showerror(_('Error'),_('Invalid preferences'),parent=self); return
+        self.destroy(); self.parent.focus_set()
 
     def onCancel(self):
         """
@@ -2481,6 +2458,9 @@ class PreferencesDialog(tk.Toplevel):
         """
         self.destroy()
         self.parent.focus_set()  # Redonne le focus à la fenêtre parente
+
+    def showModal(self):
+        if self.winfo_exists(): self.wait_window(self)
 
 
 # --- Exemple d'utilisation (pour tester le dialogue) ---

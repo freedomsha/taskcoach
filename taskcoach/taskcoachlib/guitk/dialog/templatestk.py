@@ -179,516 +179,105 @@ log = logging.getLogger(__name__)
 
 
 class TimeExpressionEntry(ttk.Entry):
-    """
-    Un champ de saisie qui valide les expressions temporelles.
-    """
-    def __init__(self, parent, **kwargs):
-        super().__init__(parent, **kwargs)
-        self.__defaultColor = self["bg"] or self["background"]  # Couleur de fond initiale
-        # self.__invalidColor = wx.Colour(255, 128, 128)  # Couleur rouge clair pour les erreurs
-        self.__invalidColor = "#fff0f0"
-
-        # Ajoutez ces lignes de débogage
-        log.warning(f"DEBUG - Type de self._onTextChanged: {type(self._onTextChanged)}")
-        log.warning(f"DEBUG - Est-ce que self._onTextChanged est callable ? {callable(self._onTextChanged)}")
-        # Fin des lignes de débogage
-
-        # Lie l'événement de modification du texte à la méthode _onTextChanged.
-        self.bind("<KeyRelease>", self._onTextChanged)
-        self.is_valid = True
-
+    """Champ validant une expression temporelle sans option Tk invalide."""
+    def __init__(self,parent,**kwargs):
+        super().__init__(parent,**kwargs); self.is_valid=True
+        style=ttk.Style(self); style.map('TemplateExpression.TEntry',fieldbackground=[('invalid','#fff0f0')]); self.configure(style='TemplateExpression.TEntry')
+        self.bind('<KeyRelease>',self._onTextChanged,add='+'); self.bind('<FocusOut>',self._onTextChanged,add='+')
     @staticmethod
-    def isValid(value: str) -> bool:
-        """Simuler la validation, retourne toujours True pour la démo."""
-        # return True
-        if value:
-            try:
-                # Tente d'analyser la chaîne comme une expression temporelle
-                # (nécessite l'importation de nlTimeExpression)
-                res = nlTimeExpression.parseString(value)
-            except Exception as e:
-                # Enregistre l'exception si l'analyse échoue
-                logging.exception(f"Exception: {e}", exc_info=True)
-                return False  # pylint: disable=W0702 L'expression est invalide
-            return "calculatedTime" in res  # Vérifie si le résultat contient un temps calculé
-        return True  # Une chaîne vide est toujours valide.
-
-    def _onTextChanged(self, event):
-        value = self.get()
-        self.is_valid = self.isValid(value)
-        # La couleur de fond n'est pas facilement modifiable pour ttk.Entry
-        # mais on peut le faire pour un widget tk.Entry.
-        # Pour cet exemple, nous allons ignorer le changement de couleur.
-        self.configure(
-            fieldbackground=self.__defaultColor  # Couleur par défaut si valide
-                # if self.isValid(self.GetValue())  # Vérifie la validité de la valeur actuelle
-                if self.is_valid  # Vérifie la validité de la valeur actuelle
-                else self.__invalidColor  # Couleur d'erreur si invalide
-        )
-        self.event_generate("<<TimeExpressionChanged>>")
+    def isValid(value):
+        if not value: return True
+        try: return 'calculatedTime' in nlTimeExpression.parseString(value,parseAll=True)
+        except Exception: return False
+    def _onTextChanged(self,event=None):
+        self.is_valid=self.isValid(self.get()); self.state(['!invalid' if self.is_valid else 'invalid']); self.event_generate('<<TimeExpressionChanged>>')
 
 
 class TemplatesDialog(tk.Toplevel):
-    """
-    Boîte de dialogue modale Tkinter pour la gestion des modèles de tâches.
-    Remplace TemplatesDialog de wx.
-    Elle simule les fonctionnalités de la TemplatesDialog originale en wxPython
-    """
-    def __init__(self, parent: tk.Tk, settings: Dict[str, Any] = None, *args, **kwargs):
-        """
-        Initialise la boîte de dialogue des modèles.
-
-        Args:
-            parent : La fenêtre parente (généralement la fenêtre principale de l'application Tkinter).
-            settings : L'objet TemplateList à gérer.
-        """
-        super().__init__(parent, *args, **kwargs)
-        self.title(_("Task Templates"))
-        self.transient(parent)  # Définir comme fenêtre transitoire
-        # self.grab_set()
-        # self.title(_("Gérer les modèles de tâches"))
-
-        # Initialisation du modèle de données
-        # self.settings = settings
-        # self._templates_data = TemplateList(self._load_templates())
-        if settings is None:
-            # Pour la démonstration, simuler la TemplateList
-            # Dans une application réelle, le chemin Taskcoach doit être connu.
-            temp_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "task_templates")
-            os.makedirs(temp_path, exist_ok=True)
-            self._templates = TemplateList(temp_path)
-        else:
-            self._templates = settings
-        # Pour les tests sans TemplateList réelle (commenter si TemplateList est fonctionnelle)
-        # self._templates = self._load_templates() # Utiliser self._templates_data comme dans le snippet
-
-        self._task_map: Dict[str, Any] = {}  # Mappage item_id -> Task
-        self._selected_item = None
-        # self._changing = False
-
-        # main_frame = ttk.Frame(self, padding=10)
-        # main_frame.pack(fill="both", expand=True)
-
-        self._create_widgets()
-        self._load_templates_into_tree()
-
-        # self._create_interior(main_frame)
-        # self._create_buttons(main_frame)
-
-        # Lier l'événement de double-clic pour l'édition
-        self._template_tree.bind("<Double-1>", self._edit_template)
-        # Lier la sélection
-        self._template_tree.bind("<<TreeviewSelect>>", self._on_tree_select)
-
-        # Centrer la fenêtre
-        self.update_idletasks()
-        width = self.winfo_width()
-        height = self.winfo_height()
-        x = (self.winfo_screenwidth() // 2) - (width // 2)
-        y = (self.winfo_screenheight() // 2) - (height // 2)
-        self.geometry(f'{width}x{height}+{x}+{y}')
-
+    """Édite les modèles en mémoire ; aucune écriture avant validation."""
+    def __init__(self,parent,settings=None,*args,**kwargs):
+        super().__init__(parent,*args,**kwargs); self.title(_('Task Templates')); self.transient(parent)
+        if settings is None: raise ValueError('Settings ou TemplateList requis')
+        self._templates=TemplateList(settings.pathToTemplatesDir()) if hasattr(settings,'pathToTemplatesDir') else settings
+        self._original=list(self._templates.tasks()); self._roots=list(self._original); self._edits={}; self._task_map={}; self._selected_item=None; self._changing=False
+        self._create_widgets(); self._load_templates_into_tree(); self.protocol('WM_DELETE_WINDOW',self.on_cancel); self.bind('<Escape>',lambda e:self.on_cancel()); self.grab_set()
     def _create_widgets(self):
-        """Crée et positionne tous les widgets de la boîte de dialogue."""
-        # Cadre principal pour la liste des modèles et les boutons de contrôle
-        main_frame = ttk.Frame(self)
-        main_frame.pack(padx=10, pady=10, fill="both", expand=True)
-
-        # Treeview pour les modèles de tâches
-        tree_frame = ttk.Frame(main_frame)
-        tree_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
-
-        # Scrollbar verticale
-        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical")
-        scrollbar.pack(side="right", fill="y")
-
-        self._template_tree = ttk.Treeview(
-            tree_frame, columns=("subject"), show="tree", yscrollcommand=scrollbar.set
-        )
-        self._template_tree.heading("#0", text=_("Templates"), anchor="w")
-        self._template_tree.pack(side="left", fill="both", expand=True)
-        scrollbar.config(command=self._template_tree.yview)
-
-        # Cadre pour les boutons de contrôle (Ajouter, Supprimer, Monter, Descendre)
-        control_frame = ttk.Frame(main_frame)
-        control_frame.pack(side="right", fill="y")
-
-        ttk.Button(control_frame, text=_("Add"), command=self.on_add).pack(fill="x", pady=2)
-        ttk.Button(control_frame, text=_("Delete"), command=self.on_delete).pack(fill="x", pady=2)
-        ttk.Separator(control_frame, orient='horizontal').pack(fill='x', pady=5)
-        self._up_button = ttk.Button(control_frame, text=_("Up"), command=self.on_up, state=tk.DISABLED)
-        self._up_button.pack(fill="x", pady=2)
-        self._down_button = ttk.Button(control_frame, text=_("Down"), command=self.on_down, state=tk.DISABLED)
-        self._down_button.pack(fill="x", pady=2)
-
-        # Cadre pour les boutons OK/Annuler
-        button_frame = ttk.Frame(self)
-        button_frame.pack(fill="x", padx=10, pady=(0, 10))
-        ttk.Button(button_frame, text=_("OK"), command=self.on_ok).pack(side=RIGHT, padx=5)
-        ttk.Button(button_frame, text=_("Cancel"), command=self.on_cancel).pack(side=RIGHT)
-
-    def _create_interior(self, parent: ttk.Frame):
-        pane = ttk.PanedWindow(parent, orient=tk.HORIZONTAL)
-        pane.pack(fill="both", expand=True, padx=5, pady=5)
-
-        # Panneau de l'arborescence
-        tree_frame = ttk.Frame(pane)
-        self._template_tree = ttk.Treeview(tree_frame, selectmode="browse")
-        self._template_tree.pack(side="left", fill="both", expand=True)
-        self._template_tree.bind("<<TreeviewSelect>>", self.on_selection_changed)
-
-        # Barres de défilement pour l'arborescence
-        vsb = ttk.Scrollbar(tree_frame, orient="vertical", command=self._template_tree.yview)
-        vsb.pack(side="right", fill="y")
-        self._template_tree.configure(yscrollcommand=vsb.set)
-
-        self._populate_tree()
-        pane.add(tree_frame)
-
-        # Panneau d'édition
-        self._edit_panel = ttk.Frame(pane, padding=10)
-        self._create_template_entries(self._edit_panel)
-        self._enable_edit_panel(False)
-        pane.add(self._edit_panel)
-
-    def _create_template_entries(self, pane: ttk.Frame):
-        ttk.Label(pane, text=_("Sujet")).grid(row=0, column=0, sticky="w", pady=2)
-        self._subject_ctrl = ttk.Entry(pane)
-        self._subject_ctrl.grid(row=0, column=1, sticky="ew", pady=2)
-
-        ttk.Label(pane, text=_("Date de début planifiée")).grid(row=1, column=0, sticky="w", pady=2)
-        self._planned_start_ctrl = TimeExpressionEntry(pane)
-        self._planned_start_ctrl.grid(row=1, column=1, sticky="ew", pady=2)
-
-        ttk.Label(pane, text=_("Date d'échéance")).grid(row=2, column=0, sticky="w", pady=2)
-        self._due_date_ctrl = TimeExpressionEntry(pane)
-        self._due_date_ctrl.grid(row=2, column=1, sticky="ew", pady=2)
-
-        ttk.Label(pane, text=_("Date d'achèvement")).grid(row=3, column=0, sticky="w", pady=2)
-        self._completion_date_ctrl = TimeExpressionEntry(pane)
-        self._completion_date_ctrl.grid(row=3, column=1, sticky="ew", pady=2)
-
-        ttk.Label(pane, text=_("Rappel")).grid(row=4, column=0, sticky="w", pady=2)
-        self._reminder_ctrl = TimeExpressionEntry(pane)
-        self._reminder_ctrl.grid(row=4, column=1, sticky="ew", pady=2)
-
-        self._task_controls = {
-            self._subject_ctrl: "subject",
-            self._planned_start_ctrl: "plannedstartdatetmpl",
-            self._due_date_ctrl: "duedatetmpl",
-            self._completion_date_ctrl: "completiondatetmpl",
-            self._reminder_ctrl: "remindertmpl"
-        }
-
-        for ctrl in self._task_controls:
-            ctrl.bind("<<TimeExpressionChanged>>", self._on_value_changed)
-            ctrl.bind("<KeyRelease>", self._on_value_changed)
-
+        self.geometry('850x440'); body=ttk.Frame(self,padding=10); body.pack(fill='both',expand=True)
+        left=ttk.Frame(body); left.pack(side='left',fill='both',expand=True)
+        self._template_tree=ttk.Treeview(left,selectmode='browse',show='tree'); self._template_tree.pack(side='left',fill='both',expand=True); scroll=ttk.Scrollbar(left,command=self._template_tree.yview); scroll.pack(side='right',fill='y'); self._template_tree.configure(yscrollcommand=scroll.set); self._template_tree.bind('<<TreeviewSelect>>',self.on_selection_changed)
+        self._edit_panel=ttk.Frame(body,padding=10); self._edit_panel.pack(side='left',fill='both',expand=True); self._create_template_entries(self._edit_panel); self._enable_edit_panel(False)
+        buttons=ttk.Frame(self,padding=8); buttons.pack(fill='x')
+        for label,cb in [(_('Add'),self.on_add),(_('Delete'),self.on_delete),(_('Up'),self.on_up),(_('Down'),self.on_down),(_('Cancel'),self.on_cancel),(_('OK'),self.on_ok)]: ttk.Button(buttons,text=label,command=cb).pack(side='left',padx=3)
+    def _create_template_entries(self,parent):
+        self._task_controls={}
+        for row,(attr,label) in enumerate([('subject',_('Subject')),('plannedstartdatetmpl',_('Planned start date')),('duedatetmpl',_('Due date')),('completiondatetmpl',_('Completion date')),('remindertmpl',_('Reminder'))]):
+            ttk.Label(parent,text=label).grid(row=row,column=0,sticky='w'); ctrl=(ttk.Entry if attr=='subject' else TimeExpressionEntry)(parent); ctrl.grid(row=row,column=1,sticky='ew',pady=4); ctrl.bind('<KeyRelease>',self._on_value_changed,add='+'); ctrl.bind('<FocusOut>',self._on_value_changed,add='+'); self._task_controls[ctrl]=attr
+        parent.columnconfigure(1,weight=1)
+    def _enable_edit_panel(self,enable):
+        for c in self._task_controls: c.state(['!disabled' if enable else 'disabled'])
     def _load_templates_into_tree(self):
-        """Charge les modèles de TaskList dans la Treeview."""
-        # Nettoyer l'arborescence et le mappage
-        self._template_tree.delete(*self._template_tree.get_children())
-        self._task_map.clear()
-
-        # Charger les modèles de la TemplateList
-        root_templates = self._templates.tasks()
-
-        for template in root_templates:
-            self._append_template("", template)
-
-    def _create_buttons(self, parent: ttk.Frame):
-        button_frame = ttk.Frame(parent)
-        button_frame.pack(pady=10)
-
-        self._btn_add = ttk.Button(button_frame, text=_("Ajouter"), command=self.on_add)
-        self._btn_add.pack(side="left", padx=5)
-
-        self._btn_delete = ttk.Button(button_frame, text=_("Supprimer"), command=self.on_delete, state=tk.DISABLED)
-        self._btn_delete.pack(side="left", padx=5)
-
-        self._btn_up = ttk.Button(button_frame, text=_("Monter"), command=self.on_up, state=tk.DISABLED)
-        self._btn_up.pack(side="left", padx=5)
-
-        self._btn_down = ttk.Button(button_frame, text=_("Descendre"), command=self.on_down, state=tk.DISABLED)
-        self._btn_down.pack(side="left", padx=5)
-
-        ttk.Button(button_frame, text=_("OK"), command=self.on_ok).pack(side="left", padx=20)
-        ttk.Button(button_frame, text=_("Annuler"), command=self.on_cancel).pack(side="left", padx=5)
-
-    def _populate_tree(self):
-        self._template_tree.delete(*self._template_tree.get_children())
-        self._task_map.clear()
-
-        # for task in self._templates_data.tasks():
-        for task in self._templates.tasks():
-            self._append_template(None, task)
-
-    def _append_template(self, parent_id: str, task: Task):
-        """Ajoute un modèle de tâche et ses enfants de manière récursive à la Treeview."""
-        item_id = self._template_tree.insert(parent_id or "", "end", text=task.subject())
-        self._task_map[item_id] = task
-
-        for child in task.children():
-            self._append_template(item_id, child)
-
-        return item_id
-
-    def _on_tree_select(self, event):
-        """Gère la sélection d'un élément dans la Treeview."""
-        selected = self._template_tree.selection()
+        self._template_tree.delete(*self._template_tree.get_children()); self._task_map.clear()
+        for task in self._roots: self._append_template('',task)
+    def _populate_tree(self): self._load_templates_into_tree()
+    def _append_template(self,parent_id,task):
+        iid=self._template_tree.insert(parent_id,'end',text=self._edits.get(id(task),{}).get('subject',task.subject()),open=True); self._task_map[iid]=task
+        for child in task.children(): self._append_template(iid,child)
+        return iid
+    def on_selection_changed(self,event=None):
+        self._capture(); selected=self._template_tree.selection(); self._selected_item=selected[0] if selected else None; self._enable_edit_panel(bool(selected))
         if selected:
-            self._selected_item = selected[0]
-
-            # Activer/Désactiver les boutons Up/Down
-            parent_id = self._template_tree.parent(self._selected_item)
-            if not parent_id:  # Seulement pour les tâches racines
-                prev_id = self._template_tree.prev(self._selected_item)
-                next_id = self._template_tree.next(self._selected_item)
-                self._up_button.config(state=tk.NORMAL if prev_id else tk.DISABLED)
-                self._down_button.config(state=tk.NORMAL if next_id else tk.DISABLED)
-            else:
-                self._up_button.config(state=tk.DISABLED)
-                self._down_button.config(state=tk.DISABLED)
-        else:
-            self._selected_item = None
-            self._up_button.config(state=tk.DISABLED)
-            self._down_button.config(state=tk.DISABLED)
-
-    def _enable_edit_panel(self, enable: bool):
-        for ctrl in self._task_controls:
-            if enable:
-                ctrl.state(['!disabled'])
-            else:
-                ctrl.state(['disabled'])
-
-    def _edit_template(self, event=None):
-        """
-        Ouvre une boîte de dialogue simplifiée pour éditer le sujet du modèle sélectionné.
-        Ceci est un placeholder pour la boîte de dialogue d'édition de propriétés de tâche plus complexe.
-        """
-        if not self._selected_item:
-            return
-
-        item_id = self._selected_item
-        task = self._task_map.get(item_id)
-
-        if not task:
-            return
-
-        # Simple boîte de dialogue Toplevel pour éditer le sujet
-        top = Toplevel(self.master)
-        top.title(_("Edit Template"))
-        top.transient(self) # Rendre modal par rapport à la fenêtre TemplatesDialog
-        top.grab_set() # Capturer tous les événements
-
-        Label(top, text=_("Subject:")).pack(padx=10, pady=5)
-
-        subject_var = StringVar(value=task.subject() if task else "")
-        subject_entry = Entry(top, textvariable=subject_var, width=50)
-        subject_entry.pack(padx=10, pady=5)
-        subject_entry.focus_set()
-
-        def save_and_close():
-            new_subject = subject_var.get().strip()
-            if task and new_subject:
-                # Assumer que la classe Task a une méthode setSubject()
-                task.setSubject(new_subject)
-                # Mettre à jour le texte dans la Treeview
-                self._template_tree.item(item_id, text=new_subject)
-            top.destroy()
-            self.grab_set() # Rendre la boîte de dialogue TemplatesDialog à nouveau active
-
-        Button(top, text=_("OK"), command=save_and_close).pack(side=LEFT, padx=5, pady=10)
-        Button(top, text=_("Cancel"), command=top.destroy).pack(side=RIGHT, padx=5, pady=10)
-
-        self.wait_window(top)
-
-    def on_selection_changed(self, event):
-        self._changing = True
-        try:
-            selected_items = self._template_tree.selection()
-            if selected_items:
-                self._selected_item = selected_items[0]
-                task = self._task_map.get(self._selected_item)
-                if task:
-                    self._btn_delete.state(['!disabled'])
-                    self._btn_up.state(['!disabled'])
-                    self._btn_down.state(['!disabled'])
-                    self._enable_edit_panel(True)
-
-                    # Mettre à jour les champs de saisie
-                    self._subject_ctrl.delete(0, tk.END)
-                    self._subject_ctrl.insert(0, task.subject())
-                    self._planned_start_ctrl.delete(0, tk.END)
-                    self._planned_start_ctrl.insert(0, task.plannedstartdatetmpl or "")
-                    self._due_date_ctrl.delete(0, tk.END)
-                    self._due_date_ctrl.insert(0, task.duedatetmpl or "")
-                    self._completion_date_ctrl.delete(0, tk.END)
-                    self._completion_date_ctrl.insert(0, task.completiondatetmpl or "")
-                    self._reminder_ctrl.delete(0, tk.END)
-                    self._reminder_ctrl.insert(0, task.remindertmpl or "")
-                else:
-                    self._enable_edit_panel(False)
-            else:
-                self._selected_item = None
-                self._btn_delete.state(['disabled'])
-                self._btn_up.state(['disabled'])
-                self._btn_down.state(['disabled'])
-                self._enable_edit_panel(False)
-        finally:
-            self._changing = False
-
-    def _on_value_changed(self, event):
-        if not self._changing and self._selected_item:
-            task = self._task_map.get(self._selected_item)
-            if task:
-                for ctrl, attr in self._task_controls.items():
-                    if ctrl == event.widget:
-                        if attr == "subject":
-                            task.setSubject(ctrl.get())
-                            self._template_tree.item(self._selected_item, text=task.subject())
-                        else:
-                            # Pour les autres champs, mettre à jour l'attribut
-                            value = ctrl.get() or None
-                            setattr(task, attr, value)
-
-    def on_delete(self):
-        """Supprime le modèle de tâche sélectionné, uniquement s'il s'agit d'une tâche racine."""
-        if not self._selected_item:
-            return
-
-        item_id = self._selected_item
-        # if self._selected_item:
-        #     parent_id = self._template_tree.parent(self._selected_item)
-        #     if not parent_id:  # Seulement supprimer les tâches de niveau racine
-        #         task = self._task_map.get(self._selected_item)
-        #         if task:
-        #             index = self._templates_data.tasks().index(task)
-        #             self._templates_data.deleteTemplate(index)
-        #             self._template_tree.delete(self._selected_item)
-        #             self._selected_item = None
-        #             self._enable_edit_panel(False)
-        parent_id = self._template_tree.parent(item_id)
-        task = self._task_map.get(item_id)
-
-        # Dans le TemplatesDialog original, seules les tâches racines sont supprimables via ce bouton.
-        if not parent_id and task:
-            # 1. Suppression dans le modèle de données (TemplateList)
+            task=self._task_map[selected[0]]; edited=self._edits.get(id(task),{}); self._changing=True
             try:
-                index = self._templates.tasks().index(task)
-                self._templates.deleteTemplate(index)
-            except ValueError as e:
-                print(f"Erreur lors de la suppression du modèle : {e}")
-                return
-
-            # 2. Suppression dans la Treeview
-            self._template_tree.delete(item_id)
-            del self._task_map[item_id]
-            self._selected_item = None
-            self._on_tree_select(None)  # Mettre à jour l'état des boutons
-
-    def on_up(self):
-        """Déplace le modèle de tâche sélectionné vers le haut dans la liste des modèles racines."""
-        if self._selected_item:
-            parent_id = self._template_tree.parent(self._selected_item)
-            # Ne déplace que les éléments racines
-            if not parent_id:
-                prev_id = self._template_tree.prev(self._selected_item)
-                if prev_id:
-                    # self._template_tree.move(self._selected_item, parent_id, "before", prev_id)
-                    self._template_tree.move(self._selected_item, parent_id, prev_id)
-                    # Mise à jour de la liste de données
-                    task = self._task_map.get(self._selected_item)
-                    # index = self._templates_data.tasks().index(task)
-                    index = self._templates.tasks().index(task)
-                    # self._templates_data.swapTemplates(index, index - 1)
-                    self._templates.swapTemplates(index, index - 1)
-
-                    # Sélectionner à nouveau l'élément après le déplacement
-                    self._template_tree.selection_set(self._selected_item)
-                    self._on_tree_select(None)
-
-    def on_down(self):
-        """Déplace le modèle de tâche sélectionné vers le bas dans la liste des modèles racines."""
-        if self._selected_item:
-            parent_id = self._template_tree.parent(self._selected_item)
-            # Ne déplace que les éléments racines
-            if not parent_id:
-                next_id = self._template_tree.next(self._selected_item)
-                if next_id:
-                    # Pour déplacer vers le bas, on peut insérer l'élément sélectionné
-                    # après le `next_id` de l'élément suivant.
-                    # self._template_tree.move(self._selected_item, parent_id, "after", next_id)
-                    next_next_id = self._template_tree.next(next_id)
-                    if next_next_id:
-                        self._template_tree.move(self._selected_item, parent_id, next_next_id)
-                    else:
-                        # Si next_id est le dernier, déplacer à la fin
-                        self._template_tree.move(self._selected_item, parent_id, "end")
-
-                    # Mise à jour de la liste de données
-                    task = self._task_map.get(self._selected_item)
-                    # index = self._templates_data.tasks().index(task)
-                    index = self._templates.tasks().index(task)
-                    # self._templates_data.swapTemplates(index, index + 1)
-                    self._templates.swapTemplates(index, index + 1)
-
-                    # Sélectionner à nouveau l'élément après le déplacement
-                    self._template_tree.selection_set(self._selected_item)
-                    self._on_tree_select(None)
-
+                for ctrl,attr in self._task_controls.items():
+                    value=edited.get(attr,task.subject() if attr=='subject' else getattr(task,attr,None)); ctrl.delete(0,'end'); ctrl.insert(0,value or '')
+                    if isinstance(ctrl,TimeExpressionEntry): ctrl.state(['!invalid' if ctrl.isValid(ctrl.get()) else 'invalid'])
+            finally: self._changing=False
+    _on_tree_select=on_selection_changed
+    def _capture(self):
+        if self._changing or self._selected_item not in self._task_map: return
+        task=self._task_map[self._selected_item]; values={attr:ctrl.get() for ctrl,attr in self._task_controls.items()}; self._edits[id(task)]=values; self._template_tree.item(self._selected_item,text=values['subject'])
+    def _on_value_changed(self,event=None): self._capture()
+    def _edit_template(self,event=None): self.on_selection_changed(event)
+    def _select_root(self):
+        iid=self._selected_item
+        return iid if iid and not self._template_tree.parent(iid) else None
+    def on_delete(self):
+        iid=self._select_root()
+        if iid is None: return
+        self._roots.remove(self._task_map[iid]); self._selected_item=None; self._load_templates_into_tree(); self._enable_edit_panel(False)
+    def _move(self,delta):
+        iid=self._select_root()
+        if iid is None: return
+        i=self._template_tree.index(iid); j=i+delta
+        if 0<=j<len(self._roots): self._roots[i],self._roots[j]=self._roots[j],self._roots[i]; self._template_tree.move(iid,'',j)
+    def on_up(self): self._move(-1)
+    def on_down(self): self._move(1)
     def on_add(self):
-        """Ajoute un nouveau modèle de tâche."""
-        # new_task = Task(subject=_("Nouveau modèle de tâche"))
-        template = Task(subject=_("New task template"))
-
-        # Initialiser les attributs comme dans templates.py:
-        for name in (
-                "plannedstartdatetmpl",
-                "duedatetmpl",
-                "completiondatetmpl",
-                "remindertmpl",
-        ):
-            # Assumer que Task.plannedstartdatetmpl, etc. peuvent être définis
-            setattr(template, name, None)
-
-        # 1. Ajout au modèle de données
-        # self._templates_data.addTemplate(new_task)
-        theTask = self._templates.addTemplate(template)
-
-        # 2. Ajout à la Treeview
-        # self._append_template(None, new_task)
-        item_id = self._append_template("", theTask)
-
-        # Sélectionner et rendre visible le nouvel élément
-        self._template_tree.selection_set(item_id)
-        self._template_tree.see(item_id)
-        self._on_tree_select(None)
-
+        self._capture(); task=Task(subject=_('New task template')); self._roots.append(task); iid=self._append_template('',task); self._template_tree.selection_set(iid); self._template_tree.see(iid); self.on_selection_changed()
     def on_ok(self):
-        """Sauvegarde les modèles et ferme la boîte de dialogue."""
-        # La sauvegarde est gérée par l'ordre actuel dans self._templates
-        # self._templates_data.save()
-        self._templates.save()
+        self._capture()
+        for task in self._task_map.values():
+            values=self._edits.get(id(task),{})
+            if any(attr!='subject' and not TimeExpressionEntry.isValid(value) for attr,value in values.items()): messagebox.showerror(_('Error'),_('Invalid time expression'),parent=self); return
+        try:
+            for task in self._task_map.values():
+                for attr,value in self._edits.get(id(task),{}).items():
+                    if attr=='subject': task.setSubject(value)
+                    else: setattr(task,attr,value or None)
+            roots=[]
+            for task in self._roots:
+                roots.append(task if task in self._original else self._templates.addTemplate(task))
+            for i in reversed(range(len(self._templates.tasks()))):
+                if self._templates.tasks()[i] not in roots: self._templates.deleteTemplate(i)
+            for i,task in enumerate(roots):
+                j=self._templates.tasks().index(task)
+                if i!=j: self._templates.swapTemplates(i,j)
+            self._templates.save()
+        except Exception:
+            log.exception('Could not save templates'); messagebox.showerror(_('Error'),_('Could not save templates. Check files before retrying.'),parent=self); return
         self.destroy()
-
-    def on_cancel(self):
-        """Ferme la boîte de dialogue sans sauvegarder."""
-        # Note: Si des modifications ont été faites via _edit_template, elles sont déjà
-        # appliquées aux objets Task en mémoire. Le 'Cancel' dans l'original wxPython
-        # annulait seulement la réorganisation. Dans cette version simplifiée,
-        # nous ne gérons que la réorganisation et l'ajout/suppression ici.
-        self.destroy()
-
-    def _load_templates(self) -> List[Task]:
-        """Fonction simulée pour charger des modèles."""
-        task1 = Task(subject=_("Tâche modèle 1"))
-        task2 = Task(subject=_("Tâche modèle 2"))
-        child1 = Task(subject=_("Sous-tâche 1"))
-        child2 = Task(subject=_("Sous-tâche 2"))
-        child1._children.append(child2)
-        task1._children.append(child1)
-        return [task1, task2]
+    def on_cancel(self): self.destroy()
+    ok=on_ok; cancel=on_cancel
 
 
 # --- Code pour l'exécution et le test (optionnel) ---

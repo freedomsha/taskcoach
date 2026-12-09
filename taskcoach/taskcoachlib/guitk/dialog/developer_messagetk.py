@@ -51,7 +51,6 @@ avec ce programme. Si ce n'est pas le cas, consultez <http://www.gnu.org/license
 import logging
 import tkinter as tk
 from tkinter import ttk
-from tkinter.simpledialog import Dialog
 import webbrowser  # Pour ouvrir les liens web
 from taskcoachlib import meta
 from taskcoachlib.i18n import _
@@ -164,8 +163,7 @@ class MessageDialog(tk.Toplevel):
                 log.error("Failed to save last developer message: %s", e)
 
         self.destroy()
-        if self.parent:
-            self.parent.deiconify()
+
 
 
 # Exemple d'utilisation

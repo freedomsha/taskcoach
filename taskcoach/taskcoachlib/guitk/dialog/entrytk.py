@@ -134,123 +134,104 @@ class DateTimeEntryEvent:
 
 
 class DateTimeEntry(ttk.Frame):
-    """
-    Simule le widget DateTimeCtrl de wxPython en utilisant les widgets
-    standards de Tkinter.
-    """
+    """Saisie de date métier ; une valeur vide représente date.DateTime()."""
     defaultDateTime = date.DateTime()
+    ValueChangedEventType = '<<DateTimeEntryChanged>>'
 
-    # def __init__(self, parent, default_datetime, **kwargs):
     def __init__(self, parent, settings=None, initialDateTime=None, readonly=False,
                  noneAllowed=True, showSeconds=False, suggestedDateTime=None,
                  showRelative=False, adjustEndOfDay=False, units=None, **kwargs):
         super().__init__(parent, **kwargs)
-        self.settings = settings
-        # self.default_datetime = default_datetime
-        # self._datetime = self.default_datetime
-        self.initialDateTime = initialDateTime or self.defaultDateTime
-        self.noneAllowed = noneAllowed
-        self.showSeconds = showSeconds
-        self.showRelative = showRelative
-        self.adjustEndOfDay = adjustEndOfDay
-        self.units = units
-        self._callback = None
-
-        self._datetime = self.initialDateTime
-
-        # Format d'affichage basé sur les paramètres
-        time_format = "%H:%M"
-        if showSeconds:
-            time_format += ":%S"
-        date_format = "%d/%m/%Y"
-        self.format_string = f"{date_format} {time_format}"
-
-        # self.entry_var = tk.StringVar(value=self._datetime.Format(_("%x %X")))
-        self.entry_var = tk.StringVar(value=self._datetime.strftime(self.format_string) if self._datetime else "")
-
-        # self.entry = ttk.Entry(self, textvariable=self.entry_var)
-        self.entry = ttk.Entry(self, textvariable=self.entry_var, state="readonly" if readonly else "normal")
-        self.entry.pack(side="left", fill="x", expand=True)
-
-        self.button = ttk.Button(self, text="...", command=self.show_datetime_picker)
-        self.button.pack(side="left")
-
-        # Lier les événements de modification
-        self.entry_var.trace('w', self.on_entry_changed)
-
-        # Valeur initiale
-        if initialDateTime == date.DateTime() and suggestedDateTime:
-            self.setSuggested(suggestedDateTime)
-        else:
-            self.SetValue(initialDateTime)
+        self.settings, self.noneAllowed = settings, noneAllowed
+        self.showSeconds, self.showRelative = showSeconds, showRelative
+        self.adjustEndOfDay, self.units = adjustEndOfDay, units
+        self._readonly, self._callback = readonly, None
+        self._suggested = suggestedDateTime
+        self.format_string = '%d/%m/%Y %H:%M' + (':%S' if showSeconds else '')
+        self.entry_var = tk.StringVar(master=self)
+        self.entry = ttk.Entry(self, textvariable=self.entry_var)
+        self.entry.pack(side='left', fill='x', expand=True)
+        self.button = ttk.Button(self, text='...', command=self.show_datetime_picker)
+        self.button.pack(side='left')
+        self.SetValue(initialDateTime)
+        self.Enable()
+        self.entry.bind('<FocusOut>', self.on_entry_changed, add='+')
+        self.entry.bind('<Return>', self.on_entry_changed, add='+')
 
     def show_datetime_picker(self):
-        """Affiche un sélecteur de date/heure.
-
-        Tkinter ne possède pas de sélecteur de date/heure intégré.
-        Pour une implémentation complète, il faudrait soit créer un
-        widget personnalisé, soit utiliser une librairie tierce comme
-        tkcalendar. Pour cet exemple, nous allons utiliser une boîte de
-        dialogue simple pour simuler l'entrée de l'utilisateur.
-        """
-        # Pour cet exemple simple, nous allons demander à l'utilisateur de saisir
-        # la date et l'heure manuellement. Dans une application réelle,
-        # cela serait remplacé par un widget plus interactif.
-        current_value = self._datetime.strftime(self.format_string) if self._datetime else ""
-        new_datetime_str = tk.simpledialog.askstring(
-            "Date/Heure",
-            # "Entrez la date et l'heure (format '%s')" % _("%x %X"),
-            f"Entrez la date et l'heure (format '{self.format_string}'):",
-            initialvalue=current_value
-        )
-        if new_datetime_str:
+        """Propose une saisie explicite, sans enregistrer en cas d’annulation."""
+        from tkinter import simpledialog
+        suggested = self.entry_var.get()
+        if not suggested and self._suggested not in (None, self.defaultDateTime):
+            suggested = self._suggested.strftime(self.format_string)
+        text = simpledialog.askstring(_('Date/time'), self.format_string,
+                                      initialvalue=suggested, parent=self)
+        if text is not None:
             try:
-                # Tente de parser la chaîne pour valider
-                # new_datetime = date.DateTime.strptime(new_datetime_str, _("%x %X"))
-                new_datetime = datetime.datetime.strptime(new_datetime_str, self.format_string)
-                # self.SetValue(new_datetime)
-                self.SetValue(date.DateTime(new_datetime))
+                value = self._parse(text)
             except ValueError:
-                tk.messagebox.showerror("Erreur", "Format de date/heure invalide.")
+                messagebox.showerror(_('Error'), _('Invalid date/time'), parent=self)
+                return
+            self.entry_var.set(text)
+            self.on_entry_changed()
+
+    def _parse(self, text):
+        """Retourne un DateTime TaskCoach, jamais un datetime Python brut."""
+        if not text.strip():
+            if self.noneAllowed:
+                return self.defaultDateTime
+            raise ValueError('Date obligatoire')
+        return date.DateTime.fromDateTime(datetime.datetime.strptime(text.strip(), self.format_string))
 
     def SetValue(self, datetime_obj):
-        """Définit la valeur de l'entrée."""
-        if datetime_obj is None:
-            datetime_obj = self.defaultDateTime
-        self._datetime = datetime_obj
-        # self.entry_var.set(self._datetime.Format(_("%x %X")))
-        self.entry_var.set(self._datetime.strftime(self.format_string) if self._datetime else "")
+        """Met à jour la vue sans notification d’édition."""
+        self._datetime = self.defaultDateTime if datetime_obj is None else datetime_obj
+        self.entry_var.set('' if self._datetime == self.defaultDateTime else self._datetime.strftime(self.format_string))
+        self.entry.state(['!invalid'])
 
     def GetValue(self):
-        """Récupère la valeur de l'entrée."""
-        return self._datetime
+        """Valide le texte actuellement visible, y compris sans perte de focus."""
+        if self.entry_var.get() == ('' if self._datetime == self.defaultDateTime else self._datetime.strftime(self.format_string)):
+            if self._datetime == self.defaultDateTime and not self.noneAllowed:
+                raise ValueError('Date obligatoire')
+            return self._datetime
+        return self._parse(self.entry_var.get())
 
     def setSuggested(self, suggestedDateTime):
-        """Définit une valeur suggérée."""
-        self.SetValue(suggestedDateTime)
-        # Simulation de SetNone() - efface le champ
-        self.entry_var.set("")
+        """Mémorise une proposition sans la transformer en date saisie."""
+        self._suggested = suggestedDateTime
 
     def setCallback(self, callback):
-        """Définit le callback à appeler lors des changements."""
+        """Enregistre un callback de modification utilisateur."""
         self._callback = callback
 
     def on_entry_changed(self, *args):
-        """Gestionnaire d'événement pour les changements de valeur."""
-        if self._callback:
-            self._callback()
-        self.event_generate("<<DateTimeEntryChanged>>")
+        """Valide la saisie et émet un seul événement si elle a changé."""
+        try:
+            value = self.GetValue()
+        except ValueError:
+            self.entry.state(['invalid'])
+            return
+        self.entry.state(['!invalid'])
+        if value != self._datetime:
+            self._datetime = value
+            if self._callback:
+                self._callback()
+            self.event_generate(self.ValueChangedEventType)
 
     def Disable(self):
-        """Désactive le widget."""
-        self.entry.config(state="disabled")
-        self.button.config(state="disabled")
+        """Désactive la saisie et le sélecteur."""
+        self.Enable(False)
 
     def Enable(self, enable=True):
-        """Active/désactive le widget."""
-        state = "normal" if enable else "disabled"
-        self.entry.config(state=state)
-        self.button.config(state=state)
+        """Respecte le mode lecture seule lors d’une réactivation."""
+        editable = enable and not self._readonly
+        self.entry.configure(state='normal' if editable else 'disabled')
+        self.button.configure(state='normal' if editable else 'disabled')
+
+    def focus_set(self):
+        """Place le focus dans la zone de texte."""
+        self.entry.focus_set()
 
 
 # Explication des modifications :
@@ -267,92 +248,52 @@ class TimeDeltaEntryEvent:
         self.source = source
 
 
-class TimeDeltaEntry(widgetstk.paneltk.FrameWithBoxSizer):
-    # class TimeDeltaEntry(ttk.frame):
-    """
-    Widget d'entrée pour les durées (TimeDelta).
-    Convertir en utilisant ttk.Entry ou tk.Entry.
-    Valider l'entrée pour s'assurer qu'elle peut être convertie en timedelta.
-    Utiliser StringVar pour lier le contenu de l'entrée à une variable Python.
-    """
-    # We can't inherit from widgets.masked.TextCtrl because that class expects
-    # GetValue to return a string and we want to return a TimeDelta.
-
+class TimeDeltaEntry(ttk.Frame):
+    """Saisie de durée signée au format H:MM:SS."""
     defaultTimeDelta = date.TimeDelta()
-
-    # def __init__(self, parent, timeDelta=defaultTimeDelta, readonly=False,
-    #              *args, **kwargs):
-    # def __init__(self, parent, default_datetime=None, **kwargs):
+    ValueChangedEventType = '<<TimeDeltaEntryChanged>>'
     def __init__(self, parent, timeDelta=None, readonly=False, **kwargs):
-        # super().__init__(parent, *args, **kwargs)
         super().__init__(parent, **kwargs)
-        # # hours, minutes, seconds = timeDelta.hoursMinutesSeconds()
-        # self.default_datetime = default_datetime or date.TimeDelta()
-        # self._datetime = self.default_datetime
-        self.parent = parent
-        self.timeDelta = timeDelta or self.defaultTimeDelta
-        hours, minutes, seconds = self.timeDelta.hoursMinutesSeconds()
-
-        self._entry = widgetstk.maskedtk.TimeDeltaCtrl(self, hours, minutes,
-                                                       seconds, readonly,
-                                                       timeDelta < self.defaultTimeDelta)
-        # self.entry_var = tk.StringVar(value=self._datetime.Format(_("%x %X")))
-
-        # self.entry = ttk.Entry(self, textvariable=self.entry_var)
-        # self.entry.pack(side="left", fill="x", expand=True)
-
+        self._entry = ttk.Entry(self)
+        self._entry.pack(fill='x', expand=True)
+        self.SetValue(self.defaultTimeDelta if timeDelta is None else timeDelta)
         if readonly:
-            # self._entry.Disable()
-            self._entry.config(state="disabled")
-        # self.add(self._entry, proportion=1)
-        self.add(self._entry, fill=tk.X, expand=True)
-        self.fit()
-        # self.button = ttk.Button(self, text="...", command=self.show_datetime_picker)
-        # self.button.pack(side="left")
-
-    def show_datetime_picker(self):
-        """Affiche un sélecteur de date/heure.
-
-        Tkinter ne possède pas de sélecteur de date/heure intégré.
-        Pour une implémentation complète, il faudrait soit créer un
-        widget personnalisé, soit utiliser une librairie tierce comme
-        tkcalendar. Pour cet exemple, nous allons utiliser une boîte de
-        dialogue simple pour simuler l'entrée de l'utilisateur.
-        """
-        # Pour cet exemple simple, nous allons demander à l'utilisateur de saisir
-        # la date et l'heure manuellement. Dans une application réelle,
-        # cela serait remplacé par un widget plus interactif.
-        new_datetime_str = tk.simpledialog.askstring("Date/Heure", "Entrez la date et l'heure (format '%s')" % _("%x %X"))
-        if new_datetime_str:
-            try:
-                # Tente de parser la chaîne pour valider
-                new_datetime = date.DateTime.strptime(new_datetime_str, _("%x %X"))
-                self.SetValue(new_datetime)
-            except ValueError:
-                tk.messagebox.showerror("Erreur", "Format de date/heure invalide.")
-
-    def NavigateBook(self, event):
-        # self.GetParent().NavigateBook(not event.ShiftDown())
-        # self.winfo_parent().NavigateBook(not event.ShiftDown())
-        self.parent.NavigateBook(not event.ShiftDown())
-        return True
-
+            self._entry.state(['readonly'])
+        for seq in ('<FocusOut>', '<Return>'):
+            self._entry.bind(seq, self._changed, add='+')
+    def _changed(self, event=None):
+        """Émet un événement après validation de la durée."""
+        try:
+            self.GetValue()
+        except ValueError:
+            self._entry.state(['invalid']); return
+        self._entry.state(['!invalid'])
+        self.event_generate(self.ValueChangedEventType)
     def GetValue(self):
-        """Récupère la valeur de l'entrée."""
-        return date.parseTimeDelta(self._entry.get())  # remplacer GetValue par get pour tkinter.
-        # return self._datetime
-
-    def SetValue(self, newTimeDelta):
-        # def SetValue(self, datetime_obj):
-        """Définit la valeur de l'entrée."""
-        hours, minutes, seconds = newTimeDelta.hoursMinutesSeconds()
-        negative = newTimeDelta < self.defaultTimeDelta
-        self._entry.set_value(hours, minutes, seconds, negative)
-        # self._datetime = datetime_obj
-        # self.entry_var.set(self._datetime.Format(_("%x %X")))
-
-    def bind(self, *args, **kwargs):  # pylint: disable=W0221
-        self._entry.bind(*args, **kwargs)
+        """Convertit la durée en TimeDelta métier."""
+        import re
+        m = re.fullmatch(r'(-?)([0-9]+):([0-5][0-9]):([0-5][0-9])', self._entry.get().strip())
+        if not m:
+            raise ValueError('H:MM:SS attendu')
+        sign,h,mn,s = m.groups()
+        seconds = int(h)*3600 + int(mn)*60 + int(s)
+        return date.TimeDelta(seconds=-seconds if sign else seconds)
+    def SetValue(self, value):
+        """Affiche une durée, y compris supérieure à 24 heures."""
+        seconds = int(value.total_seconds()); h, r = divmod(abs(seconds),3600); m,s = divmod(r,60)
+        readonly = self._entry.instate(['readonly'])
+        self._entry.state(['!readonly']); self._entry.delete(0,'end')
+        self._entry.insert(0, f'{"-" if seconds < 0 else ""}{h}:{m:02}:{s:02}')
+        if readonly: self._entry.state(['readonly'])
+    def focus_set(self):
+        self._entry.focus_set()
+    def NavigateBook(self, event):
+        """Délègue la navigation au carnet parent si disponible."""
+        parent = self.master
+        while parent is not None:
+            if hasattr(parent, 'NavigateBook'):
+                parent.NavigateBook(not bool(event.state & 1)); return 'break'
+            parent = getattr(parent, 'master', None)
         # self.entry_var.bind(*args, **kwargs)
 
 
@@ -380,35 +321,35 @@ class TimeDeltaEntry(widgetstk.paneltk.FrameWithBoxSizer):
 # Cette conversion s'appuie sur le fait que tu as déjà converti widgets.masked.AmountCtrl en widgetstk.maskedtk.AmountCtrl et que cette nouvelle version fonctionne correctement dans un environnement Tkinter .
 # Assure-toi que la méthode GetValue() de widgetstk.maskedtk.AmountCtrl renvoie bien une valeur numérique et que SetValue() accepte une valeur numérique en argument.
 # N'oublie pas d'ajouter les imports nécessaires dans entrytk.py .
-class AmountEntry(paneltk.FrameWithBoxSizer):
-    """Widget d'entrée pour les montants numériques."""
-
+class AmountEntry(ttk.Frame):
+    """Montant numérique fini, conservant une valeur float pour le domaine."""
+    ValueChangedEventType = '<<AmountEntryChanged>>'
     def __init__(self, parent, amount=0.0, readonly=False, *args, **kwargs):
-        # super().__init__(parent, *args, **kwargs)
-        super().__init__(parent, **kwargs)
-
+        self._minimum = kwargs.pop('minValue', None)
+        super().__init__(parent, *args, **kwargs)
         self._entry = self.createEntry(amount)
-        if readonly:
-            self._entry.config(state="disabled")  # Utilisez config pour désactiver dans Tkinter
-        # self.add(self._entry)
-        self.add(self._entry, fill=tk.X, expand=True)
-        self.fit()
-
+        self._entry.pack(fill='x', expand=True)
+        if readonly: self._entry.state(['readonly'])
+        for seq in ('<Return>', '<FocusOut>'):
+            self._entry.bind(seq, self._changed, add='+')
     def createEntry(self, amount):
-        """Crée le widget d'entrée pour les montants."""
-        return widgetstk.maskedtk.AmountCtrl(self, value=amount)
-
+        control = ttk.Entry(self); control.insert(0, str(amount)); return control
+    def _changed(self, event=None):
+        try: self.GetValue()
+        except ValueError: self._entry.state(['invalid']); return
+        self._entry.state(['!invalid']); self.event_generate(self.ValueChangedEventType)
     def GetValue(self):
-        """Récupère la valeur numérique."""
-        return self._entry.GetValue()
-
+        import math
+        value = float(self._entry.get().replace(',', '.'))
+        if not math.isfinite(value) or self._minimum is not None and value < self._minimum:
+            raise ValueError('Montant invalide')
+        return value
     def SetValue(self, value):
-        """Définit la valeur numérique."""
-        self._entry.SetValue(value)
-
-    def bind(self, *args, **kwargs):
-        """Délègue la liaison d'événements au widget interne."""
-        self._entry.bind(*args, **kwargs)
+        readonly = self._entry.instate(['readonly']); self._entry.state(['!readonly'])
+        self._entry.delete(0,'end'); self._entry.insert(0,str(value))
+        if readonly: self._entry.state(['readonly'])
+    def focus_set(self):
+        self._entry.focus_set()
 
 
 # Explications des changements et adaptations :
@@ -463,78 +404,36 @@ class PercentageEntryEvent:
         self.source = source
 
 
-class PercentageEntry(paneltk.FrameWithBoxSizer):
-    """Widget d'entrée pour les pourcentages avec slider."""
-
-    # def __init__(self, parent, percentage=0, *args, **kwargs):
-    def __init__(self, parent, percentage=0, **kwargs):
-        # super().__init__(parent, orientation=tk.HORIZONTAL, *args, **kwargs)  # Définir l'orientation ici
-        kwargs["orientation"] = tk.HORIZONTAL
-        super().__init__(parent, **kwargs)
-        self._entry = self._create_spin_ctrl(percentage)
-        self._slider = self._create_slider(percentage)
-
-        # self.add(self._entry,  padx=0, pady=0)  # flag=wx.ALIGN_LEFT, proportion=0)
-        self.add(self._entry, padx=5, pady=5)
-        self.add(tk.Label(self, text="  "), padx=0, pady=0)  # Espace entre l'entrée et le slider
-        # self.add(self._slider, fill=tk.X, expand=True, padx=0, pady=0)  # flag=wx.ALL | wx.EXPAND, proportion=1)
-        self.add(self._slider, fill=tk.X, expand=True, padx=5, pady=5)
-
-        self.fit()
-
-    def _create_slider(self, percentage):
-        """Crée le slider."""
-        slider = tk.Scale(self, from_=0, to=100, orient=tk.HORIZONTAL,
-                          command=self.on_slider_scroll, length=150, resolution=1)  # style=wx.SL_AUTOTICKS,
-        slider.set(percentage)
-        return slider
-
-    def _create_spin_ctrl(self, percentage):
-        """Crée le spin control."""
-        entry = widgetstk.spinctrltk.SpinCtrl(self, value=percentage, min=0, max=100, width=60)  # size=(60, -1)
-        entry.bind("<FocusOut>", self.on_spin)
-        entry.bind("<Return>", self.on_spin)
-        return entry
-
+class PercentageEntry(ttk.Frame):
+    """Pourcentage entier de 0 à 100, avec champ et curseur synchronisés."""
+    ValueChangedEventType='<<PercentageEntryChanged>>'
+    def __init__(self,parent,percentage=0,**kwargs):
+        super().__init__(parent,**kwargs); self._busy=False
+        self._variable=tk.StringVar(master=self,value=str(percentage)); self._entry=ttk.Spinbox(self,from_=0,to=100,textvariable=self._variable,width=5,command=self.on_spin)
+        self._entry.pack(side='left'); self._slider=tk.Scale(self,from_=0,to=100,orient='horizontal',resolution=1,command=self.on_slider_scroll); self._slider.pack(side='left',fill='x',expand=True)
+        self.SetValue(percentage)
+        for seq in ('<Return>','<FocusOut>'): self._entry.bind(seq,self.on_spin,add='+')
     def GetValue(self):
-        """Récupère la valeur du pourcentage."""
-        return self._entry.GetValue()
-
-    def SetValue(self, value):
-        """Définit la valeur du pourcentage."""
-        self._entry.SetValue(value)
-        self._slider.set(value)  # Slider Tkinter
-
-    def on_slider_scroll(self, value):
-        """Gestionnaire d'événement pour le slider."""
-        # pylint: disable=W0613
-        self.sync_control(self._entry, self._slider)
-
-    def on_spin(self, event):
-        """Gestionnaire d'événement pour le spin control."""
-        # pylint: disable=W0613
-        self.sync_control(self._slider, self._entry)
-
-    def sync_control(self, control_to_write, control_to_read):
-        """Synchronise les deux contrôles."""
-        # value = int(control_to_read.get()) # controlToRead.GetValue()
-        if hasattr(control_to_read, 'get'):
-            value = int(control_to_read.get())
-        else:
-            value = control_to_read.GetValue()
-        # Prevent potential endless loop by checking that we really need to set
-        # the value:
-        # if int(control_to_write.GetValue()) != value:
-        #     control_to_write.SetValue(value)
-        #     # wx.PostEvent(self, PercentageEntryEvent()) # TODO: Comment faire ?
-        # Évite les boucles infinies
-        current_value = control_to_write.GetValue() if hasattr(control_to_write, 'GetValue') else control_to_write.get()
-        if int(current_value) != value:
-            if hasattr(control_to_write, 'SetValue'):
-                control_to_write.SetValue(value)
-            else:
-                control_to_write.set(value)
-            self.event_generate("<<PercentageEntryChanged>>")
+        value=int(self._variable.get())
+        if not 0<=value<=100: raise ValueError('Pourcentage hors limites')
+        return value
+    def SetValue(self,value):
+        self._busy=True
+        try: self._variable.set(str(int(value))); self._slider.set(value)
+        finally: self._busy=False
+    def on_slider_scroll(self,value):
+        if self._busy:
+            return
+        value = int(float(value))
+        if self._variable.get() != str(value):
+            self._variable.set(str(value))
+            self._entry.state(['!invalid'])
+            self.event_generate(self.ValueChangedEventType)
+    def on_spin(self,event=None):
+        try: value=self.GetValue()
+        except ValueError: self._entry.state(['invalid']); return
+        self._entry.state(['!invalid']); self.SetValue(value); self.event_generate(self.ValueChangedEventType)
+    def focus_set(self): self._entry.focus_set()
 
 
 # Explications des changements et adaptations :
@@ -663,6 +562,8 @@ class FontEntry(paneltk.FrameWithBoxSizer):
         """Définit la couleur."""
         self._fontPicker.SetSelectedColour(new_color)
 
+    ValueChangedEventType = '<<FontEntryChanged>>'
+
 
 # J’ai complété la conversion de ColorEntry pour tkinter. ✅
 # La classe utilise maintenant :
@@ -695,14 +596,15 @@ class ColorEntry(paneltk.FrameWithBoxSizer):
         kwargs["orientation"] = tk.HORIZONTAL
         super().__init__(parent, *args, **kwargs)  # Initialisation du panneau principal
 
-        self._color_use_variable = tk.BooleanVar(value=currentColor is not None)
+        self._domain_color = currentColor
+        self._color_use_variable = tk.BooleanVar(master=self,value=currentColor is not None)
         # Création des widgets internes
         self._colorCheckBox = self._createCheckBox(currentColor)
         self._colorPicker = self._createColorPicker(currentColor, defaultColor)
 
         # Ajout des widgets au layout horizontal
-        self.add(self._colorCheckBox, proportion=0)
-        self.add(self._colorPicker, proportion=1)
+        self.add(self._colorCheckBox, fill=tk.X)
+        self.add(self._colorPicker, fill=tk.X, expand=True)
 
         # Ajustement automatique de la taille
         self.fit()
@@ -724,7 +626,7 @@ class ColorEntry(paneltk.FrameWithBoxSizer):
         Crée un bouton qui ouvre un sélecteur de couleurs Tkinter.
         Si une couleur est déjà définie, elle est utilisée comme valeur initiale.
         """
-        color = self._to_hex(currentColor) if currentColor else defaultColor
+        color = self._to_hex(currentColor if currentColor is not None else defaultColor)
         button = tk.Button(self, text=color, bg=color, command=self.onColorPicked)
         button.currentColor = color  # Sauvegarder la couleur actuelle dans le bouton, cela ne fonctionne pas !
         return button
@@ -734,45 +636,33 @@ class ColorEntry(paneltk.FrameWithBoxSizer):
         Convertit une couleur (un tuple (R,G,B)) ou déjà une chaîne hexadécimale en couleur hex.
         """
         if isinstance(color, tuple):
-            return "#%02x%02x%02x" % color
+            return "#%02x%02x%02x" % tuple(color[:3])
         return color
 
     def onChecked(self):
         """Gestionnaire d'événement pour la checkbox.
         Appelé lorsque l'utilisateur coche/décoche la case.
         """
-        # self.event_generate(ColorEntryEvent(self))
+        if self._color_use_variable.get() and self._domain_color is None:
+            self._domain_color = tuple(v // 257 for v in self.winfo_rgb(self._colorPicker.currentColor))
         self.event_generate("<<ColorEntryChanged>>")
 
     def onColorPicked(self):
-        """
-        Gestionnaire d'événement pour la sélection de couleur.
-
-        Ouvre une boîte de dialogue de choix de couleur et met à jour le bouton.
-        """
-        chosenColor = colorchooser.askcolor(color=self._colorPicker.currentColor, parent=self)[1]
-        if chosenColor:
-            self._colorPicker.currentColor = chosenColor  # Sauvegarder la nouvelle couleur
-            self._colorPicker.config(text=chosenColor, bg=chosenColor)  # Mettre à jour le bouton
-            # self._colorCheckBox.var.set(True)  # Forcer la case à cochée si une couleur est choisie
-            self._color_use_variable.set(True)
-            # self.event_generate(ColorEntryEvent(self))
-            self.event_generate("<<ColorEntryChanged>>")
+        rgb,hexcolor=colorchooser.askcolor(color=self._colorPicker.currentColor,parent=self)
+        if hexcolor:
+            self._domain_color=tuple(round(c) for c in rgb)
+            self._colorPicker.currentColor=hexcolor; self._colorPicker.configure(text=hexcolor,bg=hexcolor)
+            self._color_use_variable.set(True); self.event_generate(self.ValueChangedEventType)
 
     def GetValue(self):
-        """Récupère la couleur sélectionnée.
-        Retourne la couleur choisie si la case est cochée, sinon None.
-        """
-        # if self._colorCheckBox.var.get():
-        if self._color_use_variable.get():
-            return self._colorPicker.currentColor
-            # return self._colorPicker.color
-        return None
+        if not self._color_use_variable.get(): return None
+        return self._domain_color
 
     def SetValue(self, newColor):
         """
         Définit une nouvelle couleur. Si None, désactive la case.
         """
+        self._domain_color = newColor
         checked = newColor is not None
         # self._colorCheckBox.var.set(checked)
         self._color_use_variable.set(checked)
@@ -780,6 +670,8 @@ class ColorEntry(paneltk.FrameWithBoxSizer):
             hexColor = self._to_hex(newColor)
             self._colorPicker.currentColor = hexColor
             self._colorPicker.config(text=hexColor, bg=hexColor)
+
+    ValueChangedEventType = '<<ColorEntryChanged>>'
 
 
 # La classe IconEntry a été convertie pour tkinter 🎨.
@@ -796,99 +688,22 @@ class IconEntryEvent:
 # Parfait ✅
 # IconEntry utilise maintenant tk.PhotoImage pour charger et
 # afficher les vraies icônes dans un menu déroulant, au lieu de simples labels texte.
-class IconEntry(tk.Frame):
-    """
-    Widget d'entrée pour la sélection d'icône.
-
-    Champ de saisie pour choisir une icône parmi une liste prédéfinie.
-    Implémente une version tkinter de wx.adv.BitmapComboBox.
-    """
-
-    def __init__(self, parent, currentIcon=None, *args, **kwargs):
-        super().__init__(parent, *args, **kwargs)  # Frame de base contenant la liste
-
-        # Stocker la liste des icônes disponibles depuis artprovider
-        self._imageNames = sorted(artprovidertk.chooseableItemImages.keys())
-        self._icons = {}  # Dictionnaire imageName -> PhotoImage (ou label pour l'instant)
-
-        # Variable Tkinter pour stocker la sélection
-        self._var = tk.StringVar(value=currentIcon)
-        # self._var = tk.StringVar()
-
-        # Création du menu déroulant (readonly)
-        self._combo = tk.OptionMenu(
-            self,
-            self._var,
-            *[artprovidertk.chooseableItemImages[name] for name in self._imageNames],
-            command=self.onIconPicked,
-        )
-        self._combo.pack(fill=tk.X, expand=True)
-
-        # # Bouton affichant l'icône sélectionnée
-        # self._button = tk.Menubutton(self, relief=tk.RAISED)
-        # self._button.pack(fill=tk.X, expand=True)
-        #
-        # # Menu attaché au bouton
-        # self._menu = tk.Menu(self._button, tearoff=0)
-        # self._button.config(menu=self._menu)
-
-        # Préparer les icônes (placeholder: juste les labels car OptionMenu ne gère pas les images nativement)
-        for imageName in self._imageNames:
-            self._icons[imageName] = artprovidertk.chooseableItemImages[imageName]
-
-        # # Charger les icônes et remplir le menu
-        # for imageName in self._imageNames:
-        #     label = artprovider.chooseableItemImages[imageName]
-        # try:
-        # # Tentative de charger une vraie image via tk.PhotoImage
-        # icon = tk.PhotoImage(file=artprovider.getIconPath(imageName, size=(16, 16)))
-        # except Exception:
-        # # Si l'image n'est pas disponible, utiliser un placeholder vide
-        # icon = tk.PhotoImage(width=16, height=16)
-        # self._icons[imageName] = icon
-        #
-        # # Ajouter une entrée avec image + texte
-        # self._menu.add_radiobutton(
-        #     label=label,
-        #     image=icon,
-        #     compound=tk.LEFT,
-        #     variable=self._var,
-        #     value=imageName,
-        #     command=self.onIconPicked,
-        # )
-
-        # Sélection initiale
-        if currentIcon in self._imageNames:
-            self._var.set(artprovidertk.chooseableItemImages[currentIcon])
-        else:
-            self._var.set(artprovidertk.chooseableItemImages[self._imageNames[0]])
-
-        # # Définir la sélection initiale
-        # if currentIcon in self._imageNames:
-        #     self.SetValue(currentIcon)
-        # else:
-        # self.SetValue(self._imageNames[0])
-
-    def onIconPicked(self, event=None):
-        """Gestionnaire d'événement pour la sélection d'icône.
-        Appelé lorsqu'un nouvel élément est choisi."""
-        # self.event_generate("<<IconEntryChanged>>", when="tail")
-        self.event_generate("<<IconEntryChanged>>")
-
+class IconEntry(ttk.Frame):
+    """Sélecteur de noms d’icônes, y compris absence de surcharge."""
+    ValueChangedEventType='<<IconEntryChanged>>'
+    def __init__(self,parent,currentIcon=None,*args,**kwargs):
+        super().__init__(parent,*args,**kwargs); catalog=artprovidertk.chooseableItemImages
+        self._names=['']+[name for name in sorted(catalog) if name]; self._labels=[_('Default')]+[catalog[name] for name in self._names[1:]]
+        self._combo=ttk.Combobox(self,values=self._labels,state='readonly'); self._combo.pack(fill='x',expand=True); self._combo.bind('<<ComboboxSelected>>',self.onIconPicked); self.SetValue(currentIcon)
+    def onIconPicked(self,event=None): self.event_generate(self.ValueChangedEventType)
     def GetValue(self):
-        """Récupère l'icône sélectionnée.
-        Retourne l'identifiant interne (nom de l'image) de l'icône sélectionnée."""
-        label = self._var.get()
-        for name, lbl in artprovidertk.chooseableItemImages.items():
-            if lbl == label:
-                return name
-        return None
-        # return self._var.get()
-
-    def SetValue(self, newValue):
-        """Définit la sélection de l'icône via son nom interne."""
-        if newValue in self._imageNames:
-            self._var.set(artprovidertk.chooseableItemImages[newValue])
+        i=self._combo.current(); return self._names[i] if i>=0 else self._unknown
+    def SetValue(self,newValue):
+        self._unknown=newValue
+        if newValue in self._names: self._combo.current(self._names.index(newValue))
+        elif newValue is None: self._combo.current(0)
+        else: self._combo.set(str(newValue))
+    def focus_set(self): self._combo.focus_set()
         # if newValue in self._imageNames:
         #     self._var.set(newValue)
         # label = artprovider.chooseableItemImages[newValue]
@@ -909,63 +724,19 @@ class ChoiceEntryEvent:
         self.source = source  # Widget source de l'événement
 
 
-class ChoiceEntry(tk.Frame):
-    """
-    Widget d'entrée pour la sélection dans une liste de choix.
-    Version tkinter de wx.Choice.
-    Permet de choisir une valeur parmi une liste (valeur interne + texte affiché).
-    """
-
-    def __init__(self, parent, choices, currentChoiceValue=None, *args, **kwargs):
-        super().__init__(parent, *args, **kwargs)
-
-        # Liste des choix [(valeur interne, texte affiché)]
-        self._choices = choices
-
-        # Variable tkinter stockant le texte affiché sélectionné
-        self._var = tk.StringVar()
-
-        # Création du menu déroulant OptionMenu
-        self._combo = tk.OptionMenu(
-            self,
-            self._var,
-            *[text for (_, text) in choices],
-            command=self.onChoice,
-        )
-        self._combo.pack(fill=tk.X, expand=True)
-
-        # Définir la sélection initiale
-        matched = False
-        for value, text in choices:
-            if value == currentChoiceValue:
-                self._var.set(text)
-                matched = True
-                break
-        if not matched and choices:
-            # Sélection forcée du premier choix si aucune correspondance
-            self._var.set(choices[0][1])
-
-    def onChoice(self, event=None):
-        """Gestionnaire d'événement pour la sélection.
-        Appelé lorsqu'un choix est sélectionné."""
-        # self.event_generate("<<ChoiceEntryChanged>>", when="tail")
-        self.event_generate("<<ChoiceEntryChanged>>")
-
+class ChoiceEntry(ttk.Frame):
+    """Choix typé avec valeur métier indépendante de sa traduction."""
+    ValueChangedEventType='<<ChoiceEntryChanged>>'
+    def __init__(self,parent,choices,currentChoiceValue=None,*args,**kwargs):
+        super().__init__(parent,*args,**kwargs); self._choices=list(choices); self._combo=ttk.Combobox(self,values=[label for _,label in self._choices],state='readonly'); self._combo.pack(fill='x',expand=True); self._combo.bind('<<ComboboxSelected>>',self.onChoice); self.SetValue(currentChoiceValue)
+    def onChoice(self,event=None): self.event_generate(self.ValueChangedEventType)
     def GetValue(self):
-        """Récupère la valeur sélectionnée.
-        Retourne la valeur interne associée au texte affiché actuellement choisi."""
-        currentText = self._var.get()
-        for value, text in self._choices:
-            if text == currentText:
-                return value
-        return None
-
-    def SetValue(self, newValue):
-        """Définit la sélection par valeur interne."""
-        for value, text in self._choices:
-            if value == newValue:
-                self._var.set(text)
-                break
+        i=self._combo.current(); return self._choices[i][0] if i>=0 else None
+    def SetValue(self,newValue):
+        for i,(value,_) in enumerate(self._choices):
+            if value==newValue: self._combo.current(i); return
+        self._combo.set('')
+    def focus_set(self): self._combo.focus_set()
 
 
 # TaskEntry utilise maintenant Tkinter + ttk.Combobox pour lister les tâches
@@ -1058,6 +829,8 @@ class TaskEntry(tk.Frame):
             return self._taskItems[index]
         return None
 
+    ValueChangedEventType = '<<TaskEntryChanged>>'
+
 
 # Note: La classe RecurrenceEntry est plus complexe et nécessite de
 # réimplémenter les contrôles de la page de récurrence.
@@ -1103,386 +876,67 @@ class RecurrenceEntryEvent:
         self.source = source
 
 class RecurrenceEntry(ttk.Frame):
-    """
-    Widget complet pour la gestion des récurrences.
-    Gère les options de récurrence.
-    Simule la fonctionnalité de la classe du même nom dans la version wxPython.
-    """
-    horizontalSpace = 3
-    verticalSpace = 3
-
-    # def __init__(self, parent, recurrence, **kwargs):
-    def __init__(self, parent, recurrence, settings, **kwargs):
-        super().__init__(parent, **kwargs)
-        self.settings = settings
-        self._recurrence = recurrence
-
-        # # Période de récurrence
-        # ttk.Label(self, text=_("Recur every")).pack(side="left")
-        # self._recurrenceFrequencyEntry = ttk.Spinbox(self, from_=1, to=100)
-        # self._recurrenceFrequencyEntry.pack(side="left")
-        #
-        # recurrence_periods = [_("day(s)"), _("week(s)"), _("month(s)"), _("year(s)")]
-        # self._recurrencePeriodEntry = ttk.Combobox(self, values=recurrence_periods, state="readonly")
-        # self._recurrencePeriodEntry.pack(side="left")
-        #
-        # # Récurrence maximale
-        # self._maxRecurrenceCheckBox = ttk.Checkbutton(self, text=_("Maximum"))
-        # self._maxRecurrenceCheckBox.pack(side="left")
-        # self._maxRecurrenceCountEntry = ttk.Spinbox(self, from_=1, to=100)
-        # self._maxRecurrenceCountEntry.pack(side="left")
-        #
-        # # Basé sur l'achèvement
-        # self._scheduleChoice = ttk.Checkbutton(self, text=_("Recur based on completion"))
-        # self._scheduleChoice.pack(side="left")
-        #
-        # # Stop date/time
-        # self._stopDateTimeCheckBox = ttk.Checkbutton(self, text=_("Stop after date"))
-        # self._stopDateTimeCheckBox.pack(side="left")
-        # self._recurrenceStopDateTimeEntry = DateTimeEntry(self, date.DateTime())
-        # self._recurrenceStopDateTimeEntry.pack(side="left")
-        #
-        # self.update_ui()
-        self._createWidgets()
-        self._layoutWidgets()
-        self.SetValue(recurrence)
-
-    def _createWidgets(self):
-        """Crée tous les widgets nécessaires."""
-        # Panel de fréquence de récurrence
-        self.recurrenceFrequencyFrame = ttk.Frame(self)
-
-        self._recurrencePeriodEntry = ttk.Combobox(
-            self.recurrenceFrequencyFrame,
-            values=[_("None"), _("Daily"), _("Weekly"), _("Monthly"), _("Yearly")],
-            state="readonly"
-        )
-        self._recurrencePeriodEntry.bind("<<ComboboxSelected>>", self.onRecurrencePeriodEdited)
-
-        self._recurrenceFrequencyEntry = widgetstk.spinctrltk.SpinCtrl(
-            self.recurrenceFrequencyFrame, value=1, min=1, width=120
-        )
-        self._recurrenceFrequencyEntry.bind("<<SpinCtrlChanged>>", self.onRecurrenceEdited)
-
-        self._recurrenceStaticText = ttk.Label(
-            self.recurrenceFrequencyFrame, text="reserve some space"
-        )
-
-        self._recurrenceSameWeekdayCheckBox = ttk.Checkbutton(
-            self.recurrenceFrequencyFrame,
-            text=_("keeping dates on the same weekday")
-        )
-        self._recurrenceSameWeekdayCheckBox.bind("<Button-1>", self.onRecurrenceEdited)
-
-        # Panel de maximum de récurrences
-        self.maxFrame = ttk.Frame(self)
-
-        self._maxRecurrenceCheckBox = ttk.Checkbutton(self.maxFrame)
-        self._maxRecurrenceCheckBox.bind("<Button-1>", self.onMaxRecurrenceChecked)
-
-        self._maxRecurrenceCountEntry = widgetstk.spinctrltk.SpinCtrl(
-            self.maxFrame, value=1, min=1, width=120
-        )
-        self._maxRecurrenceCountEntry.bind("<<SpinCtrlChanged>>", self.onRecurrenceEdited)
-
-        # Panel de planification
-        self.scheduleFrame = ttk.Frame(self)
-
-        self._scheduleChoice = ttk.Combobox(
-            self.scheduleFrame,
-            values=[
-                _("previous planned start and/or due date"),
-                _("last completion date")
-            ],
-            state="readonly"
-        )
-        self._scheduleChoice.bind("<<ComboboxSelected>>", self.onRecurrenceEdited)
-
-        # Panel de date d'arrêt
-        self.stopFrame = ttk.Frame(self)
-
-        self._stopDateTimeCheckBox = ttk.Checkbutton(self.stopFrame)
-        self._stopDateTimeCheckBox.bind("<Button-1>", self.onRecurrenceStopDateTimeChecked)
-
-        self._recurrenceStopDateTimeEntry = DateTimeEntry(
-            self.stopFrame, self.settings,
-            noneAllowed=False,
-            initialDateTime=datetime.datetime.combine(
-                date.LastDayOfCurrentMonth(),
-                datetime.time(0, 0, 0)
-            )
-        )
-        self._recurrenceStopDateTimeEntry.bind("<<DateTimeEntryChanged>>", self.onRecurrenceEdited)
-
-    def _layoutWidgets(self):
-        """Dispose les widgets dans l'interface."""
-        # Layout du panel de fréquence
-        freq_widgets = [
-            self._recurrencePeriodEntry,
-            ttk.Label(self.recurrenceFrequencyFrame, text=_(", every")),
-            self._recurrenceFrequencyEntry,
-            self._recurrenceStaticText,
-            self._recurrenceSameWeekdayCheckBox
-        ]
-
-        for i, widget in enumerate(freq_widgets):
-            widget.pack(side=tk.LEFT, padx=self.horizontalSpace)
-
-        # Layout du panel maximum
-        max_widgets = [
-            self._maxRecurrenceCheckBox,
-            ttk.Label(self.maxFrame, text=_("Stop after")),
-            self._maxRecurrenceCountEntry,
-            ttk.Label(self.maxFrame, text=_("recurrences"))
-        ]
-
-        for i, widget in enumerate(max_widgets):
-            widget.pack(side=tk.LEFT, padx=self.horizontalSpace)
-
-        # Layout du panel de planification
-        schedule_widgets = [
-            ttk.Label(self.scheduleFrame, text=_("Schedule each next recurrence based on")),
-            self._scheduleChoice
-        ]
-
-        for i, widget in enumerate(schedule_widgets):
-            widget.pack(side=tk.LEFT, padx=self.horizontalSpace)
-
-        # Layout du panel d'arrêt
-        stop_widgets = [
-            self._stopDateTimeCheckBox,
-            ttk.Label(self.stopFrame, text=_("Stop after")),
-            self._recurrenceStopDateTimeEntry
-        ]
-
-        for i, widget in enumerate(stop_widgets):
-            widget.pack(side=tk.LEFT, padx=self.horizontalSpace)
-
-        # Layout principal
-        main_frames = [
-            self.recurrenceFrequencyFrame,
-            self.scheduleFrame,
-            self.maxFrame,
-            self.stopFrame
-        ]
-
-        for frame in main_frames:
-            frame.pack(fill=tk.X, pady=self.verticalSpace)
-
-    def updateRecurrenceLabel(self):
-        """Met à jour le label de récurrence."""
-        recurrenceDict = {
-            0: _("period,"),
-            1: _("day(s),"),
-            2: _("week(s),"),
-            3: _("month(s),"),
-            4: _("year(s),")
-        }
-        selection = self._recurrencePeriodEntry.current()
-        recurrenceLabel = recurrenceDict.get(selection, _("period,"))
-        self._recurrenceStaticText.config(text=recurrenceLabel)
-
-        # Enable/disable same weekday checkbox
-        enable_same_weekday = selection in (3, 4)  # Monthly, Yearly
-        self._recurrenceSameWeekdayCheckBox.config(
-            state=tk.NORMAL if enable_same_weekday else tk.DISABLED
-        )
-
-    def update_ui(self):
-        """Met à jour les widgets en fonction de la valeur de récurrence."""
-        recurrenceDict = {
-            "": 0,
-            "daily": 0,  # 0 pour le jour dans le combobox
-            "weekly": 1,
-            "monthly": 2,
-            "yearly": 3,
-        }
-        unit = self._recurrence.unit()
-        self._recurrencePeriodEntry.current(recurrenceDict.get(unit, 0))
-        # self._recurrenceFrequencyEntry.set(self._recurrence.amount())
-        self._recurrenceFrequencyEntry.SetValue(self._recurrence.amount())
-        self._scheduleChoice.state(['selected' if self._recurrence.recurBasedOnCompletion else '!selected'])
-
-        # Gestion de la date de fin
-        has_stop_datetime = self._recurrence.stop_datetime() != date.DateTime()
-        self._stopDateTimeCheckBox.state(['selected' if has_stop_datetime else '!selected'])
-        self._recurrenceStopDateTimeEntry.SetValue(self._recurrence.stop_datetime())
-
-        # Gestion du maximum
-        has_max_recurrence = self._recurrence.maximum() is not None
-        self._maxRecurrenceCheckBox.state(['selected' if has_max_recurrence else '!selected'])
-        if has_max_recurrence:
-            self._maxRecurrenceCountEntry.set(self._recurrence.maximum())
-
-    def onRecurrencePeriodEdited(self, event):
-        """Gestionnaire d'événement pour le changement de période."""
-        selection = self._recurrencePeriodEntry.current()
-        recurrenceOn = selection > 0  # Not "None"
-
-        # Enable/disable controls based on recurrence selection
-        state = tk.NORMAL if recurrenceOn else tk.DISABLED
-
-        self._maxRecurrenceCheckBox.config(state=state)
-        self._stopDateTimeCheckBox.config(state=state)
-        self._recurrenceFrequencyEntry.config(state=state)
-        self._scheduleChoice.config(state=state)
-
-        # Update controls based on checkbox states
-        max_checked = self._maxRecurrenceCheckBox.instate(['selected'])
-        stop_checked = self._stopDateTimeCheckBox.instate(['selected'])
-
-        max_state = tk.NORMAL if (recurrenceOn and max_checked) else tk.DISABLED
-        stop_state = tk.NORMAL if (recurrenceOn and stop_checked) else tk.DISABLED
-
-        self._maxRecurrenceCountEntry.config(state=max_state)
-        self._recurrenceStopDateTimeEntry.Enable(recurrenceOn and stop_checked)
-
-        self.updateRecurrenceLabel()
-        self.onRecurrenceEdited()
-
-    def onMaxRecurrenceChecked(self, event):
-        """Gestionnaire d'événement pour la checkbox de maximum."""
-        # Dans Tkinter, il faut vérifier l'état après le clic
-        self.after_idle(self._updateMaxRecurrence)
-
-    def _updateMaxRecurrence(self):
-        """Met à jour l'état du contrôle de maximum de récurrences."""
-        maxRecurrenceOn = self._maxRecurrenceCheckBox.instate(['selected'])
-        self._maxRecurrenceCountEntry.config(
-            state=tk.NORMAL if maxRecurrenceOn else tk.DISABLED
-        )  # state non valable pour les Frame ! choisir autre chose ou le retirer !
-        self.onRecurrenceEdited()
-
-    def onRecurrenceStopDateTimeChecked(self, event):
-        """Gestionnaire d'événement pour la checkbox de date d'arrêt."""
-        # Dans Tkinter, il faut vérifier l'état après le clic
-        self.after_idle(self._updateStopDateTime)
-
-    def _updateStopDateTime(self):
-        """Met à jour l'état du contrôle de date d'arrêt."""
-        stopRecurrenceOn = self._stopDateTimeCheckBox.instate(['selected'])
-        self._recurrenceStopDateTimeEntry.Enable(stopRecurrenceOn)
-        self.onRecurrenceEdited()
-
-    def onRecurrenceEdited(self, event=None):
-        """Gestionnaire d'événement pour les modifications de récurrence."""
-        self.event_generate("<<RecurrenceEntryChanged>>")
-
-    def SetValue(self, recurrence):
-        """Définit la valeur de récurrence dans tous les widgets."""
-        # Mapping des unités vers les index du combobox
-        unit_index = {"": 0, "daily": 1, "weekly": 2, "monthly": 3, "yearly": 4}
-        # unit_index = {0: "", 1: "daily", 2: "weekly", 3: "monthly", 4: "yearly"}
-        index = unit_index.get(recurrence.unit, 0)
-        self._recurrencePeriodEntry.current(index)
-
-        # État général des contrôles
-        recurrenceOn = bool(recurrence.unit)
-
-        # Configuration du maximum
-        has_max = recurrence.max > 0 if hasattr(recurrence, 'max') else False
-        max_value = recurrence.max if has_max else 1
-
-        self._maxRecurrenceCheckBox.config(state=tk.NORMAL if recurrenceOn else tk.DISABLED)
-        if has_max:
-            self._maxRecurrenceCheckBox.state(['selected'])
-        else:
-            self._maxRecurrenceCheckBox.state(['!selected'])
-
-        self._maxRecurrenceCountEntry.config(
-            state=tk.NORMAL if (recurrenceOn and has_max) else tk.DISABLED
-        )  # state non valable pour les Frame ! choisir autre chose ou le retirer !
-        if has_max:
-            self._maxRecurrenceCountEntry.SetValue(max_value)
-
-        # Configuration de la fréquence
-        self._recurrenceFrequencyEntry.config(
-            state=tk.NORMAL if recurrenceOn else tk.DISABLED
-        )  # state non valable pour les Frame ! choisir autre chose ou le retirer !
-        frequency = recurrence.amount if hasattr(recurrence, 'amount') else 1
-        self._recurrenceFrequencyEntry.SetValue(frequency)
-
-        # Configuration du même jour de la semaine
-        same_weekday = (hasattr(recurrence, 'sameWeekday') and
-                        recurrence.sameWeekday and
-                        recurrence.unit in ("monthly", "yearly"))
-        if same_weekday:
-            self._recurrenceSameWeekdayCheckBox.state(['selected'])
-        else:
-            self._recurrenceSameWeekdayCheckBox.state(['!selected'])
-
-        # Configuration du choix de planification
-        schedule_choice = 1 if (hasattr(recurrence, 'recurBasedOnCompletion') and
-                                recurrence.recurBasedOnCompletion) else 0
-        self._scheduleChoice.config(state=tk.NORMAL if recurrenceOn else tk.DISABLED)
-        self._scheduleChoice.current(schedule_choice)
-
-        # Configuration de la date d'arrêt
-        has_stop_datetime = (hasattr(recurrence, 'stop_datetime') and
-                             recurrence.stop_datetime != date.DateTime())
-
-        self._stopDateTimeCheckBox.config(state=tk.NORMAL if recurrenceOn else tk.DISABLED)
-        if has_stop_datetime:
-            self._stopDateTimeCheckBox.state(['selected'])
-            self._recurrenceStopDateTimeEntry.SetValue(recurrence.stop_datetime)
-        else:
-            self._stopDateTimeCheckBox.state(['!selected'])
-
-        self._recurrenceStopDateTimeEntry.Enable(recurrenceOn and has_stop_datetime)
-
-        # Mise à jour du label
-        self.updateRecurrenceLabel()
-
+    """Édition des règles de récurrence avec conservation de leur compteur."""
+    ValueChangedEventType='<<RecurrenceEntryChanged>>'
+    _units=('', 'daily','weekly','monthly','yearly')
+    def __init__(self,parent,recurrence,settings,**kwargs):
+        super().__init__(parent,**kwargs); self.settings=settings; self._recurrence=recurrence
+        self._period=ttk.Combobox(self,values=[_('None'),_('Daily'),_('Weekly'),_('Monthly'),_('Yearly')],state='readonly'); self._period.grid(row=0,column=0,sticky='ew'); self._period.bind('<<ComboboxSelected>>',self.onRecurrencePeriodEdited)
+        self._amount=tk.StringVar(master=self,value='1'); self._frequency=ttk.Spinbox(self,from_=1,to=9999,textvariable=self._amount,width=6,command=self.onRecurrenceEdited); self._frequency.grid(row=0,column=1)
+        self._same=tk.BooleanVar(master=self); self._same_cb=ttk.Checkbutton(self,text=_('Same weekday'),variable=self._same,command=self.onRecurrenceEdited); self._same_cb.grid(row=0,column=2,sticky='w')
+        self._schedule=ttk.Combobox(self,values=[_('Previous planned start and/or due date'),_('Last completion date')],state='readonly'); self._schedule.grid(row=1,column=0,columnspan=3,sticky='ew'); self._schedule.bind('<<ComboboxSelected>>',self.onRecurrenceEdited)
+        self._limited=tk.BooleanVar(master=self); self._limit_cb=ttk.Checkbutton(self,text=_('Stop after recurrences'),variable=self._limited,command=self._updateMaxRecurrence); self._limit_cb.grid(row=2,column=0,sticky='w')
+        self._maximum=tk.StringVar(master=self,value='1'); self._max_spin=ttk.Spinbox(self,from_=1,to=999999,textvariable=self._maximum,width=8,command=self.onRecurrenceEdited); self._max_spin.grid(row=2,column=1)
+        self._has_stop=tk.BooleanVar(master=self); self._stop_cb=ttk.Checkbutton(self,text=_('Stop after date'),variable=self._has_stop,command=self._updateStopDateTime); self._stop_cb.grid(row=3,column=0,sticky='w')
+        self._stop=DateTimeEntry(self,settings,initialDateTime=date.Now(),noneAllowed=False); self._stop.grid(row=3,column=1,columnspan=2,sticky='ew'); self._stop.bind(self._stop.ValueChangedEventType,self.onRecurrenceEdited,add='+')
+        self._days=[tk.BooleanVar(master=self) for _ in range(7)]; day_frame=ttk.Frame(self); day_frame.grid(row=4,column=0,columnspan=3,sticky='w'); self._day_controls=[]
+        for var,label in zip(self._days,(_('Mon'),_('Tue'),_('Wed'),_('Thu'),_('Fri'),_('Sat'),_('Sun'))):
+            cb=ttk.Checkbutton(day_frame,text=label,variable=var,command=self.onRecurrenceEdited); cb.pack(side='left'); self._day_controls.append(cb)
+        for control in (self._frequency,self._max_spin):
+            for seq in ('<Return>','<FocusOut>'): control.bind(seq,self.onRecurrenceEdited,add='+')
+        self.columnconfigure(0,weight=1); self.SetValue(recurrence)
+    def SetValue(self,recurrence):
+        self._recurrence=recurrence; self._period.current(self._units.index(recurrence.unit)); self._amount.set(str(recurrence.amount)); self._same.set(recurrence.sameWeekday); self._schedule.current(int(recurrence.recurBasedOnCompletion)); self._limited.set(recurrence.max>0); self._maximum.set(str(recurrence.max or 1)); self._has_stop.set(recurrence.stop_datetime!=date.DateTime()); self._stop.SetValue(recurrence.stop_datetime if self._has_stop.get() else date.Now())
+        for i,var in enumerate(self._days): var.set(i in recurrence.weekdays)
+        self.update_ui()
     def GetValue(self):
-        """Récupère les valeurs des widgets pour créer un objet Recurrence."""
-        # Mapping des index du combobox vers les unités
-        recurrenceDict = {
-            0: "",
-            1: "daily",
-            2: "weekly",
-            3: "monthly",
-            4: "yearly",
-        }
-
-        selection = self._recurrencePeriodEntry.current()
-        # unit = recurrenceDict.get(self._recurrencePeriodEntry.current())
-        unit = recurrenceDict.get(selection, "")
-        amount = int(self._recurrenceFrequencyEntry.get())
-        recur_based_on_completion = 'selected' in self._scheduleChoice.state()
-
-        # kwargs = dict(unit=unit, amount=amount, recurBasedOnCompletion=recur_based_on_completion)
-        kwargs = {"unit": unit}
-
-        # Maximum de récurrences
-        # if 'selected' in self._maxRecurrenceCheckBox.state():
-        #     kwargs["maximum"] = int(self._maxRecurrenceCountEntry.get())
-        if self._maxRecurrenceCheckBox.instate(['selected']):
-            kwargs["maximum"] = self._maxRecurrenceCountEntry.GetValue()
-
-        # Fréquence
-        kwargs["amount"] = self._recurrenceFrequencyEntry.GetValue()
-
-        # Même jour de la semaine
-        kwargs["sameWeekday"] = self._recurrenceSameWeekdayCheckBox.instate(['selected'])
-
-        # Basé sur l'achèvement
-        kwargs["recurBasedOnCompletion"] = bool(self._scheduleChoice.current())
-
-        # Date d'arrêt
-        # if 'selected' in self._stopDateTimeCheckBox.state():
-        #     kwargs["stop_datetime"] = self._recurrenceStopDateTimeEntry.GetValue()
-        if self._stopDateTimeCheckBox.instate(['selected']):
-            kwargs["stop_datetime"] = self._recurrenceStopDateTimeEntry.GetValue()
-
-        return date.Recurrence(**kwargs)
-
-    def Bind(self, event_type, handler):
-        """Lie un gestionnaire d'événement personnalisé."""
-        if event_type == "<<RecurrenceEntryChanged>>":
-            self.bind("<<RecurrenceEntryChanged>>", handler)
+        index=self._period.current(); unit=self._units[index]
+        if not unit: return date.Recurrence()
+        amount=int(self._amount.get()); maximum=int(self._maximum.get()) if self._limited.get() else 0
+        if amount<1 or self._limited.get() and maximum<1: raise ValueError('Récurrence invalide')
+        return date.Recurrence(unit=unit,amount=amount,sameWeekday=self._same.get() and unit in ('monthly','yearly'),maximum=maximum,count=self._recurrence.count,stop_datetime=self._stop.GetValue() if self._has_stop.get() else None,recurBasedOnCompletion=self._schedule.current()==1,weekdays=[i for i,var in enumerate(self._days) if var.get()] if unit=='weekly' else [])
+    def update_ui(self):
+        index=self._period.current(); active=index>0
+        for control in (self._frequency,self._limit_cb,self._stop_cb): control.configure(state='normal' if active else 'disabled')
+        self._schedule.configure(state='readonly' if active else 'disabled'); self._same_cb.configure(state='normal' if index in (3,4) else 'disabled'); self._max_spin.configure(state='normal' if active and self._limited.get() else 'disabled'); self._stop.Enable(active and self._has_stop.get())
+        for c in self._day_controls: c.configure(state='normal' if index==2 else 'disabled')
+    def onRecurrencePeriodEdited(self,event=None): self.update_ui(); self.onRecurrenceEdited()
+    def _updateMaxRecurrence(self): self.update_ui(); self.onRecurrenceEdited()
+    def _updateStopDateTime(self): self.update_ui(); self.onRecurrenceEdited()
+    def onMaxRecurrenceChecked(self,event=None): self._updateMaxRecurrence()
+    def onRecurrenceStopDateTimeChecked(self,event=None): self._updateStopDateTime()
+    def updateRecurrenceLabel(self): self.update_ui()
+    def onRecurrenceEdited(self,event=None):
+        try: self.GetValue()
+        except (ValueError,tk.TclError): return
+        self.event_generate(self.ValueChangedEventType)
+    def Bind(self,event_type,handler): return self.bind(event_type,handler,add='+')
+    def focus_set(self): self._period.focus_set()
 
 
 # Exemple d'utilisation
+# Événements publics, compatibles avec les noms historiques.
+EVT_DATETIMEENTRY=DateTimeEntry.ValueChangedEventType
+EVT_TIMEDELTAENTRY=TimeDeltaEntry.ValueChangedEventType
+EVT_AMOUNTENTRY=AmountEntry.ValueChangedEventType
+EVT_PERCENTAGEENTRY=PercentageEntry.ValueChangedEventType
+EVT_FONTENTRY=FontEntry.ValueChangedEventType
+EVT_COLORENTRY=ColorEntry.ValueChangedEventType
+EVT_ICONENTRY=IconEntry.ValueChangedEventType
+EVT_CHOICEENTRY=ChoiceEntry.ValueChangedEventType
+EVT_TASKENTRY=TaskEntry.ValueChangedEventType
+EVT_RECURRENCEENTRY=RecurrenceEntry.ValueChangedEventType
+
 if __name__ == "__main__":
     root = tk.Tk()
     root.title("Exemple d'entrée de récurrence")

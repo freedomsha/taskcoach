@@ -225,50 +225,14 @@ class SnoozeOptions(ttk.Combobox):
         self._setup_options()
 
     def _setup_options(self):
-        snooze_times_user_wants_to_see = [0] + [int(m) for m in self.settings.getlist('view', 'snoozetimes')]
-        default_snooze_time = self.settings.getint('view', 'defaultsnoozetime')
+        wanted={0,*map(int,self.settings.getlist('view','snoozetimes'))}
+        default=self.settings.getint('view','defaultsnoozetime'); wanted.add(default)
+        choices=[(minutes,label) for minutes,label in date.snoozeChoices if minutes in wanted]
+        self._durations=[date.TimeDelta(minutes=m) for m,_ in choices]
+        self['values']=[label for _,label in choices]; self.current(next((i for i,(m,_) in enumerate(choices) if m==default),0))
 
-        labels = []
-        selection_index = 0
-
-        # date.snoozeChoices est simulé ici comme une liste de tuples (minutes, label)
-        # Assurez-vous que votre fichier date.py a bien une structure compatible.
-        try:
-            snooze_choices = date.snoozeChoices
-        except AttributeError:
-            log.warning("date.snoozeChoices non trouvé. Utilisation des valeurs par défaut.")
-            # Valeurs par défaut si date.snoozeChoices n'est pas disponible
-            snooze_choices = [
-                (0, _("Do not snooze")), (5, _("5 minutes")), (10, _("10 minutes")),
-                (30, _("30 minutes")), (60, _("1 hour")), (120, _("2 hours")),
-                (1440, _("1 day")), (10080, _("1 week")), (43200, _("1 month"))
-            ]
-
-        for minutes, label in snooze_choices:
-            if minutes in snooze_times_user_wants_to_see:
-                labels.append(label)
-                # Simuler TimeDelta de Task Coach
-                class MockTimeDelta:
-                    def minutes(self): return minutes
-                self._minutes_to_timedelta[label] = MockTimeDelta()
-
-                if minutes == default_snooze_time:
-                    selection_index = len(labels) - 1
-
-        self['values'] = labels
-        if labels:
-            self.current(min(selection_index, len(labels) - 1))
-        else:
-            self.set(_("No options"))
-
-    def GetClientData(self, index):
-        """Récupère l'objet TimeDelta simulé pour la valeur sélectionnée."""
-        # class MockMinutes:
-        #     def minutes(self):
-        #         return int(self['values'][index].split()[0])
-        # return MockMinutes()
-        selected_label = self['values'][index]
-        return self._minutes_to_timedelta.get(selected_label)
+    def GetClientData(self,index):
+        return self._durations[index] if 0<=index<len(self._durations) else None
 
 
 # --- Le Dialogue de Rappel principal ---
@@ -286,6 +250,8 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         self.effortList = effort_list
         self.settings = settings
         self.openTaskAfterClose = self.ignoreSnoozeOption = False
+        self._closed = False
+        self.snooze = date.TimeDelta()
 
         # Configuration de la fenêtre
         # self.title(_('%(name)s reminder - %(task)s') % {'name': meta.data.name, 'task': self.task.subject()})
@@ -369,7 +335,7 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         self.openTask = ttk.Button(task_panel, text=self.task.subject(recursive=True), command=self.onOpenTask)
         self.openTask.pack(side="left")
 
-        self.startTracking = ttk.Button(task_panel, text="Clock Icon Placeholder", command=self.onStartOrStopTracking, width=1)
+        self.startTracking = ttk.Button(task_panel, text="Clock Icon Placeholder", command=self.onStartOrStopTracking, width=18)
         self.setTrackingIcon()
         self.startTracking.pack(side="left", padx=(5, 0))
 
@@ -424,9 +390,8 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         self.setTrackingIcon()
         # Rafraîchir l'icône de suivi (dans un vrai cas Tkinter, l'événement pubsub s'en chargerait)
 
-    def onTrackingChanged(self, newValue, sender):
-        """Gère la mise à jour de l'icône lorsque l'état de suivi change via PubSub."""
-        self.setTrackingIcon()
+    def onTrackingChanged(self,newValue,sender):
+        if sender==self.task and not self._closed: self.setTrackingIcon()
 
     def setTrackingIcon(self):
         """Mets à jour le texte du bouton de suivi (simule une icône)."""
@@ -434,8 +399,7 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         self.startTracking.config(text=icon)
 
     def onSnooze(self):
-        print("Snoozing task...")
-        self.destroy()
+        self.onOk()
 
     def onMarkTaskCompleted(self):
         """Marque la tâche comme terminée et ferme le dialogue."""
@@ -445,33 +409,21 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         self.onOk()
         command.MarkCompletedCommand(self.taskList, [self.task]).do()
 
-    def onTaskRemoved(self, event):
-        """Ferme le dialogue si la tâche est supprimée (via Observer)."""
-        if self.task in list(event.values()):
-            self.onOk() # Utiliser onOk pour s'assurer que onClose est appelé
+    def onTaskRemoved(self,event):
+        if self.task in event.values(): self.ignoreSnoozeOption=True; self.onClose()
 
-    def onTaskCompletionDateChanged(self, newValue, sender):
-        """Gère l'achèvement de la tâche via PubSub."""
-        if sender == self.task:
-            if self.task.completed():
-                self.onOk()
-            else:
-                self.markCompleted.config(state='normal')
+    def onTaskCompletionDateChanged(self,newValue,sender):
+        if sender==self.task and not self._closed:
+            if self.task.completed(): self.ignoreSnoozeOption=True; self.onClose()
+            else: self.markCompleted.state(['!disabled'])
 
     def onClose(self):
-        """Gère la fermeture de la fenêtre, y compris la mise à jour des paramètres."""
-        replace_default_snooze_time = self.replaceDefaultSnoozeTime.get()
-
-        if self.replaceDefaultSnoozeTime.get():
-            selection = self.snoozeOptions.current()
-            if selection != -1:
-                minutes = self.snoozeOptions.GetClientData(selection).minutes()
-                self.settings.set('view', 'defaultsnoozetime', str(int(minutes)))
-
-        self.settings.setboolean('view', 'replacedefaultsnoozetime', self.replaceDefaultSnoozeTime.get())
-
-        # Simuler la suppression de l'instance de dialogue (libération des ressources)
-        patterns.Observer.removeInstance(self)
+        if self._closed: return
+        selected=self.snoozeOptions.GetClientData(self.snoozeOptions.current())
+        self.snooze=date.TimeDelta() if self.ignoreSnoozeOption or selected is None else selected
+        replace=self.replaceDefaultSnoozeTime.get()
+        if replace and not self.ignoreSnoozeOption and selected is not None: self.settings.set('view','defaultsnoozetime',str(int(selected.total_seconds()/60)))
+        self.settings.setboolean('view','replacedefaultsnoozetime',replace)
         self.destroy()
 
     def onOk(self):
@@ -482,6 +434,13 @@ class ReminderDialog(patterns.Observer, tk.Toplevel):
         # Le dialogue Tkinter est fermé. La logique de répétition (recalculer l'heure
         # du rappel dans Task Coach) se produit après la fermeture.
         self.onClose()
+
+    def destroy(self):
+        if self._closed: return
+        self._closed=True
+        pub.unsubscribe(self.onTaskCompletionDateChanged,self.task.completionDateTimeChangedEventType())
+        pub.unsubscribe(self.onTrackingChanged,self.task.trackingChangedEventType())
+        self.removeInstance(); super().destroy()
 
 
 # # Exemple d'utilisation

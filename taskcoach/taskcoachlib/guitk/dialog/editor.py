@@ -242,7 +242,6 @@ from tkinter import simpledialog, messagebox  # (Utile pour les mocks)
 from abc import ABC, abstractmethod
 from pubsub import pub
 
-from taskcoachlib.help.balloontipstk import BalloonTipManager
 from taskcoachlib.i18n import _
 from taskcoachlib import (
     meta,
@@ -254,26 +253,13 @@ from taskcoachlib import (
 )
 from taskcoachlib.guitk.dialog import entrytk as entry
 from taskcoachlib.guitk.dialog import attributesynctk as attributesync
-from taskcoachlib.guitk import viewer, newidtk, windowdimensionstrackertk
-from taskcoachlib.guitk.uicommand import uicommandtk
-from taskcoachlib.guitk.viewer import efforttk, categorytk, tasktk
-from taskcoachlib.guitk.viewer.efforttk import Effortviewer
-from taskcoachlib.guitk.viewer.categorytk import (
-    BaseCategoryViewer,
-)  # Crée une boucle
 
 # L'import devient local dans LocalCategoryViewer
-from taskcoachlib.guitk.viewer.attachmenttk import Attachmentviewer
-from taskcoachlib.guitk.viewer.notetk import BaseNoteViewer
-from taskcoachlib.guitk.viewer.tasktk import CheckableTaskViewer
 
 # ImportError: cannot import name 'CheckableTaskViewer' from partially initialized module 'taskcoachlib.guitk.viewer.tasktk' (most likely due to a circular import)
-from taskcoachlib.guitk.newidtk import IdProvider
 from taskcoachlib.domain import task, date, note, attachment
 
 # from taskcoachlib.widgetstk import notebooktk, textctrltk, dialogtk, datectrltk
-from taskcoachlib.widgetstk import textctrltk, dialogtk, datectrltk
-from taskcoachlib.widgetstk.notebooktk import BookPage  # circular import !
 
 log = logging.getLogger(__name__)
 
@@ -286,98 +272,76 @@ log = logging.getLogger(__name__)
 
 
 # class Page(ttk.Frame):
-class Page(patterns.Observer, widgetstk.notebooktk.BookPage):
-    """
-    Classe de base pour les pages d'édition.
-    Équivalent à la classe Page de editor.py mais utilisant Tkinter.
-    Dans Tkinter, une "page" est simplement un Frame qui sera placé
-    dans un widget Notebook.
-    """
-
-    pageName = "base"
-    pageTitle = "Base Page"
-    pageIcon = None
-    columns = 2  # Par défaut, deux colonnes pour l'édition
-
-    # def __init__(self, parent, *args, **kwargs):
-    def __init__(self, items, parent, *args, **kwargs):
-        """
-        Initialise la page avec les éléments à éditer.
-
-        Args :
-            items (list) : Liste des objets de domaine à éditer
-            parent (tk.Widget) : Le widget parent de cette page
-        """
+class Page(patterns.Observer, ttk.Frame):
+    """Page d’édition, propriétaire des synchronisations et abonnements."""
+    pageName, pageTitle, pageIcon, columns = 'base', 'Base Page', None, 2
+    def __init__(self, items, parent, settings=None, *args, **kwargs):
         super().__init__(parent, *args, **kwargs)
-        self.items = items
+        self.items = list(items)
+        if not self.items: raise ValueError('Aucun objet à éditer')
+        self.settings = settings
         self.entries_dict = {}
-        self.__observers = []
-
-        # Configuration du grid pour une mise en page en colonnes
-        for i in range(self.columns):
-            self.columnconfigure(i, weight=1 if i % 2 == 1 else 0)
+        self._next_row = 0
+        self._closed = False
+        self._subscriptions = []
+        self.columnconfigure(1 if self.columns > 1 else 0, weight=1)
 
     def selected(self):
-        """
-        Méthode appelée lorsque la page est sélectionnée.
-        """
-        pass
+        """Point d’extension pour les pages chargées à la demande."""
 
-    def addEntry(self, label, widget, row=None, flags=None, growable=False):
-        """
-        Ajoute une entrée (label + widget) à la page.
-
-        Args:
-            label (str): Texte du label
-            widget (tk.Widget): Widget de saisie
-            row (int): Ligne où placer l'entrée (auto si None)
-            flags (list): Flags de placement (ignorés en Tkinter)
-            growable (bool): Si True, le widget peut s'étendre
-        """
-        if row is None:
-            row = len(self.entries_dict)
-
+    def addEntry(self, label, widget, *extra, row=None, flags=None, growable=False):
+        """Place les contrôles d’une ligne, même sans libellé."""
+        if row is None: row = self._next_row
+        self._next_row = max(self._next_row, row+1)
         if label:
-            label_widget = ttk.Label(self, text=label)
-            label_widget.grid(row=row, column=0, sticky="w", padx=5, pady=2)
-
-        sticky = "ew" if growable else "w"
-        widget.grid(row=row, column=1, sticky=sticky, padx=5, pady=2)
-
-        # Stockage pour retrouver les widgets
-        if label:
-            self.entries_dict[label.lower().replace(" ", "_")] = widget
+            ttk.Label(self, text=label).grid(row=row, column=0, sticky='w', padx=5, pady=2)
+        col = 1 if label else 0
+        widget.grid(row=row, column=col, columnspan=max(1,self.columns-col-len(extra)), sticky='nsew' if growable else 'ew', padx=5,pady=2)
+        for i,control in enumerate(extra): control.grid(row=row,column=self.columns-len(extra)+i,sticky='ew',padx=5)
+        if growable and (isinstance(widget, tk.Text) or self.columns==1): self.rowconfigure(row,weight=1)
+        if label: self.entries_dict[label.lower().replace(' ','_')] = widget
 
     def addEntries(self):
-        """
-        Ajoute les entrées de la page.
-        À implémenter dans les sous-classes.
-        """
-        pass
+        """Construit les champs dans les sous-classes."""
 
     def entries(self):
-        """
-        Retourne un dictionnaire des entrées de cette page.
-        """
+        """Retourne les contrôles accessibles par leur nom de colonne."""
         return self.entries_dict
 
     def setFocusOnEntry(self, entry_name):
-        """
-        Définit le focus sur une entrée spécifique.
-        """
-        if entry_name in self.entries_dict:
-            self.entries_dict[entry_name].focus_set()
+        """Cible un champ ou le premier champ de la page."""
+        controls = self.entries(); control = controls.get(entry_name) or controls.get('firstEntry')
+        if control is not None: control.focus_set()
+
+    def focusTextControl(self):
+        self.setFocusOnEntry('firstEntry')
+
+    def _sync(self, key, widget, value, commandClass, event=None, topic=None, **kwargs):
+        """Installe et conserve une synchronisation métier."""
+        sync = attributesync.AttributeSync(key, widget, value, self.items, commandClass,
+            event or widget.ValueChangedEventType, topic or getattr(self.items[0], key+'ChangedEventType')(), **kwargs)
+        setattr(self, '_'+key+'Sync', sync)
+        self.entries_dict[key] = widget
+        self.entries_dict.setdefault('firstEntry', widget)
+        return sync
+
+    def _observe(self, callback, topic, source):
+        if topic.startswith('pubsub'):
+            pub.subscribe(callback, topic); self._subscriptions.append((callback, topic))
+        else:
+            self.registerObserver(callback,eventType=topic,eventSource=source)
 
     def close(self):
-        """
-        Ferme la page et libère les ressources.
-        """
-        # pass
-        # # code wx :
+        """Libère toutes les synchronisations et observations de la page."""
+        if self._closed: return
+        self._closed = True
+        for value in tuple(vars(self).values()):
+            if isinstance(value, attributesync.AttributeSync):
+                value.close()
+        for callback,topic in self._subscriptions:
+            pub.unsubscribe(callback,topic)
+        self._subscriptions.clear()
         self.removeInstance()
-        for entry in list(self.entries().values()):
-            if isinstance(entry, widgetstk.datectrltk.DateTimeCtrl):
-                entry.Cleanup()
 
 
 class SubjectPage(Page):
@@ -438,42 +402,11 @@ class SubjectPage(Page):
         self.addModificationDateTimeEntry()
 
     def addSubjectEntry(self):
-        """
-        Ajoute un champ de saisie pour le sujet.
-        """
-        current_subject = (
-            self.items[0].subject()
-            if len(self.items) == 1
-            else _("Edit to change all subjects")
-        )
-        try:
-            self.subject_entry = widgetstk.textctrltk.SingleLineTextCtrl(
-                self, current_subject
-            )
-            self._subjectSync = attributesync.AttributeSync(
-                "subject",
-                self.subject_entry,
-                current_subject,
-                self.items,
-                command.EditSubjectCommand,
-                "<FocusOut>",
-                self.items[0].subjectChangedEventType(),
-            )
-            # TODO: Ajoutez un commentaire pour expliquer le but de ce code:
-            self.addEntry(  # de BookPage !
-                _("Subject"),  # Ceci devient controls[0] (le texte du libellé)
-                self.subject_entry,  # Ceci devient controls[1] (le wx.TextCtrl)
-            )
-        except:
-            self.subject_entry = ttk.Entry(self)
-            self.subject_entry.insert(0, current_subject)
-
-            # Binding pour la synchronisation (simplifié)
-            self.subject_entry.bind("<KeyRelease>", self.on_subject_changed)
-
-            self.addEntry(_("Subject"), self.subject_entry)
-            self.entries_dict["subject"] = self.subject_entry
-            self.entries_dict["firstEntry"] = self.subject_entry
+        """Édite le sujet avec une commande, y compris pour plusieurs objets."""
+        current = self.items[0].subject() if len(self.items)==1 else _('Edit to change all subjects')
+        self.subject_entry = ttk.Entry(self); self.subject_entry.insert(0,current)
+        self.addEntry(_('Subject'),self.subject_entry)
+        self._subjectSync = self._sync('subject', self.subject_entry,current,command.EditSubjectCommand,('<FocusOut>','<Return>'))
 
     def __modification_text(self):
         # def __modification_text(self) -> str:
@@ -514,137 +447,47 @@ class SubjectPage(Page):
         return modification_text
 
     def addDescriptionEntry(self):
-        """
-        Ajoute un champ de saisie multiligne pour la description.
-        """
+        """Synchronise réellement le texte multiligne."""
+        current = self.items[0].description() if len(self.items)==1 else _('Edit to change all descriptions')+'\n\n'+'\n\n'.join(i.description() for i in self.items)
+        self._descriptionEntry = tk.Text(self,height=6,wrap='word',undo=True)
+        self._descriptionEntry.insert('1.0',current)
+        self.addEntry(_('Description'),self._descriptionEntry,growable=True)
+        self._descriptionSync = self._sync('description',self._descriptionEntry,current,command.EditDescriptionCommand,'<FocusOut>')
 
-        def combined_description(items):
-            return "[%s]\n\n" % _(
-                "Edit to change all descriptions"
-            ) + "\n\n".join(item.description() for item in items)
-
-        current_description = (
-            self.items[0].description()
-            if len(self.items) == 1
-            else combined_description(self.items)
-        )
-
-        try:
-            self._descriptionEntry = widgetstk.textctrltk.MultiLineTextCtrl(
-                self, current_description
-            )
-            self.addEntry(
-                _("Description"),
-                self._descriptionEntry,
-                growable=True,
-            )
-        except:
-            # Frame pour contenir le Text et la scrollbar
-            desc_frame = ttk.Frame(self)
-
-            desc_text = tk.Text(desc_frame, height=4, wrap=tk.WORD)
-            scrollbar = ttk.Scrollbar(
-                desc_frame, orient="vertical", command=desc_text.yview
-            )
-            desc_text.configure(yscrollcommand=scrollbar.set)
-
-            desc_text.insert("1.0", current_description)
-
-            desc_text.pack(side="left", fill="both", expand=True)
-            scrollbar.pack(side="right", fill="y")
-
-            self.addEntry(_("Description"), desc_frame, growable=True)
-            self.entries_dict["description"] = desc_text
-
-    def addDateTimeEntries(self, label, attribute_name):
-        # TODO: remplacer les 2 fonctions suivantes pas celle-ci, régler le problème de dateTime_range
-        date_times = [getattr(item, attribute_name)() for item in self.items]
-        min_date, max_date = min(date_times), max(date_times)
-        # date_text = render.dateTime_range(min_date, max_date)
-        date_text = render.dateTime(range(min_date, max_date))
+    def addDateTimeEntries(self,label,attribute_name):
+        """Affiche une plage de dates sans tenter de créer un range de DateTime."""
+        values=[getattr(i,attribute_name)() for i in self.items]
+        text=render.dateTime(min(values),humanReadable=True)
+        if max(values)-min(values)>date.ONE_MINUTE: text+=' - '+render.dateTime(max(values),humanReadable=True)
+        control=ttk.Label(self,text=text); self.addEntry(label,control); self.entries_dict[attribute_name]=control
+        return control
 
     def addCreationDateTimeEntry(self):
-        """
-        Ajoute un champ d'affichage pour la date de création.
-        """
-        # creation_text = "Creation date display"  # Simplifié pour l'exemple
-        creation_datetimes = [item.creationDateTime() for item in self.items]
-        min_creation_datetime = min(creation_datetimes)
-        max_creation_datetime = max(creation_datetimes)
-        creation_text = render.dateTime(
-            min_creation_datetime, humanReadable=True
-        )
-        if max_creation_datetime - min_creation_datetime > date.ONE_MINUTE:
-            creation_text += " - %s" % render.dateTime(
-                max_creation_datetime, humanReadable=True
-            )
-        creation_label = ttk.Label(self, text=creation_text)
-        self.addEntry(_("Creation date"), creation_label)
+        self._creationTextEntry=self.addDateTimeEntries(_('Creation date'),'creationDateTime')
 
     def addModificationDateTimeEntry(self):
-        """
-        Ajoute un champ d'affichage pour la date de modification.
-        """
-        modification_text = (
-            "Modification date display"  # Simplifié pour l'exemple
-        )
-        modification_label = ttk.Label(self, text=modification_text)
-        self.addEntry(_("Modification date"), modification_label)
-        for eventType in self.items[0].modificationEventTypes():
-            if eventType.startswith("pubsub"):
-                pub.subscribe(self.on_subject_changed, eventType)
+        self._modificationTextEntry=self.addDateTimeEntries(_('Modification date'),'modificationDateTime')
+        for topic in self.items[0].modificationEventTypes():
+            if topic.startswith('pubsub'):
+                self._observe(self.onAttributeChanged,topic,self.items[0])
             else:
-                patterns.Publisher().registerObserver(
-                    self.on_subject_changed,
-                    eventType=eventType,
-                    eventSource=self.items[0],
-                )
+                for item in self.items:
+                    self._observe(self.on_subject_changed,topic,item)
 
-    def on_subject_changed(self, event):  # Remplace onAttributeChanged
-        """Gère l'événement de modification du sujet."""
-        # On pourrait déclencher un événement pour mettre à jour le titre
-        # du dialogue parent, mais pour l'instant, nous le laissons au
-        # gestionnaire de dialogue parent.
-        # Ici on pourrait déclencher la mise à jour du titre
-        # et synchroniser avec l'objet de domaine
-        # pass
-        self._modificationTextEntry.SetLabel(self.__modification_text())
+    def on_subject_changed(self,event=None):
+        if self._modificationTextEntry is not None: self._modificationTextEntry.configure(text=self.__modification_text())
 
     def update_item_value(self):
-        """Met à jour le sujet de l'objet de domaine."""
-        new_subject = self.subject_entry.get()
-        # new_subject = subject_entry.get()
-        # if new_subject != self.item.subject():
-        if new_subject != self.items.subject():
-            # Dans une implémentation complète, il faudrait ici une commande
-            # pour modifier l'objet de domaine de manière réversible.
-            # self.item.set_subject(new_subject)
-            self.items.set_subject(new_subject)
+        self._subjectSync.onAttributeEdited()
 
     def close(self):
-        """Cette méthode est appelée lors de la fermeture de la page.
-        Elle se désabonne des événements pour éviter les fuites de mémoire.
-        """
         super().close()
-        for eventType in self.items[0].modificationEventTypes():
-            try:
-                pub.unsubscribe(self.on_subject_changed, eventType)
-            except pub.TopicNameError:
-                pass
-        patterns.Publisher().removeObserver(self.on_subject_changed)
 
     def entries(self):
-        """Cette méthode retourne un dictionnaire contenant des références
-        vers les contrôles de la page,
-        utilisé probablement pour la navigation ou d'autres fonctionnalités.
-        """
-        return dict(
-            firstEntry=self.subject_entry,
-            subject=self.subject_entry,
-            description=self._descriptionEntry,
-            creationDateTime=self.subject_entry,
-            modificationDateTime=self.subject_entry,
-        )
+        return self.entries_dict
+
+    def onAttributeChanged(self,newValue,sender):
+        if sender in self.items: self.on_subject_changed()
 
 
 class TaskSubjectPage(SubjectPage):
@@ -665,30 +508,12 @@ class TaskSubjectPage(SubjectPage):
         self.addModificationDateTimeEntry()
 
     def addPriorityEntry(self):
-        """
-        Ajoute un champ pour modifier la priorité de la tâche.
-        """
-        current_priority = (
-            self.items[0].priority() if len(self.items) == 1 else 0
-        )
-
-        priority_spinbox = tk.Spinbox(
-            self, from_=0, to=10, value=current_priority, width=10
-        )
-
-        # il manque cette partie :
-        self._prioritySync = attributesync.AttributeSync(
-            "priority",
-            self._priorityEntry,
-            current_priority,
-            self.items,
-            command.EditPriorityCommand,
-            "<Tk.Spinbox.activate>",
-            self.items[0].priorityChangedEventType(),
-        )
-
-        self.addEntry(_("Priority"), priority_spinbox)
-        self.entries_dict["priority"] = priority_spinbox
+        current=self.items[0].priority() if len(self.items)==1 else 0
+        self._priorityEntry=ttk.Spinbox(self,from_=0,to=10,width=10)
+        self._priorityEntry.set(current)
+        self.addEntry(_('Priority'),self._priorityEntry)
+        sync=self._sync('priority',self._priorityEntry,current,command.EditPriorityCommand,('<Return>','<FocusOut>'))
+        self._priorityEntry.configure(command=sync.onAttributeEdited)
 
     def entries(self):
         """Retourne un dictionnaire contenant les références aux contrôles.
@@ -721,35 +546,10 @@ class CategorySubjectPage(SubjectPage):
         self.addModificationDateTimeEntry()
 
     def addExclusiveSubcategoriesEntry(self):
-        """
-        Ajoute un champ pour définir si les sous-catégories doivent être exclusives.
-        """
-        current_exclusivity = (
-            self.items[0].hasExclusiveSubcategories()
-            if len(self.items) == 1
-            else False
-        )
-
-        exclusive_var = tk.BooleanVar(value=current_exclusivity)
-        exclusive_check = ttk.Checkbutton(
-            self,
-            command=command.EditExclusiveSubcategoriesCommand,
-            text=_("Mutually exclusive"),
-            variable=exclusive_var,
-        )
-        # Pour remplacer wx.EVT_CHECKBOX de wxPython par une solution compatible avec Tkinter,
-        # utilisez command= dans la méthode Checkbutton de Tkinter.
-        # Par exemple : Checkbutton(root, text="Option", variable=var, command=callback_function).
-        self._exclusiveSubcategoriesSync = attributesync.AttributeSync(
-            "hasExclusiveSubcategories",
-            exclusive_var,
-            current_exclusivity,
-            self.items,
-            command.EditExclusiveSubcategoriesCommand,
-            # wx.EVT_CHECKBOX,  # TODO : A convertir
-            self.items[0].exclusiveSubcategoriesChangedEventType(),
-        )
-        self.addEntry(_("Subcategories"), exclusive_check)
+        current=self.items[0].hasExclusiveSubcategories() if len(self.items)==1 else False
+        control=entry.ChoiceEntry(self,[(False,_('No')),(True,_('Yes'))],current)
+        self.addEntry(_('Mutually exclusive subcategories'),control)
+        self._sync('hasExclusiveSubcategories',control,current,command.EditExclusiveSubcategoriesCommand,topic=self.items[0].exclusiveSubcategoriesChangedEventType())
 
 
 # class NoteSubjectPage(SubjectPage):
@@ -773,38 +573,18 @@ class AttachmentSubjectPage(SubjectPage):
         self.addModificationDateTimeEntry()
 
     def addLocationEntry(self):
-        """
-        Ajoute un champ d'édition pour l'emplacement du fichier.
-        """
-        current_location = (
-            self.items[0].location()
-            if len(self.items) == 1
-            else _("Edit to change location of all attachments")
-        )
+        current=self.items[0].location() if len(self.items)==1 else _('Edit to change location of all attachments')
+        frame=ttk.Frame(self); self._locationEntry=ttk.Entry(frame); self._locationEntry.insert(0,current)
+        self._locationEntry.pack(side='left',fill='x',expand=True)
+        if all(i.type_=='file' for i in self.items): ttk.Button(frame,text=_('Browse'),command=self.on_browse_location).pack(side='right')
+        self.addEntry(_('Location'),frame)
+        self._locationSync=self._sync('location',self._locationEntry,current,command.EditAttachmentLocationCommand,('<FocusOut>','<Return>'))
 
-        location_frame = ttk.Frame(self)
-        location_entry = ttk.Entry(location_frame)
-        location_entry.insert(0, current_location)
-        location_entry.pack(side="left", fill="x", expand=True, padx=(0, 5))
-
-        browse_button = ttk.Button(
-            location_frame, text=_("Browse"), command=self.on_browse_location
-        )
-        browse_button.pack(side="right")
-
-        self.addEntry(_("Location"), location_frame, growable=True)
-        self.entries_dict["location"] = location_entry
-
-    def on_browse_location(self):  # Remplace onSelectLocation
-        """
-        Ouvre un dialogue de sélection de fichier.
-        """
+    def on_browse_location(self):
         from tkinter import filedialog
-
-        filename = filedialog.askopenfilename()
+        filename=filedialog.askopenfilename(parent=self)
         if filename:
-            self.entries_dict["location"].delete(0, tk.END)
-            self.entries_dict["location"].insert(0, filename)
+            self._locationSync.setValue(filename); self._locationSync.onAttributeEdited()
 
 
 class TaskAppearancePage(Page):
@@ -856,42 +636,8 @@ class TaskAppearancePage(Page):
         self.addIconEntry()
 
     def addColorEntries(self):
-        # 1. Couleur de premier plan (Foreground Color)
-        current_fg_color = (
-            self.items[0].foregroundColor()
-            if len(self.items) == 1
-            else "#000000"
-        )
-        self._foregroundColorEntry = entry.ColorEntry(self, current_fg_color)
-        # Note : On utilise 'tk.StringVar' ou les événements Tkinter pour simuler wx.EVT_KILL_FOCUS
-        self._foregroundColorSync = attributesync.AttributeSync(
-            "foregroundColor",
-            self._foregroundColorEntry,
-            current_fg_color,
-            self.items,
-            command.EditForegroundColorCommand,
-            "<<ColorChanged>>",  # Événement Tkinter mocké
-            self.items[0].foregroundColorChangedEventType(),
-        )
-        self.addEntry(_("Foreground color"), self._foregroundColorEntry)
-
-        # 2. Couleur d'arrière-plan (Background Color)
-        current_bg_color = (
-            self.items[0].backgroundColor()
-            if len(self.items) == 1
-            else "#FFFFFF"
-        )
-        self._backgroundColorEntry = entry.ColorEntry(self, current_bg_color)
-        self._backgroundColorSync = attributesync.AttributeSync(
-            "backgroundColor",
-            self._backgroundColorEntry,
-            current_bg_color,
-            self.items,
-            command.EditBackgroundColorCommand,
-            "<<ColorChanged>>",  # Événement Tkinter mocké
-            self.items[0].backgroundColorChangedEventType(),
-        )
-        self.addEntry(_("Background color"), self._backgroundColorEntry)
+        self.addColorEntry(_('Foreground color'),'foreground','#000000')
+        self.addColorEntry(_('Background color'),'background','#FFFFFF')
 
     def addColorEntry(self, labelText, colorType, defaultColor):
         currentColor = (
@@ -911,7 +657,7 @@ class TaskAppearancePage(Page):
             self.items,
             commandClass,
             # entry.EVT_COLORENTRY,
-            "<<ColorChanged>>",
+            "<<ColorEntryChanged>>",
             self.items[0].appearanceChangedEventType(),
         )
         setattr(self, "_%sColorSync" % colorType, colorSync)
@@ -920,38 +666,16 @@ class TaskAppearancePage(Page):
         self.addEntry(labelText, colorEntry)
 
     def addFontEntry(self):
-        # 3. Police (Font)
-        current_font = self.items[0].font() if len(self.items) == 1 else ""
-        self._fontEntry = entry.FontEntry(self, current_font)
-        self._fontSync = attributesync.AttributeSync(
-            "font",
-            self._fontEntry,
-            current_font,
-            self.items,
-            command.EditFontCommand,
-            "<<FontChanged>>",  # Événement Tkinter mocké
-            self.items[0].fontChangedEventType(),
-        )
-        self.addEntry(_("Font"), self._fontEntry)
+        current=self.items[0].font() if len(self.items)==1 else None
+        self._fontEntry=entry.FontEntry(self,current)
+        self._fontSync=self._sync('font',self._fontEntry,current,command.EditFontCommand,topic=self.items[0].appearanceChangedEventType())
+        self.addEntry(_('Font'),self._fontEntry)
 
     def addIconEntry(self):
-        # 4. Icône (Icon)
-        current_icon = (
-            self.items[0].iconName()
-            if len(self.items) == 1
-            else "task_icon_default"
-        )
-        self._iconEntry = entry.IconEntry(self, current_icon)
-        self._iconSync = attributesync.AttributeSync(
-            "iconName",
-            self._iconEntry,
-            current_icon,
-            self.items,
-            command.EditIconCommand,
-            "<<IconChanged>>",  # Événement Tkinter mocké
-            self.items[0].iconNameChangedEventType(),
-        )
-        self.addEntry(_("Icon"), self._iconEntry)
+        current=self.items[0].icon() if len(self.items)==1 else ''
+        self._iconEntry=entry.IconEntry(self,current)
+        self._iconSync=self._sync('icon',self._iconEntry,current,command.EditIconCommand,topic=self.items[0].appearanceChangedEventType())
+        self.addEntry(_('Icon'),self._iconEntry)
 
     def entries(self):
         """Retourne les entrées pour le focus et la navigation."""
@@ -972,87 +696,31 @@ class TaskAppearancePage(Page):
 #     attributesync.AttributeSync(...) : Pour lier chaque widget au modèle de données de la tâche (items) et déclencher les commandes d'édition appropriées (command.EditStartDateCommand, etc.) lors des modifications du widget.
 #     entry.DateTimeEntry.ValueChangedEventType et entry.RecurrenceEntry.ValueChangedEventType : Ce sont les événements personnalisés que vos widgets Tkinter doivent générer pour notifier AttributeSync d'un changement, simulant le comportement de wx.EVT_KILL_FOCUS.
 class DatesPage(Page):
-    """
-    Page d'édition pour modifier les dates d'une tâche (début, échéance, récurrence).
-    """
-
-    pageName = "dates"
-    pageTitle = _("Dates")
-    pageIcon = "calendar_icon"  # icône de calendrier
-
-    def __init__(self, items, parent, settings, *args, **kwargs):
-        # Initialisation des références pour la synchronisation
-        self._startDateSync = None
-        self._dueDateSync = None
-        self._recurrenceSync = None
-
-        self._startDateEntry = None
-        self._dueDateEntry = None
-        self._recurrenceEntry = None
-
-        super().__init__(items, parent, settings, *args, **kwargs)
-        self.addEntries()
-
+    """Édition des dates réelles du domaine Task, du rappel et de la récurrence."""
+    pageName,pageTitle,pageIcon='dates',_('Dates'),'calendar_icon'
+    def __init__(self,items,parent,settings,*args,**kwargs):
+        self.items_are_new=kwargs.pop('items_are_new',False)
+        super().__init__(items,parent,settings,*args,**kwargs); self.addEntries()
     def addEntries(self):
-        """Ajoute les champs d'entrée spécifiques pour l'édition des dates."""
-
-        # 1. Date de Début (Start Date)
-        # On utilise entry.DateTimeEntry pour un contrôle Date/Heure
-        self._startDateEntry = entry.DateTimeEntry(self)
-        self._startDateSync = attributesync.AttributeSync(
-            "startDate",
-            self._startDateEntry,
-            self.items[0].startDate(),  # Récupérer la valeur actuelle
-            self.items,
-            command.EditStartDateCommand,
-            # L'événement Tkinter de DateTimeEntry
-            entry.DateTimeEntry.ValueChangedEventType,
-            self.items[0].startDateChangedEventType(),
-        )
-        self.addEntry(_("Start date"), self._startDateEntry)
-
-        # 2. Date d'Échéance (Due Date)
-        # On utilise entry.DateTimeEntry pour un contrôle Date/Heure
-        self._dueDateEntry = entry.DateTimeEntry(self)
-        self._dueDateSync = attributesync.AttributeSync(
-            "dueDate",
-            self._dueDateEntry,
-            self.items[0].dueDate(),  # Récupérer la valeur actuelle
-            self.items,
-            command.EditDueDateCommand,
-            # L'événement Tkinter de DateTimeEntry
-            entry.DateTimeEntry.ValueChangedEventType,
-            self.items[0].dueDateChangedEventType(),
-        )
-        self.addEntry(_("Due date"), self._dueDateEntry)
-
-        # 3. Récurrence (Recurrence)
-        # On utilise entry.RecurrenceEntry pour le contrôle de récurrence
-        self._recurrenceEntry = entry.RecurrenceEntry(
-            self, self.items[0].recurrence(), self.settings
-        )
-        self._recurrenceSync = attributesync.AttributeSync(
-            "recurrence",
-            self._recurrenceEntry,
-            self.items[
-                0
-            ].recurrence(),  # Récupérer la valeur actuelle (objet Recurrence)
-            self.items,
-            command.EditRecurrenceCommand,
-            # L'événement Tkinter de RecurrenceEntry
-            entry.RecurrenceEntry.ValueChangedEventType,
-            self.items[0].recurrenceChangedEventType(),
-        )
-        self.addEntry(_("Recurrence"), self._recurrenceEntry)
-
+        for key,label in [('plannedStartDateTime',_('Planned start date')),('dueDateTime',_('Due date')),('actualStartDateTime',_('Actual start date')),('completionDateTime',_('Completion date')),('reminder',_('Reminder'))]:
+            self.addDateEntry(label,key)
+        self.addRecurrenceEntry()
+    def addDateEntry(self,label,key):
+        item=self.items[0]; current=getattr(item,key)() if len(self.items)==1 else date.DateTime()
+        control=entry.DateTimeEntry(self,self.settings,current)
+        commandClass=getattr(command,'Edit'+key[0].upper()+key[1:]+'Command') if key!='reminder' else command.EditReminderDateTimeCommand
+        options={}
+        if key in ('plannedStartDateTime','dueDateTime'):
+            tied=self.settings.get('view','datestied'); options['keep_delta']=(tied=='startdue' and key=='plannedStartDateTime') or (tied=='duestart' and key=='dueDateTime')
+        self._sync(key,control,current,commandClass,**options); self.addEntry(label,control)
+        setattr(self,'_'+key+'Entry',control)
+    def addRecurrenceEntry(self):
+        current=self.items[0].recurrence() if len(self.items)==1 else date.Recurrence()
+        self._recurrenceEntry=entry.RecurrenceEntry(self,current,self.settings)
+        self._sync('recurrence',self._recurrenceEntry,current,command.EditRecurrenceCommand)
+        self.addEntry(_('Recurrence'),self._recurrenceEntry)
     def entries(self):
-        """Retourne les entrées pour le focus et la navigation."""
-        return dict(
-            firstEntry=self._startDateEntry,
-            startDate=self._startDateEntry,
-            dueDate=self._dueDateEntry,
-            recurrence=self._recurrenceEntry,
-        )
+        controls=super().entries(); controls['reminderDateTime']=controls['reminder']; return controls
 
 
 # Cette page gère le statut d'achèvement (completion) et la priorité (priority) d'une tâche.
@@ -1067,111 +735,26 @@ class DatesPage(Page):
 #     entry.DurationEntry pour l'Effort Estimé : L'effort estimé est généralement stocké sous forme de durée (par exemple, en secondes) et affiché dans un format lisible (par exemple, HH:MM). DurationEntry gère cette conversion pour l'utilisateur.
 #     attributesync.AttributeSync : Comme pour la page précédente, chaque champ est lié à l'attribut du domaine et à la commande d'édition correspondante (command.EditStatusCommand, command.EditProgressCommand, etc.) via AttributeSync pour maintenir la cohérence MVC (Modèle-Vue-Contrôleur).
 class ProgressPage(Page):
-    """
-    Page d'édition pour modifier le pourcentage d'achèvement (completion) et
-    la priorité (priority) d'une tâche.
-    """
-
-    pageName = "progress"
-    pageTitle = _("Progress")
-    pageIcon = "progress_icon"  # icône de progression
-
-    def __init__(self, items, parent, settings, *args, **kwargs):
-        # Initialisation des références pour la synchronisation
-        self._completionSync = None
-        self._prioritySync = None
-        self._statusSync = None
-        self._progressSync = None
-        self._estimatedEffortSync = None
-
-        self._completionEntry = None
-        self._priorityEntry = None
-        self._statusEntry = None
-        self._progressEntry = None
-        self._estimatedEffortEntry = None
-
-        super().__init__(items, parent, settings, *args, **kwargs)
-        self.addEntries()
-
+    """Édition du pourcentage et du comportement d’achèvement des tâches."""
+    pageName,pageTitle,pageIcon='progress',_('Progress'),'progress_icon'
+    def __init__(self,items,parent,settings,*args,**kwargs):
+        super().__init__(items,parent,settings,*args,**kwargs); self.addEntries()
+    @staticmethod
+    def averagePercentageComplete(items):
+        return round(sum(i.percentageComplete() for i in items)/len(items))
     def addEntries(self):
-        """Ajoute les champs d'entrée spécifiques pour l'édition de la progression."""
-
-        # Récupération de la liste des statuts possibles pour l'objet TaskFile
-        task_file = self.items[0].taskFile()
-        # Si task_file est un Mock ou non accessible, nous devons fournir une liste par défaut.
-        # Sinon, nous utilisons task_file.statusValues().
-        status_values = getattr(
-            task_file,
-            "statusValues",
-            lambda: ["pending", "started", "complete"],
-        )()
-
-        # 1. Statut (Status)
-        # On utilise entry.ChoiceEntry pour sélectionner un statut dans une liste.
-        # Le status par défaut est 'pending' si l'édition est multiple.
-        current_status = (
-            self.items[0].status() if len(self.items) == 1 else "pending"
-        )
-
-        self._statusEntry = entry.ChoiceEntry(self, choices=status_values)
-        self._statusSync = attributesync.AttributeSync(
-            "status",
-            self._statusEntry,
-            current_status,
-            self.items,
-            command.EditStatusCommand,
-            # L'événement Tkinter de ChoiceEntry (similaire à wx.EVT_CHOICE)
-            entry.ChoiceEntry.ValueChangedEventType,
-            self.items[0].statusChangedEventType(),
-        )
-        self.addEntry(_("Status"), self._statusEntry)
-
-        # 2. Pourcentage d'achèvement (Progress)
-        # On utilise entry.IntEntry pour un nombre entier (0-100)
-        current_progress = (
-            self.items[0].progress() if len(self.items) == 1 else 0
-        )
-
-        self._progressEntry = entry.IntEntry(self, minValue=0, maxValue=100)
-        self._progressSync = attributesync.AttributeSync(
-            "progress",
-            self._progressEntry,
-            current_progress,
-            self.items,
-            command.EditProgressCommand,
-            # L'événement Tkinter de IntEntry (similaire à wx.EVT_KILL_FOCUS)
-            entry.IntEntry.ValueChangedEventType,
-            self.items[0].progressChangedEventType(),
-        )
-        self.addEntry(_("Progress (%)"), self._progressEntry)
-
-        # 3. Effort estimé (Estimated Effort)
-        # On utilise entry.DurationEntry pour une durée (format HH:MM)
-        current_effort = (
-            self.items[0].estimatedEffort() if len(self.items) == 1 else 0
-        )
-
-        self._estimatedEffortEntry = entry.DurationEntry(self)
-        self._estimatedEffortSync = attributesync.AttributeSync(
-            "estimatedEffort",
-            self._estimatedEffortEntry,
-            current_effort,  # Attribut de type duration
-            self.items,
-            command.EditEstimatedEffortCommand,
-            # L'événement Tkinter de DurationEntry
-            entry.DurationEntry.ValueChangedEventType,
-            self.items[0].estimatedEffortChangedEventType(),
-        )
-        self.addEntry(_("Estimated effort"), self._estimatedEffortEntry)
-
-    def entries(self):
-        """Retourne les entrées pour le focus et la navigation."""
-        return dict(
-            firstEntry=self._statusEntry,
-            status=self._statusEntry,
-            progress=self._progressEntry,
-            estimatedEffort=self._estimatedEffortEntry,
-        )
+        self.addProgressEntry(); self.addBehaviorEntry()
+    def addProgressEntry(self):
+        current=self.averagePercentageComplete(self.items)
+        self._percentageCompleteEntry=entry.PercentageEntry(self,current)
+        self._sync('percentageComplete',self._percentageCompleteEntry,current,command.EditPercentageCompleteCommand)
+        self.addEntry(_('Progress (%)'),self._percentageCompleteEntry)
+    def addBehaviorEntry(self):
+        key='shouldMarkCompletedWhenAllChildrenCompleted'
+        current=getattr(self.items[0],key)() if len(self.items)==1 else None
+        self._shouldMarkCompletedEntry=entry.ChoiceEntry(self,[(None,_('Use application-wide setting')),(False,_('No')),(True,_('Yes'))],current)
+        self._sync(key,self._shouldMarkCompletedEntry,current,command.EditShouldMarkCompletedCommand)
+        self.addEntry(_('Mark task completed when all children are completed?'),self._shouldMarkCompletedEntry)
 
 
 # Note sur l'implémentation
@@ -1182,81 +765,26 @@ class ProgressPage(Page):
 #     Chaque champ est lié à son attribut de domaine ("budget" ou "cost") et à sa commande d'édition (command.EditBudgetCommand ou command.EditCostCommand) via attributesync.AttributeSync.
 #     Les valeurs sont initialisées en récupérant l'attribut du premier élément (self.items[0].budget()).
 class BudgetPage(Page):
-    """
-    Page d'édition pour modifier le budget et le coût d'une tâche.
-    """
-
-    pageName = "budget"
-    pageTitle = _("Budget")
-    pageIcon = "money_icon"  # icône de budget/argent
-
-    def __init__(self, items, parent, settings, *args, **kwargs):
-        # Initialisation des références pour la synchronisation
-        self._budgetSync = None
-        self._costSync = None
-
-        self._budgetEntry = None
-        self._costEntry = None
-
-        super().__init__(items, parent, settings, *args, **kwargs)
-        self.addEntries()
-
+    """Budget temporel et tarifs, avec totaux en lecture seule."""
+    pageName,pageTitle,pageIcon='budget',_('Budget'),'money_icon'
+    def __init__(self,items,parent,settings,*args,**kwargs):
+        super().__init__(items,parent,settings,*args,**kwargs); self.addEntries()
+        self._refresh_id=self.after(1000,self._refresh_totals)
     def addEntries(self):
-        """Ajoute les champs d'entrée spécifiques pour l'édition du budget."""
-
-        # NOTE : Je vais utiliser entry.FloatEntry pour ces valeurs
-        # car elles sont typiquement des nombres décimaux (monnaie).
-        # Si vous avez une MoneyEntry spécifique dans entrytk.py, remplacez-le.
-
-        # 1. Budget
-        # Récupère la valeur actuelle du budget
-        current_budget = (
-            self.items[0].budget() if len(self.items) == 1 else 0.0
-        )
-
-        # self._budgetEntry = entry.FloatEntry(self, minValue=0.0)
-        self._budgetEntry = entry.AmountEntry(self, minValue=0.0)
-        self._budgetSync = attributesync.AttributeSync(
-            "budget",
-            self._budgetEntry,
-            current_budget,  # Valeur de type float
-            self.items,
-            command.EditBudgetCommand,
-            # Événement Tkinter pour FloatEntry
-            # entry.FloatEntry.ValueChangedEventType,
-            entry.AmountEntry.ValueChangedEventType,  # bind ou GetValue ?
-            self.items[0].budgetChangedEventType(),
-        )
-        self.addEntry(_("Budget"), self._budgetEntry)
-
-        # 2. Coût (Cost)
-        # Récupère la valeur actuelle du coût
-        current_cost = self.items[0].cost() if len(self.items) == 1 else 0.0
-
-        self._costEntry = entry.AmountEntry(self, minValue=0.0)
-        self._costSync = attributesync.AttributeSync(
-            "cost",
-            self._costEntry,
-            current_cost,  # Valeur de type float
-            self.items,
-            command.EditCostCommand,
-            # Événement Tkinter pour FloatEntry
-            # entry.FloatEntry.ValueChangedEventType,
-            entry.AmountEntry.ValueChangedEventType,  # bind ou GetValue ?
-            self.items[0].costChangedEventType(),
-        )
-        # Le coût est souvent en lecture seule ou calculé à partir des efforts enregistrés,
-        # mais ici, nous le traitons comme un champ éditable standard pour la cohérence
-        # avec le fichier original, s'il était éditable.
-        self.addEntry(_("Cost"), self._costEntry)
-
-    def entries(self):
-        """Retourne les entrées pour le focus et la navigation."""
-        return dict(
-            firstEntry=self._budgetEntry,
-            budget=self._budgetEntry,
-            cost=self._costEntry,
-        )
+        for key,label,cls,cmd,default in [('budget',_('Budget'),entry.TimeDeltaEntry,command.EditBudgetCommand,date.TimeDelta()),('hourlyFee',_('Hourly fee'),entry.AmountEntry,command.EditHourlyFeeCommand,0.0),('fixedFee',_('Fixed fee'),entry.AmountEntry,command.EditFixedFeeCommand,0.0)]:
+            current=getattr(self.items[0],key)() if len(self.items)==1 else default
+            control=cls(self,current); self._sync(key,control,current,cmd); self.addEntry(label,control)
+        for key,label,cls,zero in [('timeSpent',_('Time spent'),entry.TimeDeltaEntry,date.TimeDelta()),('budgetLeft',_('Budget left'),entry.TimeDeltaEntry,date.TimeDelta()),('revenue',_('Revenue'),entry.AmountEntry,0.0)]:
+            control=cls(self,sum((getattr(i,key)() for i in self.items),zero),readonly=True)
+            self.entries_dict[key]=control; self.addEntry(label,control)
+    def _refresh_totals(self):
+        if self._closed: return
+        for key,zero in [('timeSpent',date.TimeDelta()),('budgetLeft',date.TimeDelta()),('revenue',0.0)]:
+            self.entries_dict[key].SetValue(sum((getattr(i,key)() for i in self.items),zero))
+        self._refresh_id=self.after(1000,self._refresh_totals)
+    def close(self):
+        if not self._closed: self.after_cancel(self._refresh_id)
+        super().close()
 
 
 # La classe PageWithViewer est essentielle car elle introduit un Viewer (visualiseur) pour les pages qui gèrent des collections d'éléments (Catégories, Pièces jointes, Notes, etc.).
@@ -1309,31 +837,9 @@ class PageWithViewer(Page):
         self.addEntries()
 
     def addEntries(self):
-        """
-        Crée et ajoute le Viewer à la page.
-        Doit être appelé une seule fois.
-
-        Diffère la création du visualiseur jusqu'à sa sélection.
-        """
-        # Note: L'attribut 'items' est garanti d'exister grâce à l'appel
-        # à super().__init__(...)
-        if self.viewer is not None:
-            return
-        # 1. Création du Viewer (implémentée par la classe enfant)
-        self.viewer = self.createViewer(
-            self.__taskFile, self.__settings, self.__settingsSection
-        )
-
-        # 2. Ajout du Viewer à la page
-        # # Nous utilisons la méthode addEntry de la classe Page de base.
-        # # growable=True est l'équivalent de flags=[wx.EXPAND]
-        # # et permet au Treeview de prendre tout l'espace restant.
-        # self.addEntry(self.viewer, growable=True)
-        # # Dans Page, addEntry est définie ainsi :
-        # # def addEntry(self, label, widget, row=None, flags=None, growable=False):
-        # # Il manque l'argument obligatoire widget. Dès qu'une page crée son visualiseur, cet appel déclenche donc
-        # # TypeError: Page.addEntry() missing 1 required positional argument: 'widget'
-        self.addEntry(None, self.viewer, growable=True)
+        if self.viewer is None:
+            self.viewer=self.createViewer(self.__taskFile,self.__settings,self.__settingsSection)
+            self.addEntry(None,self.viewer,growable=True)
         # pass
 
     def entries(self):
@@ -1350,28 +856,14 @@ class PageWithViewer(Page):
         )
 
     def close(self):
-        """
-        Détache et supprime le Viewer avant la fermeture de la page.
-        """
-        if self.viewer:
-            # 1. Détachement : Arrête l'observation des événements de TaskFile
-            self.viewer.detach()
-
-            # 2. Suppression : En Tkinter, nous pouvons simplement supprimer la référence.
-            # L'équivalent de wx.CallAfter est généralement superflu pour la suppression
-            # de références Python.
-            self.deleteViewer()
-
+        if self.viewer is not None:
+            try: self.viewer.detach()
+            finally: self.deleteViewer()
         super().close()
 
     def deleteViewer(self):
-        """Supprime la référence au Viewer."""
-        if hasattr(self, "viewer"):
-            # Si le widget a une méthode .destroy() (ce qui est le cas pour les Ttk/Tk widgets),
-            # nous l'appelons également pour nettoyer les ressources Tkinter.
-            if hasattr(self.viewer, "destroy"):
-                self.viewer.destroy()
-            del self.viewer
+        if self.viewer is not None:
+            self.viewer.destroy(); self.viewer=None
 
 
 # Excellent ! La classe CategoriesPage est la première page concrète à hériter de PageWithViewer, et elle montre une logique d'initialisation intéressante : elle ne crée son contenu (le Viewer) que lorsque la page est sélectionnée pour la première fois (selected()).
@@ -1465,7 +957,7 @@ class CategoriesPage(PageWithViewer):
             )
 
         # Retourne l'instance de LocalCategoryViewer implémentée précédemment
-        return LocalCategoryViewer(
+        return _local_viewer_class("LocalCategoryViewer")(
             self.items,
             self,
             taskFile,
@@ -1528,21 +1020,20 @@ class EffortPage(PageWithViewer):
         )
         # self.addEntries()  # Le constructeur de PageWithViewer l'appelle déjà.
 
-    def createViewer(self, taskFile, settings, settingsSection):
-        # TODO: remplacer viewer.EffortViewer par EffortViewer
-        return viewer.efforttk.Effortviewer(
-            self,
-            taskFile,
-            settings,
-            settingsSection=settingsSection,
-            use_separate_settings_section=False,
-            tasksToShowEffortFor=task.TaskList(self.items),
-        )
+    def createViewer(self,taskFile,settings,settingsSection):
+        from taskcoachlib.guitk.viewer.efforttk import Effortviewer
+        return Effortviewer(self,taskFile,settings,settingsSection=settingsSection,use_separate_settings_section=False,tasksToShowEffortFor=task.TaskList(self.items))
 
     def entries(self):
         if hasattr(self, "viewer"):
             return dict(firstEntry=self.viewer, timeSpent=self.viewer)
         return dict()
+
+    def addEntries(self):
+        """La création du viewer est différée jusqu’à la sélection de l’onglet."""
+
+    def selected(self):
+        PageWithViewer.addEntries(self)
 
 
 # Puisque cette classe hérite de BaseCategoryViewer (qui n'est pas fourni) et utilise des méthodes spécifiques à wxPython (self.widget.GetItemPyData, event.GetItem()), je dois :
@@ -1614,7 +1105,7 @@ class BaseTreeviewViewerTK(ttk.Frame, patterns.Observer):
 # from taskcoachlib.guitk.viewer.categorytk import BaseCategoryViewer as _BaseCategoryViewer
 
 
-class LocalCategoryViewer(BaseCategoryViewer):
+class _LocalCategoryViewerMixin:
     # class LocalCategoryViewer(categorytk.BaseCategoryViewer):
     """
     Viewer pour l'édition locale des catégories d'une tâche.
@@ -1625,73 +1116,20 @@ class LocalCategoryViewer(BaseCategoryViewer):
     # Nous désactivons l'avertissement car BaseCategoryViewerTK est un mock simplifié
     # pylint: disable=W0223, W0221
 
-    def __init__(self, items, *args, **kwargs):
-        self.__items = items
-        super().__init__(*args, **kwargs)
-
-        # Le Treeview de Tkinter ne prend pas en charge les cases à cocher
-        # directement comme wx.CheckTreeCtrl. Nous devons configurer le Treeview
-        # pour gérer les cases à cocher si possible (ou utiliser une colonne
-        # spécifique pour cela si une extension comme ttkwidgets n'est pas utilisée).
-        # Pour simplifier, nous allons simuler le cochage/décochage via un clic
-        # sur l'élément.
-        self.widget.bind("<Button-1>", self._on_treeview_click)
-
-        # Initialisation du Treeview (méthode de BaseCategoryViewerTK)
-        self.refresh()
-
-        # Expansion : Simuler l'expansion des éléments persistants
-        for (
-            item
-        ) in (
-            self.domainObjectsToView()
-        ):  # domainObjectsToView est à mocker/implémenter
-            # Il est dans viewer.category.BaseCategoryViewer
-            # Note: Pour une implémentation complète, il faudrait une méthode
-            # pour expandre les items du Treeview. Pour l'instant, on ignore
-            # la ligne de l'original pour l'expansion visuelle, mais on
-            # garde la notification du modèle.
-            # item.expand(context=self.settingsSection(), notify=False)
-            pass
+    def __init__(self,items,*args,**kwargs):
+        self.__items=list(items); super().__init__(*args,**kwargs)
 
     # def domainObjectsToView(self):
     #     """Mock: Renvoie la liste des objets de domaine à afficher (les catégories)."""
     #     # Dans TaskCoach, c'est généralement taskFile.categories()
     #     return self.taskFile.categories()
 
-    def refresh(self):
-        """Vide le Treeview et le remplit avec les catégories du TaskFile."""
-        # Vider l'ancien contenu
-        for item in self.widget.get_children():
-            self.widget.delete(item)
+    def refresh(self,*args,**kwargs):
+        return super().refresh(*args,**kwargs)
 
-        # Remplir le Treeview avec les catégories (mock)
-        # Ceci est un exemple très simplifié. L'implémentation réelle est complexe.
-        for category in self.domainObjectsToView():
-            tag = "checked" if self.getIsItemChecked(category) else "unchecked"
-            self.widget.insert(
-                "",
-                "end",
-                iid=str(
-                    id(category)
-                ),  # Utilise l'ID de l'objet comme identifiant Tkinter
-                text=category.subject(),
-                tags=(tag,),
-            )
-
-        # Configurer l'affichage des tags pour simuler les cases à cocher
-        self.widget.tag_configure(
-            "checked", foreground="blue"
-        )  # Exemple visuel
-        self.widget.tag_configure("unchecked", foreground="black")
-
-    def getIsItemChecked(self, category):
-        """Vérifie si la catégorie est associée à AU MOINS un des éléments édités."""
-        for item in self.__items:
-            # On suppose que item.categories() retourne l'ensemble des catégories
-            if category in item.categories():
-                return True
-        return False
+    def getIsItemChecked(self,category):
+        count=sum(category in i.categories() for i in self.__items)
+        return False if count == 0 else True if count == len(self.__items) else None
 
     def _on_treeview_click(self, event):
         """Gère le clic sur un élément du Treeview pour simuler l'événement onCheck."""
@@ -1731,8 +1169,14 @@ class LocalCategoryViewer(BaseCategoryViewer):
         """Appelle la version de la classe de base en forçant localOnly à True."""
         return super().createCategoryPopupMenu(True)
 
+    def onCheck(self,event,final=True):
+        if final:
+            item=event.GetItem() if hasattr(event,'GetItem') else event
+            category=self.widget.GetItemPyData(item)
+            self._do_toggle_command(category)
 
-class LocalAttachmentViewer(Attachmentviewer):  # pylint: disable=W0223
+
+class _LocalAttachmentViewerMixin:  # pylint: disable=W0223
     """
     Viewer pour l'édition locale des pièces jointes d'une tâche.
     """
@@ -1809,7 +1253,7 @@ class AttachmentsPage(PageWithViewer):
         )
 
         # 2. Création et retour du Viewer
-        return LocalAttachmentViewer(
+        return _local_viewer_class("LocalAttachmentViewer")(
             self,  # Parent (la page elle-même)
             # taskFile,
             taskFile=taskFile,
@@ -1841,12 +1285,18 @@ class AttachmentsPage(PageWithViewer):
             return dict(firstEntry=self.viewer, attachments=self.viewer)
         return dict()
 
+    def addEntries(self):
+        """La création du viewer est différée jusqu’à la sélection de l’onglet."""
+
+    def selected(self):
+        PageWithViewer.addEntries(self)
+
 
 # Continuons avec la conversion des classes de gestion des notes : LocalNoteViewer et NotesPage.
 #
 # C'est très similaire aux pièces jointes, mais le Viewer de notes gère en plus la structure hiérarchique (sous-notes). Nous allons nous appuyer sur le mock BaseTreeviewViewerTK créé précédemment pour l'affichage hiérarchique dans le ttk.Treeview.
 # Cette classe définit les commandes d'action spécifiques aux notes (Ajouter, Ajouter une sous-note, Supprimer).
-class LocalNoteViewer(BaseNoteViewer):  # pylint: disable=W0223
+class _LocalNoteViewerMixin:  # pylint: disable=W0223
     """
     Viewer pour l'édition locale des notes d'une tâche ou d'un objet.
     Gère la hiérarchie des notes.
@@ -1926,7 +1376,7 @@ class NotesPage(PageWithViewer):
         )
 
         # 2. Création et retour du Viewer
-        return LocalNoteViewer(
+        return _local_viewer_class("LocalNoteViewer")(
             self,  # Parent (la page elle-même)
             taskFile,
             settings,
@@ -1952,11 +1402,15 @@ class NotesPage(PageWithViewer):
             return dict(firstEntry=self.viewer, notes=self.viewer)
         return dict()
 
+    def addEntries(self):
+        """La création du viewer est différée jusqu’à la sélection de l’onglet."""
+
+    def selected(self):
+        PageWithViewer.addEntries(self)
+
 
 # Cette classe concrétise les méthodes de vérification pour les prérequis.
-class LocalPrerequisiteViewer(
-    tasktk.CheckableTaskViewer
-):  # pylint: disable=W0223
+class _LocalPrerequisiteViewerMixin:  # pylint: disable=W0223
     """
     Viewer pour l'édition locale des prérequis d'une tâche.
     """
@@ -1977,21 +1431,12 @@ class LocalPrerequisiteViewer(
         # Une tâche ne peut pas être son propre prérequis ni le prérequis d'une autre tâche éditée
         return item not in self.__items
 
-    def onCheck(self, item, is_checked, final):
-        """Gère l'événement de sélection/désélection d'une tâche en tant que prérequis."""
-        # L'événement wxPython est géré ici avec les arguments adaptés (item, new_state, final)
-        if final:
-            # item est l'objet de tâche (le prérequis)
-            # is_checked est le nouvel état (True pour coché, False pour décoché)
-
-            checked, unchecked = ([item], []) if is_checked else ([], [item])
-
-            command.TogglePrerequisiteCommand(
-                None,
-                self.__items,  # Les tâches en cours d'édition
-                checkedPrerequisites=checked,
-                uncheckedPrerequisites=unchecked,
-            ).do()
+    def onCheck(self,event,final=True):
+        if not final: return
+        item=event.domain_item if hasattr(event,'domain_item') else self.widget.GetItemPyData(event.GetItem())
+        checked=self.widget.GetItemCheckState(event.GetItem()) is True
+        if self.getIsItemCheckable(item) and checked!=self.getIsItemChecked(item):
+            command.TogglePrerequisiteCommand(None,self.__items,checkedPrerequisites=[item] if checked else [],uncheckedPrerequisites=[] if checked else [item]).do()
 
 
 # Cette classe gère l'initialisation tardive du viewer (comme CategoriesPage) et la mise à jour lors du changement des prérequis.
@@ -2037,33 +1482,12 @@ class PrerequisitesPage(PageWithViewer):
             # fit() est une fonction wxPython. On l'omet en Tkinter.
             # self.fit()
 
-    def createViewer(self, taskFile, settings, settingsSection):
-        assert len(self.items) == 1
-        item = self.items[0]
+    def createViewer(self,taskFile,settings,settingsSection):
+        item=self.items[0]; self._observe(self.onPrerequisitesChanged,item.prerequisitesChangedEventType(),item)
+        return _local_viewer_class('LocalPrerequisiteViewer')(self.items,self,taskFile,settings,settingsSection=settingsSection,use_separate_settings_section=False)
 
-        # Enregistrement de l'observateur pour les changements de prérequis
-        # Note: L'original utilise pub.subscribe, nous utilisons self.registerObserver du Page/Observer
-        self.registerObserver(
-            self.onPrerequisitesChanged,
-            eventType=item.prerequisitesChangedEventType(),
-            eventSource=item,
-        )
-
-        return LocalPrerequisiteViewer(
-            self.items,  # Passons la liste des items pour qu'elle puisse vérifier item not in self.__items
-            self,
-            taskFile,
-            settings,
-            settingsSection=settingsSection,
-            use_separate_settings_section=False,
-        )
-
-    def onPrerequisitesChanged(self, event):
-        """Rafraîchit les éléments affichés dans le visualiseur en fonction des modifications de prérequis."""
-        # L'original utilise l'ancien système pubsub (newValue, sender), je m'adapte à la signature event
-        if event.eventSource == self.items[0] and hasattr(self, "viewer"):
-            # L'original utilise event.newValue pour rafraîchir. Nous allons faire un rafraîchissement complet.
-            self.viewer.refresh()
+    def onPrerequisitesChanged(self,newValue,sender):
+        if sender in self.items and self.viewer is not None: self.viewer.refresh()
 
     def entries(self):
         if self.__realized and hasattr(self, "viewer"):
@@ -2128,23 +1552,12 @@ class EditBook(ttk.Notebook):
         ):  # Utilise le nombre de widgets
             self.select(curSel)  # tk.Notebook.select(index)
 
-    def addPages(self):
-        """
-        Ajoute les différentes pages d'édition à l'éditeur.
-        """
-        # for page_name in self.allPageNames:
-        #     if self.should_create_page(page_name):
-        #         page = self.createPage(page_name)
-        #         self.add(page, text=page.pageTitle)
-        #         self.pages[page_name] = page
-        page_names = self.settings.getlist(self.settings_section(), "pages")
-
-        for page_name in page_names:
-            page = self.createPage(page_name, task_file, self.items_are_new)
-            # Ajout de la page au Notebook
-            # Note: Tkinter n'a pas d'icône directement dans l'onglet sans extensions
-            # On utilise page.pageTitle pour le texte de l'onglet
-            self.add(page, text=page.pageTitle)
+    def addPages(self,taskFile=None,items_are_new=False):
+        allowed=self.__pages_to_create()
+        saved=self.settings.getlist(self.settings_section(),'pages')
+        order=list(dict.fromkeys([n for n in saved if n in allowed]+allowed))
+        for name in order:
+            page=self.createPage(name); self.pages[name]=page; self.add(page,text=page.pageTitle)
 
             # Adaptation de SetMinSize
         # En Tkinter, c'est généralement le conteneur parent qui gère le redimensionnement.
@@ -2152,19 +1565,12 @@ class EditBook(ttk.Notebook):
         # width, height = self.__get_minimum_page_size()
         # self.SetMinSize((width, self.GetHeightForPageHeight(height))) # Non implémenté
 
-    def getPage(self, page_name):
-        """Récupère une page par son nom."""
-        index = self.getPageIndex(page_name)
-        if index is not None:
-            return self.winfo_children()[index]
-        return None
+    def getPage(self,page_name):
+        return self.pages.get(page_name)
 
-    def getPageIndex(self, page_name):
-        """Récupère l'index d'une page par son nom."""
-        for index, page in enumerate(self.winfo_children()):
-            if page_name == getattr(page, "pageName", None):
-                return index
-        return None
+    def getPageIndex(self,page_name):
+        page=self.getPage(page_name)
+        return self.index(page) if page is not None else None
 
     # Méthodes de calcul de taille (à adapter si nécessaire, simplifiées ici)
     def __get_minimum_page_size(self):
@@ -2173,25 +1579,10 @@ class EditBook(ttk.Notebook):
         return 0, 0
 
     def __pages_to_create(self):
-        """Détermine quelles pages doivent être incluses dans l'éditeur."""
-        return [
-            page_name
-            for page_name in self.allPageNames
-            if self.__should_create_page(page_name)
-        ]
+        return [name for name in self.allPageNames if self.should_create_page(name)]
 
-    def should_create_page(self, page_name):
-        """
-        Vérifie si une page spécifique doit être créée.
-        """
-        # if len(self.items) > 1:
-        #     return self.page_supports_mass_editing(page_name)
-        # return True
-        return (
-            self.__page_supports_mass_editing(page_name)
-            if len(self.items) > 1
-            else True
-        )
+    def should_create_page(self,page_name):
+        return len(self.items)==1 or self.page_supports_mass_editing(page_name)
 
     @staticmethod
     def page_supports_mass_editing(page_name):
@@ -2206,115 +1597,13 @@ class EditBook(ttk.Notebook):
             "appearance",
         )
 
-    def createPage(self, page_name):
-        """
-        Crée la page appropriée en fonction du nom de la page.
-        """
-        # if page_name == "subject":
-        #     return self.create_subject_page()
-        # # Ajoutez d'autres pages selon les besoins
-        # else:
-        #     # Page par défaut
-        #     return Page(self.items, self)
-        # Récupération de la classe de la page (simplification sans 'eval'/'globals')
-        # On suppose que toutes les classes de Page sont disponibles globalement
-        page_class = None
-
-        # Construction des arguments communs
-        args = [self.items, self]  # items, parent
-        kwargs = {}
-
-        # Logique pour créer chaque type de page
-        if page_name == "subject":
-            # NOTE : create_subject_page est une méthode distincte
-            return self.create_subject_page()
-
-        elif page_name == "dates":
-            # Requires items_are_new
-            from . import TaskDatesPage  # Supposition d'importation
-
-            page_class = TaskDatesPage
-            args.extend(
-                [self.settings, self.items_are_new]
-            )  # settings, items_are_new
-
-        elif page_name == "prerequisites":
-            from . import PrerequisitesPage
-
-            page_class = PrerequisitesPage
-            kwargs = {
-                "taskFile": task_file,
-                "settings": self.settings,
-                "settingsSection": f"prerequisiteviewerin{self.domainObject}editor",
-            }
-
-        elif page_name == "progress":
-            from . import ProgressPage
-
-            page_class = ProgressPage
-
-        elif page_name == "categories":
-            from . import CategoriesPage
-
-            page_class = CategoriesPage
-            kwargs = {
-                "taskFile": task_file,
-                "settings": self.settings,
-                "settingsSection": f"categoryviewerin{self.domainObject}editor",
-            }
-
-        elif page_name == "budget":
-            from . import BudgetPage
-
-            page_class = BudgetPage
-
-        elif page_name == "effort":
-            from . import EffortPage
-
-            page_class = EffortPage
-            kwargs = {
-                "taskFile": task_file,
-                "settings": self.settings,
-                "settingsSection": f"effortviewerin{self.domainObject}editor",
-            }
-
-        elif page_name == "notes":
-            from . import NotesPage
-
-            page_class = NotesPage
-            kwargs = {
-                "taskFile": task_file,
-                "settings": self.settings,
-                "settingsSection": f"noteviewerin{self.domainObject}editor",
-            }
-
-        elif page_name == "attachments":
-            from . import AttachmentsPage
-
-            page_class = AttachmentsPage
-            kwargs = {
-                "taskFile": task_file,
-                "settings": self.settings,
-                "settingsSection": f"attachmentviewerin{self.domainObject}editor",
-            }
-
-        elif page_name == "appearance":
-            from . import TaskAppearancePage
-
-            page_class = TaskAppearancePage
-
-        if page_class:
-            return page_class(*args, **kwargs)
-
-        # Retourne une page de base si la page n'est pas trouvée
-        # (devrait être remplacé par une gestion d'erreur appropriée)
-        return Page(
-            self.items,
-            self,
-            self.settings,
-            pageName=page_name,
-            pageTitle=_("Erreur Page"),
-        )
+    def createPage(self,page_name):
+        if page_name=='subject': return self.create_subject_page()
+        standard={'dates':DatesPage,'progress':ProgressPage,'budget':BudgetPage,'appearance':TaskAppearancePage}
+        embedded={'prerequisites':(PrerequisitesPage,'prerequisite'),'categories':(CategoriesPage,'category'),'effort':(EffortPage,'effort'),'notes':(NotesPage,'note'),'attachments':(AttachmentsPage,'attachment')}
+        if page_name in standard: return standard[page_name](self.items,self,self.settings)
+        cls,prefix=embedded[page_name]
+        return cls(self.items,self,self.taskFile,self.settings, f'{prefix}viewerin{self.domainObject}editor')
 
     def create_subject_page(self):
         """
@@ -2322,55 +1611,19 @@ class EditBook(ttk.Notebook):
         """
         return SubjectPage(self.items, self, self.settings)
 
-    def on_page_changed(self, event):
-        """
-        Gère les événements de changement de page.
-        """
-        # Récupérer l'index de la page sélectionnée
-        # selected_index = self.index(self.select())
-        current_index = self.index(self.select())
-
-        # Récupérer l'objet Page
-        # Les pages sont stockées comme les enfants du Notebook
-        selected_page = self.winfo_children()[current_index]
-
-        # Appeler la méthode selected() sur la page active
-        # if selected_index < len(self.pages):
-        #     # Notifier la page qu'elle a été sélectionnée
-        #     for page in self.pages.values():
-        #         page.selected()
-        if hasattr(selected_page, "selected"):
-            selected_page.selected()
+    def on_page_changed(self,event=None):
+        if self.select(): self.nametowidget(self.select()).selected()
 
         # if operating_system.isMac(): # Non pertinent pour Tkinter dans ce contexte simple
         #     wx.GetTopLevelParent(self).Raise()
 
-    def setFocus(self, column_name):
-        """
-        Définit le focus sur un contrôle spécifique sur une page spécifique.
-        """
-        # for page in self.pages.values():
-        #     if column_name in page.entries():
-        #         # Sélectionner la page
-        #         self.select(page)
-        #         page.setFocusOnEntry(column_name)
-        #         break
-        page_index = 0
-
-        # 1. Trouver l'index de la page qui contient la colonne (l'entrée)
-        for index in range(self.index("end")):
-            page = self.winfo_children()[index]
-            if column_name in getattr(page, "entries", lambda: {})():
-                page_index = index
-                break
-
-        # 2. Sélectionner la page
-        self.select(page_index)
-
-        # 3. Définir le focus sur le contrôle de l'entrée dans la page
-        selected_page = self.winfo_children()[page_index]
-        if hasattr(selected_page, "setFocusOnEntry"):
-            selected_page.setFocusOnEntry(column_name)
+    def setFocus(self,column_name):
+        names={'attachments':'attachments','notes':'notes','categories':'categories','prerequisites':'prerequisites','dependencies':'prerequisites','timeSpent':'effort'}
+        page=self.pages.get(column_name) or self.pages.get(names.get(column_name))
+        if page is None:
+            page=next((p for p in self.pages.values() if column_name in p.entries()),None)
+        if page is None and self.select(): page=self.nametowidget(self.select())
+        if page is not None: self.select(page); page.selected(); page.setFocusOnEntry(column_name)
 
     def isDisplayingItemOrChildOfItem(self, targetItem):
         """Vérifie si un élément donné est en cours de modification ou si l'un de ses enfants est en cours de modification."""
@@ -2384,58 +1637,22 @@ class EditBook(ttk.Notebook):
         # La gestion de perspective est complexe en Tkinter, nous simplifions en retournant une chaîne basée sur les paramètres.
         return self.settings.gettext(self.settings_section(), "perspective")
 
-    def __load_perspective(self, items_are_new=False):
-        """Charge la configuration de mise en page enregistrée pour l'éditeur (simplifié)."""
-        perspective = self.perspective()
-
-        current_page_index = 0
-
-        # Logique de sélection de page
-        if items_are_new:
-            # Pour les nouveaux éléments, commencez par la page sujet.
-            current_page_index = self.getPageIndex("subject") or 0
-        elif perspective:
-            # Tentative d'extraire l'index de la page actuelle à partir de la perspective
-            try:
-                # Dans wxPython, perspective.split("@")[0].split("+")[1].split(",")[0] est l'index
-                # Simplification : nous lisons le dernier index enregistré dans les settings, si possible
-                # Ou on se contente de 0
-                pass
-            except (IndexError, ValueError):
-                current_page_index = 0
-
-        self.select(current_page_index)
-
-        # Définir le focus sur la page active et appeler selected()
-        if self.winfo_children():
-            current_page = self.winfo_children()[current_page_index]
-            current_page.focus_set()  # Définit le focus Tkinter
-            if hasattr(current_page, "selected"):
-                current_page.selected()
-
-            for idx in range(self.index("end")):
-                page = self.winfo_children()[idx]
-                # Appeler selected() si la page est affichée (simplification: toutes sont affichées)
-                if hasattr(page, "selected"):
-                    page.selected()
+    def __load_perspective(self,items_are_new=False):
+        name='subject'
+        if not items_are_new:
+            raw=self.perspective()
+            if raw.startswith('active_page='):
+                value=raw.split('=',1)[1]
+                if value in self.pages: name=value
+                elif value.isdigit() and int(value)<len(self.pages): name=list(self.pages)[int(value)]
+        if self.pages:
+            page=self.pages.get(name) or next(iter(self.pages.values())); self.select(page)
 
     def __save_perspective(self):
-        """Enregistre la configuration de mise en page actuelle pour une utilisation ultérieure (simplifié)."""
-        page_names = [
-            self.winfo_children()[index].pageName
-            for index in range(self.index("end"))
-        ]
-        section = self.settings_section()
-
-        # Sauvegarde de l'état actuel de l'onglet sélectionné
-        current_index = self.index(self.select())
-        # Enregistrement des données (perspective est une chaîne complexe en wxPython, ici on simplifie)
-
-        # Tkinter n'a pas de LoadPerspective/SavePerspective direct. On sauve les noms de page et l'index actif.
-        self.settings.settext(
-            section, "perspective", f"active_page={current_index}"
-        )
-        self.settings.setlist(section, "pages", page_names)
+        if self.select():
+            page=self.nametowidget(self.select()); section=self.settings_section()
+            self.settings.settext(section,'perspective','active_page='+page.pageName)
+            self.settings.setlist(section,'pages',[self.nametowidget(i).pageName for i in self.tabs()])
 
     def settings_section(self):
         """Renvoie le nom de la section des paramètres pour la configuration actuelle de l'éditeur."""
@@ -2465,18 +1682,8 @@ class EditBook(ttk.Notebook):
             self.settings.init(section, option, value)
 
     def close_edit_book(self):
-        """
-        Ferme l'éditeur et libère les ressources.
-
-        Ferme toutes les pages du livre d'édition et enregistre la mise en page actuelle.
-        """
-        # for page in self.pages.values():
-        #     page.close()
-        for page in self.winfo_children():
-            if hasattr(page, "close"):
-                page.close()  # Appelle la méthode close() de la classe Page
-
         self.__save_perspective()
+        for page in self.pages.values(): page.close()
 
 
 class TaskEditBook(EditBook):
@@ -2597,11 +1804,8 @@ class EffortEditBook(Page):
 
         self.addEntries()  # Appel des entrées après l'initialisation
 
-    def __onChoicesConfigChanged(self, value=""):
-        """Gère le changement de configuration des options de temps relatif pour l'heure d'arrêt."""
-        # Mock : Appelle la méthode si elle existe
-        if hasattr(self, "_stopDateTimeEntry"):
-            self._stopDateTimeEntry.LoadChoices(value)
+    def __onChoicesConfigChanged(self,value=''):
+        """Les choix relatifs sont à intégrer au contrôle DateTimeEntry."""
 
     def getPage(self, pageName):  # pylint: disable=W0613
         return None  # Un EffortEditBook n'est pas un notebook/onglets
@@ -2690,8 +1894,7 @@ class EffortEditBook(Page):
             callback=self.__onStartDateTimeChanged,
         )
         self._startDateTimeEntry.bind(
-            "<<DateTimeEntryChanged>>", self.onDateTimeChanged
-        )
+            "<<DateTimeEntryChanged>>", self.onDateTimeChanged, add="+")
 
         start_from_last_effort_button = (
             self.__create_start_from_last_effort_button()
@@ -2731,8 +1934,7 @@ class EffortEditBook(Page):
             callback=self.__onStopDateTimeChanged,
         )
         self._stopDateTimeEntry.bind(
-            "<<DateTimeEntryChanged>>", self.onStopDateTimeChanged
-        )
+            "<<DateTimeEntryChanged>>", self.onStopDateTimeChanged, add="+")
 
         stop_now_button = self.__create_stop_now_button()
         self._invalidPeriodMessage = self.__create_invalid_period_message()
@@ -2746,9 +1948,6 @@ class EffortEditBook(Page):
 
         # Mise à jour et message d'erreur
         self.__onStartDateTimeChanged(current_start_date_time)
-        self._stopDateTimeEntry.LoadChoices(
-            self._settings.get("feature", "sdtcspans_effort")
-        )
 
         # MOCK : La liaison EVT_TIME_CHOICES_CHANGE est ignorée car c'est une fonctionnalité wxPython complexe
         # self._stopDateTimeEntry.bind(sdtc.EVT_TIME_CHOICES_CHANGE, self.__onChoicesChanged)
@@ -2757,9 +1956,8 @@ class EffortEditBook(Page):
             "", self._invalidPeriodMessage
         )  # Message d'erreur sans label
 
-    def __onStartDateTimeChanged(self, value):
-        """Met à jour le point de départ des options de temps relatif pour l'heure d'arrêt."""
-        self._stopDateTimeEntry.SetRelativeChoicesStart(start=value)
+    def __onStartDateTimeChanged(self,value):
+        if hasattr(self,'_invalidPeriodMessage'): self.onDateTimeChanged()
 
     def __create_start_from_last_effort_button(self):
         """Crée un bouton pour démarrer l'effort à partir du dernier effort arrêté."""
@@ -2805,12 +2003,8 @@ class EffortEditBook(Page):
         """Gère les modifications apportées à l'heure d'arrêt."""
         self.onDateTimeChanged(event)
 
-    def __onStopDateTimeChanged(self, new_value):
-        """Force la vérification de l'heure de début pour ne pas être après l'heure d'arrêt."""
-        # Ceci est une commande de vérification dans l'original
-        command.EditEffortStartDateTimeCommand(
-            None, self.items, newValue=self._startDateTimeEntry.GetValue()
-        ).do()
+    def __onStopDateTimeChanged(self,new_value):
+        if hasattr(self,'_invalidPeriodMessage'): self.onDateTimeChanged()
 
     def onDateTimeChanged(self, event=None):
         """Gère les modifications apportées à l'heure de début ou de fin et met à jour le message de période invalide."""
@@ -2827,31 +2021,15 @@ class EffortEditBook(Page):
         self._invalidPeriodMessage.config(text=message)
 
     def __is_period_valid(self):
-        """Indique si la période actuelle est valide."""
         try:
-            # Récupérer les valeurs de l'entrée (mockées ou réelles)
-            start_value = self._startDateTimeEntry.GetValue()
-            stop_value = self._stopDateTimeEntry.GetValue()
-            # Si stop_value est None (pas d'heure d'arrêt), la période est valide
-            if stop_value is None:
-                return True
-            # Comparer (nécessite que les mocks retournent des objets comparables, comme datetime)
-            return start_value < stop_value
-        except AttributeError:
-            return True  # Entries not created yet
+            start=self._startDateTimeEntry.GetValue(); stop=self._stopDateTimeEntry.GetValue()
+            return stop in (None,date.DateTime()) or start<stop
+        except (ValueError,tk.TclError): return False
 
     def onEditTask(self):
-        """Ouvre l'éditeur de tâches pour la tâche sélectionnée."""
-        task_to_edit = self._taskEntry.GetValue()
-        # MOCK : TaskEditor doit être défini quelque part (TaskEditor(root, [task_to_edit], ...))
-        # from . import TaskEditor # Importation mockée
-        # TaskEditor(
-        #     None, [task_to_edit], self._settings, self._taskFile
-        # ).show()
-        # Pour le mock, on simule l'action avec un message de console.
-        print(
-            f"Ouverture de l'éditeur pour la tâche: {task_to_edit.subject()}"
-        )
+        selected=self._taskEntry.GetValue()
+        if selected is not None:
+            TaskEditor(self.winfo_toplevel(),[selected],self._settings,self._taskFile.tasks(),self._taskFile)
 
     def addDescriptionEntry(self):
         # pylint: disable=W0201
@@ -2913,381 +2091,88 @@ class EffortEditBook(Page):
         )
 
     def close_edit_book(self):
-        """Ferme l'éditeur sans actions spécifiques."""
-        pass
+        self.close()
 
 
 #  La classe Editor sert de gestionnaire de fenêtre de niveau supérieur, remplaçant le wx.Dialog de wxPython par un tk.Toplevel de Tkinter. Elle orchestre le cycle de vie de la fenêtre d'édition, gère les événements de fermeture et les raccourcis clavier.
 #
 # Voici la conversion de la classe Editor en utilisant tk.Toplevel, ainsi que les adaptations nécessaires pour les dépendances wxPython. J'ai inclus les classes d'éditeurs spécialisés (TaskEditor, EffortEditor, etc.) pour maintenir la cohérence structurelle.
 # class Editor(tk.Toplevel):
-class Editor(BalloonTipManager, widgetstk.dialogtk.Dialog):
-    """
-    Fenêtre principale de l'éditeur dans Task Coach (version Tkinter).
-
-    Classe de base pour les éditeurs dans Task Coach (implémentée avec tk.Toplevel).
-    Classe de base pour toutes les fenêtres d'édition.
-    Fournit un cadre pour gérer le processus d'édition et les événements.
-    Tkinter n'a pas de concept de "dialogue" modale comme wxPython,
-    nous utilisons `Toplevel` pour créer une nouvelle fenêtre.
-    """
-
-    # @classmethod
-    # def EditBookClass(cls, *args) -> str:
-    #     """Doit être remplacé par la classe EditBook spécialisée (TaskEditBook, EffortEditBook, etc.)."""
-    #     return "Subclass responsibility"
-    plural_title = _("Multiple items")
-    singular_title = _("%s")
-    EditBookClass = None  # À définir dans les sous-classes
-
-    # def __init__(self, parent, items, **kwargs):
-    def __init__(
-        self, parent, items, settings, container, task_file, *args, **kwargs
-    ):
-        """Initialise l'éditeur."""
-        self.parent = parent
-        self._items = items
-        self._settings = settings
-        self._taskFile = task_file
-        # # super().__init__(parent, **kwargs)
-        # super().__init__(parent)
-        super().__init__(
-                parent,
-                self.__title(),
-                button_types=("ok", "cancel"),
-                *args,
-                **kwargs
-        )
-
-        self.__items_are_new = kwargs.pop("items_are_new", False)
-        column_name = kwargs.pop("columnName", "")
-        self.__timer = None
-        self.__timer_id = None
-
-        self.transient(
-            parent
-        )  # Rendre la fenêtre modale par rapport au parent
-        self.grab_set()  # Rendre la fenêtre modale
-
-        # 1. Définir le titre
-        # self.title(self.get_title())
-        self.title(self.__title())
-        self.geometry("600x400")
-
-        # # Le concept de "notebook" est géré par le widget ttk.Notebook.
-        # self.notebook = ttk.Notebook(self)
-        # self.notebook.pack(expand=True, fill="both", padx=10, pady=10)
-        #
-        # 2. Créer l'intérieur (EditBook/EffortEditBook)
-        # # Création des pages
-        # self.pages = {}
-        # for item in self._items:
-        #     page_frame = self.EditBookClass(self.notebook, item)
-        #     self.notebook.add(page_frame, text=page_frame.pageTitle)
-        #     self.pages[item.subject()] = page_frame
-        # Création du contenu principal
-        # self.create_interior()
-        self.createInterior()
-
-        # self.SetTitle()
-
-        # 3. Définir le focus initial
-        # Logique simplifiée pour trouver le nom de colonne de la page sélectionnée/initiale
-        if (
-            not column_name
-            and hasattr(self._interior, "getPageCount")
-            and self._interior.index("end") > 0
-        ):
-            try:
-                selected_index = self._interior.index(self._interior.select())
-                column_name = self._interior.winfo_children()[
-                    selected_index
-                ].pageName
-            except Exception:
-                column_name = "subject"
-        else:
-            column_name = column_name or "subject"
-
-        if column_name:
-            # On appelle setFocus sur le Toplevel, qui le délègue à l'intérieur
-            self.after(
-                0, lambda: self._interior.setFocus(column_name)
-            )  # Utilisation de after pour assurer que le widget est mappé
-
-        # 4. Gérer les événements de notification (TaskCoach Publisher)
-        patterns.Publisher().registerObserver(
-            self.on_item_removed,
-            eventType=container.removeItemEventType(),
-            eventSource=container,
-        )
-        if len(self._items) == 1:
-            patterns.Publisher().registerObserver(
-                self.on_subject_changed,
-                eventType=self._items[0].subjectChangedEventType(),
-                eventSource=self._items[0],
-            )
-
-        # Boutons OK/Cancel
-        self.create_buttons()
-
-        # # On gère la fermeture de la fenêtre
-        # self.protocol("WM_DELETE_WINDOW", self.on_close)
-        # 5. Gérer l'événement de fermeture de la fenêtre
-        # WM_DELETE_WINDOW est l'événement pour le bouton X de la fenêtre
-        self.protocol("WM_DELETE_WINDOW", self.on_close_editor)
-
-        # 6. Minuterie macOS (adaptée à Tkinter.after)
-        if operating_system.isMac():
-            self.__timer_id = IdProvider.get()
-            self.__timer = self.after(
-                1000, self.__on_timer
-            )  # Démarrer la minuterie Tkinter
-
-        # Centrer sur le parent
-        self.center_on_parent()
-        # 7. Centrage de la fenêtre (CentreOnParent)
-        self.update_idletasks()
-        self.__center_on_parent(parent)
-
-        # 8. Créer les commandes UI et le suivi de dimension
-        self.__create_ui_commands()
-        self.__dimensions_tracker = (
-            windowdimensionstrackertk.WindowSizeAndPositionTracker(
-                self, settings, self._interior.settings_section()
-            )
-        )
-
+class Editor(tk.Toplevel):
+    """Fenêtre d’édition non modale : les commandes sont appliquées immédiatement."""
+    plural_title=_('Multiple items'); singular_title=_('%s'); EditBookClass=None
+    def __init__(self,parent,items,settings,container,task_file,*args,**kwargs):
+        self._items=list(items)
+        if not self._items: raise ValueError('Aucun objet à éditer')
+        self._settings,self._taskFile,self._container=settings,task_file,container
+        self.__items_are_new=kwargs.pop('items_are_new',False)
+        column=kwargs.pop('columnName',''); kwargs.pop('bitmap',None); kwargs.pop('call_after',None)
+        super().__init__(parent,*args,**kwargs)
+        self.parent=parent; self._closed=False; self._subject_topic=None; self._interior=None
+        self.title(self.get_title()); self.geometry('760x520')
+        try:
+            self._interior=self.createInterior(self); self._interior.pack(fill='both',expand=True,padx=8,pady=8)
+            self._interior_frame=self._interior
+            self.create_buttons()
+            self.protocol('WM_DELETE_WINDOW',self.on_close_editor)
+            self.bind('<Escape>',self.on_close_editor,add='+')
+            patterns.Publisher().registerObserver(self.on_item_removed,eventType=container.removeItemEventType(),eventSource=container)
+            if len(self._items)==1:
+                self._subject_topic=self._items[0].subjectChangedEventType()
+                if self._subject_topic.startswith('pubsub'): pub.subscribe(self._on_subject_pub,self._subject_topic)
+                else: patterns.Publisher().registerObserver(self.on_subject_changed,eventType=self._subject_topic,eventSource=self._items[0])
+            self.center_on_parent()
+            self._focus_job=self.after_idle(lambda: self._interior.setFocus(column or ("firstEntry" if not self.__items_are_new else "subject")))
+        except Exception:
+            self.destroy(); raise
+    def createInterior(self,parent):
+        return self.EditBookClass(parent,self._items,self._taskFile,self._settings,self.__items_are_new)
     def create_interior(self):
-        """
-        Crée l'intérieur de la boîte de dialogue.
-
-        Crée et retourne l'instance de EditBook ou EffortEditBook appropriée.
-        """
-        # self._interior = self.EditBookClass(
-        #     self, self._items, self._taskFile, self._settings, self.items_are_new
-        # )
-        # self._interior.pack(expand=True, fill="both", padx=10, pady=10)
-        # self._interior = self.createInterior()
-        self._interior = self.createInterior(self)
-        self._interior.pack(fill=tk.BOTH, expand=True)
-
-    def createInterior(self, parent):
-        """Crée et retourne l'instance de EditBook ou EffortEditBook appropriée."""
-        # Note: self.EditBookClass doit être défini dans les sous-classes (TaskEditor, EffortEditor, etc.)
-        return self.EditBookClass(
-            # self,  # Le parent pour l'intérieur est l'instance Editor
-            parent,  # Le parent pour l'intérieur est l'instance Editor
-            self._items,
-            self._taskFile,
-            self._settings,
-            self.__items_are_new,
-        )
-
+        return self._interior
     def create_buttons(self):
-        """
-        Crée les boutons OK/Cancel.
-        """
-        button_frame = ttk.Frame(self)
-        button_frame.pack(side="bottom", fill="x", padx=10, pady=10)
-
-        ok_button = ttk.Button(button_frame, text=_("OK"), command=self.on_ok)
-        ok_button.pack(side="right", padx=(5, 0))
-
-        cancel_button = ttk.Button(
-            button_frame, text=_("Cancel"), command=self.on_cancel
-        )
-        cancel_button.pack(side="right")
-
-    def __create_ui_commands(self):
-        """Crée des commandes d'interface utilisateur et les lie aux raccourcis clavier."""
-
-        self.__new_effort_id = IdProvider.get()
-
-        # 1. Créer les instances de commande (Mock/Adapter)
-        self.__undo_command = uicommandtk.EditUndo()
-        self.__redo_command = uicommandtk.EditRedo()
-
-        effort_page = self._interior.getPage("effort")
-        effort_viewer = getattr(effort_page, "viewer", None)
-
-        self.__new_effort_command = uicommandtk.EffortNew(
-            viewer=effort_viewer,
-            taskList=self._taskFile.tasks(),
-            effortList=self._taskFile.efforts(),
-            settings=self._settings,
-        )
-
-        # 2. Définir les raccourcis clavier Tkinter (bind_all pour les commandes globales)
-        # <Command> = Ctrl sur Win/Linux, Cmd sur macOS
-        # Utilisation d'une lambda pour exécuter la commande mockée
-        self.bind_all(
-            "<Command-z>", lambda event: self.__undo_command.execute()
-        )
-        self.bind_all(
-            "<Command-y>", lambda event: self.__redo_command.execute()
-        )
-        self.bind_all(
-            "<Command-e>", lambda event: self.__new_effort_command.execute()
-        )
-
-    def SetTitle(self):
-        """Met à jour le titre de la fenêtre."""
-        if len(self._items) > 1:
-            title = self.plural_title
-        else:
-            title = self.singular_title % self._items[0].subject()
-        self.title(title)
-
+        frame=ttk.Frame(self); frame.pack(fill='x',padx=10,pady=8)
+        ttk.Button(frame,text=_('Close'),command=self.on_close_editor).pack(side='right')
     def get_title(self):
-        """
-        Retourne le titre approprié pour l'éditeur.
-        """
-        if len(self._items) > 1:
-            return self.plural_title
-        else:
-            return self.singular_title % self._items[0].subject()
-
-    def center_on_parent(self):
-        """
-        Centre la fenêtre sur son parent.
-        """
-        self.update_idletasks()
-
-        # Obtenir les dimensions
-        width = self.winfo_width()
-        height = self.winfo_height()
-
-        # Calculer la position pour centrer
-        x = (
-            self.master.winfo_x()
-            + (self.master.winfo_width() // 2)
-            - (width // 2)
-        )
-        y = (
-            self.master.winfo_y()
-            + (self.master.winfo_height() // 2)
-            - (height // 2)
-        )
-
-        self.geometry(f"{width}x{height}+{x}+{y}")
-
-    def __center_on_parent(self, parent):
-        """Centre la fenêtre de l'éditeur sur la fenêtre parente."""
-        width = self.winfo_reqwidth()
-        height = self.winfo_reqheight()
-        parent_x = (
-            parent.winfo_rootx() if parent else self.winfo_screenwidth() // 2
-        )
-        parent_y = (
-            parent.winfo_rooty() if parent else self.winfo_screenheight() // 2
-        )
-        parent_width = (
-            parent.winfo_width() if parent else self.winfo_screenwidth()
-        )
-        parent_height = (
-            parent.winfo_height() if parent else self.winfo_screenheight()
-        )
-
-        # Centrage sur le parent
-        x = parent_x + (parent_width - width) // 2
-        y = parent_y + (parent_height - height) // 2
-
-        # Assurer que la fenêtre est dans l'écran
-        x = max(0, x)
-        y = max(0, y)
-
-        self.geometry(f"+{x}+{y}")
-
-    def __on_timer(self):
-        """Gère l'événement de minuterie (équivalent macOS)."""
-        # winfo_ismapped() retourne True si la fenêtre est affichée (mappée)
-        if not self.winfo_ismapped():
-            self.on_close_editor()
-        elif self.__timer is not None:
-            # Replanifier le timer Tkinter
-            self.__timer = self.after(1000, self.__on_timer)
-
-    def on_ok(self):
-        """
-        Gère le clic sur OK - applique les changements.
-        """
-        # Ici vous implémenterez la logique pour sauvegarder les changements
-        self.destroy()
-
-    def on_cancel(self):
-        """
-        Gère le clic sur Cancel - annule les changements.
-        """
-        self.destroy()
-
-    def on_close(self):
-        """Gère la fermeture de la boîte de dialogue."""
-        # # Ici, nous mettrions à jour l'objet de domaine avant de fermer.
-        # # Pour cet exemple simple, nous n'avons que le sujet.
-        # for item in self._items:
-        #     # Assurez-vous que la page correspondante existe avant de l'appeler.
-        #     if item.subject() in self.pages:
-        #         self.pages[item.subject()].update_item_value()
-        self._interior.close_edit_book()
-
-        self.destroy()  # Fermer la fenêtre
-
-    def on_close_editor(self, event=None):
-        """Gère la fermeture de l'éditeur."""
-        # 1. Fermer l'intérieur et sauvegarder la perspective
-        self._interior.close_edit_book()
-
-        # 2. Arrêter le timer si actif
-        if self.__timer is not None:
-            self.after_cancel(self.__timer)
-            IdProvider.put(id_=self.__timer_id)
-            self.__timer = None
-            self.__timer_id = None
-
-        # 3. Libérer l'ID de la commande
-        IdProvider.put(id_=self.__new_effort_id)
-
-        # 4. Nettoyage et destruction des observers
-        patterns.Publisher().removeObserver(self.on_item_removed)
-        patterns.Publisher().removeObserver(self.on_subject_changed)
-
-        # 5. Fermer la fenêtre Tkinter
-        self.destroy()
-
-    # @staticmethod
-    def on_activate(self, event=None):
-        """Simule l'activation de la fenêtre (non nécessaire en Tkinter)."""
-        pass
-
-    def on_item_removed(self, event):
-        """Gère l'événement de suppression d'un élément."""
-        # Utiliser self.after(0, ...) pour exécuter la vérification après la boucle d'événements courante
-        self.after(
-            0, lambda: self.__close_if_item_is_deleted(list(event.values()))
-        )
-
-    def __close_if_item_is_deleted(self, items):
-        """Ferme l'éditeur si l'élément modifié ou un de ses ancêtres est supprimé."""
-        for item in items:
-            # item not in self._taskFile est la condition pour la suppression
-            if (
-                self._interior.isDisplayingItemOrChildOfItem(item)
-                and item not in self._taskFile
-            ):
-                self.on_close_editor()
-                break
-
-    def on_subject_changed(self, event=None):
-        """Gère l'événement de modification du sujet et met à jour le titre de la fenêtre."""
-        self.title(self.__title())
-
-    def __title(self):
-        """Renvoie le titre approprié pour l'éditeur."""
-        return (
-            self.plural_title
-            if len(self._items) > 1
-            else self.singular_title % self._items[0].subject()
-        )
+        return self.plural_title if len(self._items)>1 else self.singular_title % self._items[0].subject()
+    def SetTitle(self): self.title(self.get_title())
+    def center_on_parent(self,parent=None):
+        parent=parent or self.master; self.update_idletasks()
+        x=parent.winfo_rootx()+(parent.winfo_width()-self.winfo_width())//2
+        y=parent.winfo_rooty()+(parent.winfo_height()-self.winfo_height())//2
+        self.geometry(f'+{max(0,x)}+{max(0,y)}')
+    def _on_subject_pub(self,newValue,sender):
+        if sender in self._items: self.on_subject_changed()
+    def on_subject_changed(self,event=None):
+        if not self._closed: self.SetTitle()
+    def on_item_removed(self,event):
+        if any(self._interior.isDisplayingItemOrChildOfItem(i) for i in event.values()):
+            self.after_idle(self._close_if_deleted)
+    def _close_if_deleted(self):
+        if not self._closed and any(i.isDeleted() for i in self._items): self.on_close_editor()
+    def on_activate(self,event=None): pass
+    def on_close_editor(self,event=None):
+        if not self._closed:
+            focus=self.focus_get()
+            if focus is not None and focus.winfo_toplevel() is self:
+                focus.event_generate('<FocusOut>')
+            self.destroy()
+    def on_ok(self,event=None): self.on_close_editor(event)
+    def on_cancel(self,event=None): self.on_close_editor(event)
+    on_close=on_ok; ok=on_ok; cancel=on_cancel
+    def show(self): self.deiconify(); self.lift()
+    def destroy(self):
+        if self._closed: return
+        self._closed=True
+        if hasattr(self,"_focus_job"):
+            self.after_cancel(self._focus_job)
+        try:
+            if self._interior is not None: self._interior.close_edit_book()
+        finally:
+            patterns.Publisher().removeObserver(self.on_item_removed)
+            patterns.Publisher().removeObserver(self.on_subject_changed)
+            if self._subject_topic and self._subject_topic.startswith('pubsub'):
+                pub.unsubscribe(self._on_subject_pub,self._subject_topic)
+            super().destroy()
 
 
 class TaskEditor(Editor):
@@ -3341,6 +2226,26 @@ class EffortEditor(Editor):
 
 
 # Un exemple simple d'objet de domaine pour les tests.
+_LOCAL_VIEWER_BASES = {
+    'LocalCategoryViewer': ('categorytk','BaseCategoryViewer',_LocalCategoryViewerMixin),
+    'LocalAttachmentViewer': ('attachmenttk','Attachmentviewer',_LocalAttachmentViewerMixin),
+    'LocalNoteViewer': ('notetk','BaseNoteViewer',_LocalNoteViewerMixin),
+    'LocalPrerequisiteViewer': ('tasktk','CheckableTaskViewer',_LocalPrerequisiteViewerMixin),
+}
+
+def _local_viewer_class(name):
+    """Charge le véritable viewer seulement lorsque l’onglet en a besoin."""
+    from importlib import import_module
+    if name not in globals():
+        module,base,mixin=_LOCAL_VIEWER_BASES[name]
+        parent=getattr(import_module('taskcoachlib.guitk.viewer.'+module),base)
+        globals()[name]=type(name,(mixin,parent),{'__module__':__name__})
+    return globals()[name]
+
+def __getattr__(name):
+    if name in _LOCAL_VIEWER_BASES: return _local_viewer_class(name)
+    raise AttributeError(name)
+
 class MockDomainItem:
     # def __init__(self, subject):
     def __init__(self, subject, description=""):

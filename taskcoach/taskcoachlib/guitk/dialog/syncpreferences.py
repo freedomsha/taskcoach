@@ -93,67 +93,21 @@ class SyncMLBasePage(PreferencesPage):
     pageTitle = _("Untitled SyncML Page")
 
     # def __init__(self, iocontroller=None, *args, **kwargs):
-    def __init__(self, parent, settings, iocontroller=None, *args, **kwargs):
-        self.iocontroller = iocontroller
-        # NOTE : PreferencesPage.__init__ requiert parent et settings comme arguments positionnels/nommés.
-        # super().__init__(*args, **kwargs)
-        # Appel à la classe mère (PreferencesPage) avec les arguments requis.
-        super().__init__(parent=parent, settings=settings, *args, **kwargs)
-        # self.parent = parent # Déjà géré par PreferencesPage.__init__ mais peut être conservé si nécessaire
-        # # Simuler self.config car l'implémentation complète n'est pas fournie
-        # self.config = MockSyncMLConfig()
-        # self.config = iocontroller.syncMLConfig()
-        self.sync_config = iocontroller.syncMLConfig()
+    def __init__(self,parent,settings,iocontroller=None,*args,**kwargs):
+        self.iocontroller=iocontroller; self.config=settings; self.sync_config=settings
+        super().__init__(parent,settings,*args,**kwargs)
 
     # def get(self, section, name):
-    def get(self, section, name, default=None):
-        # Implémentation simulée pour l'exemple
-        if section == 'access':
-            if name in ['syncUrl']:
-                return self.config.access_syncUrl
-            elif name in ['username']:
-                return self.config.access_username
-        elif section == 'task':
-            if name == 'dosync':
-                return self.config.task_dosync
-            elif name == 'uri':
-                return self.config.task_uri
-            elif name == 'preferredsyncmode':
-                return self.config.task_preferredsyncmode
-        elif section == 'note':
-            if name == 'dosync':
-                return self.config.note_dosync
-            elif name == 'uri':
-                return self.config.note_uri
-            elif name == 'preferredsyncmode':
-                return self.config.note_preferredsyncmode
-        return ''
+    def get(self,section,name,default=None):
+        return self.config.get(section,name,default)
 
-    def set(self, section, name, value):
-        # Implémentation simulée pour l'exemple
-        if section == 'access':
-            if name in ['syncUrl']:
-                self.config.access_syncUrl = value
-            elif name in ['username']:
-                self.config.access_username = value
-        elif section == 'task':
-            if name == 'dosync':
-                self.config.task_dosync = value
-            elif name == 'uri':
-                self.config.task_uri = value
-            elif name == 'preferredsyncmode':
-                self.config.task_preferredsyncmode = value
-        elif section == 'note':
-            if name == 'dosync':
-                self.config.note_dosync = value
-            elif name == 'uri':
-                self.config.note_uri = value
-            elif name == 'preferredsyncmode':
-                self.config.note_preferredsyncmode = value
+    def set(self,section,name,value):
+        return self.config.set(section,name,value)
 
-    def applySettings(self):  # Renommée en applySettings pour correspondre à preferencestk.py
-        super().applySettings()
-        self.iocontroller.SyncMLConfig(self.config)  # La logique réelle n'est pas disponible
+    def applySettings(self):
+        values=[(section,option,var.get()) for (section,option),var in self.controls.items()]
+        for section,option,value in values: self.config.set(section,option,str(value))
+        self.iocontroller.setSyncMLConfig(self.config)
 
 
 class SyncMLAccessPage(SyncMLBasePage):
@@ -206,14 +160,11 @@ class SyncMLAccessPage(SyncMLBasePage):
         self.update_field_states()
 
     def update_field_states(self):
-        # Activation/désactivation des champs en fonction des cases à cocher
-        task_dosync = self.settings.getboolean('task', 'dosync')
-        self.enable_text_setting('task', 'uri', task_dosync)
-        self.enable_choice_setting('task', 'preferredsyncmode', task_dosync)
-
-        note_dosync = self.settings.getboolean('note', 'dosync')
-        self.enable_text_setting('note', 'uri', note_dosync)
-        self.enable_choice_setting('note', 'preferredsyncmode', note_dosync)
+        for section in ('task','note'):
+            var=self.controls.get((section,'dosync'))
+            enabled=var.get() if var is not None else False
+            self.enable_text_setting(section,'uri',enabled)
+            self.enable_choice_setting(section,'preferredsyncmode',enabled)
 
     def enable_text_setting(self, section, name, enabled):
         # Active/désactive le champ de texte
@@ -229,27 +180,16 @@ class SyncMLAccessPage(SyncMLBasePage):
 
 
 class SyncMLPreferences(dialogtk.Dialog):  # Correction de l'héritage
-    def __init__(self, parent, iocontroller=None, *args, **kwargs):  # Ajout de parent
-        self.iocontroller = iocontroller
-        super().__init__(parent, title=_("SyncML Preferences"), *args, **kwargs)  # Correction de l'appel à super()
-        self.parent = parent
-        self.geometry("700x500")
-        if operating_system.isMac():
-            pass  # self.CentreOnParent()  # À voir si nécessaire en Tkinter
-        self.add_pages()
+    def __init__(self,parent,iocontroller=None,*args,**kwargs):
+        self.iocontroller=iocontroller
+        title=kwargs.pop('title',_('SyncML Preferences'))
+        super().__init__(parent,title,*args,**kwargs)
+        self.geometry('700x500')
 
     def add_pages(self):
-        kwargs = dict(parent=self, iocontroller=self.iocontroller)  # Correction du parent
-        config = self.iocontroller.syncMLConfig()
-        # pages = [(SyncMLAccessPage(parent=self, iocontroller=self.iocontroller,
-        #                            settings=self.iocontroller), _('Access'), 'earth_blue_icon')]  # Correction du parent
-        pages = [(SyncMLAccessPage(parent=self, iocontroller=self.iocontroller,
-                                   settings=config), _('Access'), 'earth_blue_icon')]  # Correction du parent
-        for page, title, bitmap in pages:
-            # self.notebook.add(page, text=title)  # À adapter à votre système d'onglets
-            # Créer un onglet (frame) pour chaque page
-            tab = page
-            self.add_tab(tab, title)  # Ajout de la page au dialogue
+        from copy import deepcopy
+        self._page=SyncMLAccessPage(self._interior_frame,iocontroller=self.iocontroller,settings=deepcopy(self.iocontroller.syncMLConfig()))
+        self._page.pack(fill='both',expand=True)
 
     def add_tab(self, page, title):
         # Ajoute une page (onglet) au dialogue
@@ -267,6 +207,12 @@ class SyncMLPreferences(dialogtk.Dialog):  # Correction de l'héritage
         """
         if show:
             self.wait_window(self)  # Affiche le dialogue modal
+
+    def fillInterior(self):
+        self.add_pages()
+
+    def ok(self,event=None):
+        self._page.applySettings(); super().ok(event)
 
 
 # Mock classes for demonstration purposes
