@@ -1100,7 +1100,7 @@ class XMLWriter(object):
         )
         if categorizable_ids:
             node.attrib["categorizables"] = categorizable_ids
-        print(
+        log.debug(
             f"XMLWriter.categoryNode : Résultat : node.attrib = {node.attrib}"
         )
         return node
@@ -1345,6 +1345,11 @@ class XMLWriter(object):
             node.attrib["bgColor"] = str(item.backgroundColor())
         if item.font():
             node.attrib["font"] = str(item.font().GetNativeFontInfoDesc())
+            # GetNativeFontInfoDesc() est une méthode wxPython,
+            # inexistante sur un objet tkinter.font.Font.
+            # TODO : Il faudra donc corriger la sérialisation des polices
+            #  pour éviter qu'une tâche possédant une police personnalisée
+            #  provoque une erreur lors de sa sauvegarde.
         if item.icon():
             node.attrib["icon"] = str(item.icon())
         if item.selectedIcon():

@@ -1,0 +1,23 @@
+test_amount_validation (__main__.EntryTests.test_amount_validation) ... ok
+test_choice_duplicate_labels (__main__.EntryTests.test_choice_duplicate_labels) ... ok
+test_color_inheritance_and_cancel (__main__.EntryTests.test_color_inheritance_and_cancel) ... ok
+test_date_dialog_calendar_and_cancel (__main__.EntryTests.test_date_dialog_calendar_and_cancel) ... ok
+test_datetime_required_invalid (__main__.EntryTests.test_datetime_required_invalid) ... ok
+test_datetime_sentinel_and_precision (__main__.EntryTests.test_datetime_sentinel_and_precision) ... ok
+test_duration_edit (__main__.EntryTests.test_duration_edit) ... ok
+test_duration_negative_and_readonly (__main__.EntryTests.test_duration_negative_and_readonly) ... ok
+test_end_of_day (__main__.EntryTests.test_end_of_day) ... ok
+test_font_dialog_cancel_and_validation (__main__.EntryTests.test_font_dialog_cancel_and_validation) ... ok
+test_font_inheritance_and_colors (__main__.EntryTests.test_font_inheritance_and_colors) ... ok
+test_icon_exclusion_and_unknown (__main__.EntryTests.test_icon_exclusion_and_unknown) ... ok
+test_percentage_no_duplicate_or_delayed_event (__main__.EntryTests.test_percentage_no_duplicate_or_delayed_event) ... ok
+test_recurrence_invalid_and_inactive (__main__.EntryTests.test_recurrence_invalid_and_inactive) ... ok
+test_recurrence_roundtrip (__main__.EntryTests.test_recurrence_roundtrip) ... ok
+test_relative_date (__main__.EntryTests.test_relative_date) ... ok
+test_suggested_date (__main__.EntryTests.test_suggested_date) ... ok
+test_task_homonyms_deleted_and_none (__main__.EntryTests.test_task_homonyms_deleted_and_none) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.654s
+
+OK

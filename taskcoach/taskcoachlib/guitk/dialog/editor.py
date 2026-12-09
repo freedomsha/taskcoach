@@ -1956,8 +1956,12 @@ class EffortEditBook(Page):
             "", self._invalidPeriodMessage
         )  # Message d'erreur sans label
 
-    def __onStartDateTimeChanged(self,value):
-        if hasattr(self,'_invalidPeriodMessage'): self.onDateTimeChanged()
+    def __onStartDateTimeChanged(self, value):
+        """Actualise la référence temporelle de l'effort."""
+        if hasattr(self, "_stopDateTimeEntry"):
+            self._stopDateTimeEntry.SetRelativeChoicesStart(value)
+        if hasattr(self, '_invalidPeriodMessage'):
+            self.onDateTimeChanged()
 
     def __create_start_from_last_effort_button(self):
         """Crée un bouton pour démarrer l'effort à partir du dernier effort arrêté."""
