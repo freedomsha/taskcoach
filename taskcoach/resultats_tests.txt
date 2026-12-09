@@ -1,0 +1,22 @@
+Environnement : Python 3.13.5, Tk 8.6, écran virtuel Xvfb.
+Le vrai ttk.Treeview a été utilisé avec un double de test des mixins itemctrltk.
+Les dépendances réelles du dépôt ont été examinées statiquement, mais ne sont pas présentes dans le conteneur.
+Ces résultats ne valident donc pas l’intégration complète dans Task Coach.
+
+test_appearance (test_listctrltk_wgui.ListCtrlTest.test_appearance) ... ok
+test_coalescing_zero (test_listctrltk_wgui.ListCtrlTest.test_coalescing_zero) ... ok
+test_delete_selected (test_listctrltk_wgui.ListCtrlTest.test_delete_selected) ... ok
+test_destroy_cancels_pending_callbacks (test_listctrltk_wgui.ListCtrlTest.test_destroy_cancels_pending_callbacks) ... ok
+test_failed_render_preserves_rows (test_listctrltk_wgui.ListCtrlTest.test_failed_render_preserves_rows) ... ok
+test_hidden_and_reordered_columns (test_listctrltk_wgui.ListCtrlTest.test_hidden_and_reordered_columns) ... ok
+test_hittest_and_activation (test_listctrltk_wgui.ListCtrlTest.test_hittest_and_activation) ... ok
+test_multiselection (test_listctrltk_wgui.ListCtrlTest.test_multiselection) ... ok
+test_native_selection_event (test_listctrltk_wgui.ListCtrlTest.test_native_selection_event) ... ok
+test_partial_refresh_does_not_insert (test_listctrltk_wgui.ListCtrlTest.test_partial_refresh_does_not_insert) ... ok
+test_population (test_listctrltk_wgui.ListCtrlTest.test_population) ... ok
+test_reorder_preserves_iid_selection_focus (test_listctrltk_wgui.ListCtrlTest.test_reorder_preserves_iid_selection_focus) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.708s
+
+OK
