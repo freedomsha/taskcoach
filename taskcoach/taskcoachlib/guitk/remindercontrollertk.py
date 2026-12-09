@@ -1,218 +1,265 @@
-"""Task Coach - Your friendly task manager
+# -*- coding: utf-8 -*-
+"""Task Coach - Your friendly task manager.
 Copyright (C) 2004-2016 Task Coach developers <developers@taskcoach.org>
 
-Task Coach is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or any later version.
+This program is distributed WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See <https://www.gnu.org/licenses/>.
 
-Task Coach is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License along with this program.  If not, see <http://www.gnu.org/licenses/>.
+Tk reminder controller. Polls on the Tk event loop and owns all changes
+made to reminders after a dialog closes.
 """
-# Points clés de la conversion :
-#
-# Importation de Tkinter : import tkinter as tk
-# Remplacement des éléments wxPython :
-# wx.EVT_CLOSE est supprimé car la gestion des événements de fermeture sera différente avec Tkinter.
-# wx.ArtProvider.GetBitmap est remplacé par un TODO, car Tkinter utilise des chemins de fichiers pour les images.
-# wx.messagebox est remplacé par tk.messagebox pour afficher les boîtes de dialogue.
-#
-# Adaptation des méthodes d'affichage :
-# __showReminderDialog utilise tk.messagebox.askyesno pour afficher une boîte de dialogue de rappel.
-# requestUserAttention utilise lift() et focus_force() pour mettre la fenêtre principale au premier plan.
-#
-# Gestion des événements : Les événements wxPython sont remplacés par des mécanismes Tkinter, si nécessaire.
-# Compatibilité des notifications : La méthode __showReminderViaNotifier nécessitera une adaptation plus poussée
-# selon le système de notification que tu souhaites utiliser (notifications natives de l'OS, par exemple).
-# Héritage et convention de nommage : La classe est renommée en ReminderControllerTk pour indiquer qu'il s'agit de la version Tkinter.
-# Suppression des références à wx si wx = None: pour éviter les NameError.
-#
-# Explications détaillées :
-#
-# Initialisation et configuration : La classe ReminderControllerTk est initialisée de la même manière que l'original,
-# en conservant les références à la fenêtre principale, à la liste des tâches, à la liste des efforts et aux paramètres.
-# Gestion des rappels : Les méthodes onAddTask, onRemoveTask et onSetReminder restent similaires,
-# car elles interagissent principalement avec des objets de la taskcoachlib qui ne dépendent pas directement de l'interface graphique.
-# Affichage des messages de rappel :
-#
-# showReminderMessages itère sur les tâches avec des rappels et appelle showReminderMessage pour chaque tâche.
-# showReminderMessage détermine si une boîte de dialogue Task Coach doit être affichée ou si une notification système doit être utilisée.
-# __showReminderDialog utilise tk.messagebox.askyesno pour afficher une boîte de dialogue modale.
-# Si l'utilisateur clique sur "Oui", la méthode openTaskEditor est appelée 6.
-# __showReminderViaNotifier tente d'utiliser le système de notification de l'OS via notify.AbstractNotifier.
-#
-#
-# Mise en attente (snooze) : La méthode __snooze reste inchangée, car elle interagit avec la taskcoachlib pour reporter le rappel.
-# Demande d'attention de l'utilisateur : La méthode requestUserAttention est adaptée pour Tkinter.
-# Elle utilise lift() pour mettre la fenêtre au premier plan et focus_force() pour s'assurer qu'elle reçoit le focus.
-# Enregistrement et suppression des rappels : Les méthodes __registerRemindersForTasks, __removeRemindersForTasks,
-# __registerReminder et __removeReminder restent similaires,
-# car elles gèrent la logique de planification des rappels à l'aide de date.Scheduler.
-#
-# Prochaines étapes :
-#
-# Implémenter les notifications système : Adapter la méthode __showReminderViaNotifier pour utiliser les notifications natives de Tkinter ou un module tiers comme plyer.
-# Tester et déboguer : Tester chaque fonctionnalité pour s'assurer qu'elle fonctionne correctement avec Tkinter.
-# Adapter les dialogues : Si tu souhaites utiliser des dialogues personnalisés au lieu de simples boîtes de message,
-# tu devras les convertir de wxPython à Tkinter.
-
-# from builtins import object
 import logging
-from taskcoachlib import patterns, meta, notify
-from taskcoachlib.domain import date, task
-# from taskcoachlib.guitk.dialog import editor  # Plus besoin de remindertk !
-# from taskcoachlib.guitk.dialog.editor import TaskEditor
-from taskcoachlib.i18n import _
-from . import artprovidertk
-# try:
-# from ..thirdparty.pubsub import pub
-# except ImportError:
-# from wx.lib.pubsub import pub
-from pubsub import pub
 import tkinter as tk
-from tkinter import messagebox
+
+from pubsub import pub
+from taskcoachlib import meta, notify, patterns
+from taskcoachlib.domain import date, task
+from taskcoachlib.i18n import _
+from .dialog import remindertk
 
 log = logging.getLogger(__name__)
 
 
-class ReminderControllerTk(object):
+class ReminderControllerTk(patterns.Observer):
+    """Schedule reminders and prevent duplicate dialogs for the same task."""
+
     lastId = 0
 
     @classmethod
     def nextId(cls):
+        """Return a unique legacy identifier (no scheduler jobs are needed)."""
         cls.lastId += 1
         return cls.lastId
 
     def __init__(self, mainWindow, taskList, effortList, settings):
+        """Register model listeners and start a Tk-owned polling loop."""
         super().__init__()
-        pub.subscribe(self.onSetReminder, task.Task.reminderChangedEventType())
-        patterns.Publisher().registerObserver(self.onAddTask, eventType=taskList.addItemEventType(), eventSource=taskList)
-        patterns.Publisher().registerObserver(self.onRemoveTask, eventType=taskList.removeItemEventType(), eventSource=taskList)
-        self.__tasksWithReminders = {}  # {task: reminderDateTime}
         self.__mainWindow = mainWindow
-        self.__mainWindowWasHidden = False
-        self.__registerRemindersForTasks(taskList)
         self.settings = settings
         self.taskList = taskList
         self.effortList = effortList
+        self.__tasksWithReminders = set()
+        self._dialogs = {}
+        self._presenting = set()
+        self._closed = False
+        self._timer = None
+        self._destroy_binding = None
+        try:
+            self.registerObserver(self.onAddTask, eventType=taskList.addItemEventType(), eventSource=taskList)
+            self.registerObserver(self.onRemoveTask, eventType=taskList.removeItemEventType(), eventSource=taskList)
+            pub.subscribe(self.onSetReminder, task.Task.reminderChangedEventType())
+            pub.subscribe(self.onCompletionChanged, task.Task.completionDateTimeChangedEventType())
+            self.__registerRemindersForTasks(taskList)
+            self._destroy_binding = mainWindow.bind('<Destroy>', self._onWindowDestroyed, add='+')
+            self._timer = mainWindow.after(1000, self._tick)
+        except Exception:
+            self.shutdown()
+            raise
+
+    def _tick(self):
+        """Check due reminders on the GUI thread and schedule the next tick."""
+        self._timer = None
+        if self._closed:
+            return
+        try:
+            self.onReminder()
+        finally:
+            if not self._closed:
+                self._timer = self.__mainWindow.after(1000, self._tick)
+
+    def _onWindowDestroyed(self, event):
+        """Stop polling when the application window itself is destroyed."""
+        if event.widget is self.__mainWindow:
+            self.shutdown()
 
     def onAddTask(self, event):
-        self.__registerRemindersForTasks(list(event.values()))
+        """Consider all newly added tasks for future reminders."""
+        self.__registerRemindersForTasks(event.values())
 
     def onRemoveTask(self, event):
-        self.__removeRemindersForTasks(list(event.values()))
+        """Forget deleted tasks and dismiss any corresponding dialogs."""
+        for item in event.values():
+            self.__removeReminder(item)
+            self._discardDialog(item)
 
-    def onSetReminder(self, newValue, sender):  # pylint: disable=W0613
-        self.__removeRemindersForTasks([sender])
-        self.__registerRemindersForTasks([sender])
+    def onSetReminder(self, newValue, sender):
+        """Replace a stale displayed reminder if its model date changes."""
+        self._discardDialog(sender)
+        self.__removeReminder(sender)
+        if sender in self.taskList:
+            self.__registerRemindersForTasks([sender])
+
+    def onCompletionChanged(self, newValue, sender):
+        """Forget completed tasks and reconsider reopened tasks."""
+        if sender not in self.taskList:
+            return
+        if sender.completed():
+            self.__removeReminder(sender)
+            self._discardDialog(sender)
+        else:
+            self.__registerRemindersForTasks([sender])
 
     def onReminder(self):
+        """Check reminders using the current domain time."""
         self.showReminderMessages(date.DateTime.now())
 
     def showReminderMessages(self, now):
-        now += date.TimeDelta(seconds=5)  # Be sure not to miss reminders
-        requestUserAttention = False
-        for taskWithReminder in list(self.__tasksWithReminders.keys()):  # self.__tasksWithReminders.copy():
-            if taskWithReminder.reminder() <= now:
-                requestUserAttention = True
-                self.showReminderMessage(taskWithReminder)
-        if requestUserAttention:
-            self.requestUserAttention()
+        """Show each due reminder once; failed presentations are retried."""
+        if self._closed:
+            return
+        now += date.TimeDelta(seconds=2)
+        for item in tuple(self.__tasksWithReminders):
+            if item not in self.__tasksWithReminders:
+                continue
+            if item.completed() or not item.reminder():
+                self.__removeReminder(item)
+                self._discardDialog(item)
+            elif item not in self._dialogs and item not in self._presenting and item.reminder() <= now:
+                try:
+                    self.showReminderMessage(item)
+                except Exception:
+                    log.exception('Unable to present task reminder')
 
-    def showReminderMessage(self, taskWithReminder):  # Plus besoin de remindertk.ReminderDialog
-        if self.__useOwnReminderDialog():
-            self.__showReminderDialog(taskWithReminder)
-        else:
-            self.__showReminderViaNotifier(taskWithReminder)
-        self.__removeReminder(taskWithReminder)
-        self.__snooze(taskWithReminder)
+    def showReminderMessage(self, taskWithReminder, ReminderDialog=remindertk.ReminderDialog):
+        """Open a non-modal dialog or use the selected external notifier.
+
+        Only the external path applies the configured default immediately.
+        Internal dialogs apply their own result in onCloseReminderDialog.
+        """
+        item = taskWithReminder
+        if self._closed or item.completed() or item in self._dialogs or item in self._presenting:
+            return None
+        self._presenting.add(item)
+        try:
+            if not self.__useOwnReminderDialog():
+                try:
+                    self.__showReminderViaNotifier(item)
+                except Exception:
+                    log.exception('External reminder notifier failed; using internal dialog')
+                else:
+                    self.__snooze(item)
+                    return None
+            return self.__showReminderDialog(item, ReminderDialog)
+        finally:
+            self._presenting.discard(item)
 
     def __useOwnReminderDialog(self):
-        notifier = self.settings.get("feature", "notifier")
-        return (
-                notifier == "Task Coach" or notify.AbstractNotifier.get(notifier) is None
-        )
+        """Return whether the configured notifier is the internal dialog."""
+        notifier = self.settings.get('feature', 'notifier')
+        return (notifier in ('Task Coach', 'Tkinter notifier Task Coach')
+                or notify.AbstractNotifier.get(notifier) is None)
 
-    def __showReminderDialog(self, taskWithReminder):
-        """Créer une fenêtre contextuelle Tkinter pour afficher le rappel"""
-        message = _("Reminder for: %s") % taskWithReminder.subject()
-        if tk.messagebox.askyesno(_("Task Coach Reminder"), message):
-            # Utilise encore une simple messagebox,
-            # au lieu de véritablement exploiter ReminderDialog.
-            # TODO : Il faudra raccorder cette méthode au dialogue de rappel
-            #  et veiller notamment à ne pas déclencher deux fois la répétition du rappel.
-            self.openTaskEditor(taskWithReminder)
-            #     editTask = TaskEditor(self.__mainWindow, [taskWithReminder], self.effortList, self.taskList, self.__mainWindow.taskFile, bitmap="edit")
-        #     editTask.Show(True)
-        # else:
-        #     editTask = None
-        # return editTask
+    def __showReminderDialog(self, item, ReminderDialog):
+        """Retain the window until its result has been consumed."""
+        dialog = ReminderDialog(self.__mainWindow, item, self.taskList,
+                                self.effortList, self.settings,
+                                on_close=self.onCloseReminderDialog)
+        if not dialog._closed:
+            self._dialogs[item] = dialog
+        return dialog
 
-    def __showReminderViaNotifier(self, taskWithReminder):
-        # Utiliser le système de notification de l'OS (à adapter selon l'OS)
-        notifier = notify.AbstractNotifier.get(self.settings.get("feature", "notifier"))
-        notifier.Notify(
-            _("%s Reminder") % meta.name,
-            taskWithReminder.subject(),
-            # TODO:  Remplacer par une icône Tkinter si nécessaire
-            # wx.ArtProvider.GetBitmap("taskcoach", size=wx.Size(32, 32)),
-            # artprovidertk.ArtProvider.GetBitmap("taskcoach", size=(32, 32)),
-            artprovidertk.getIcon("taskcoach", desired_size=(32, 32)),
-            windowId=self.__mainWindow.GetHandle(),
-            )
+    def __showReminderViaNotifier(self, item):
+        """Send the optional legacy desktop notification with a Tk handle."""
+        from . import artprovidertk
+        notifier = notify.AbstractNotifier.get(self.settings.get('feature', 'notifier'))
+        notifier.notify(_('%s Reminder') % meta.name, item.subject(),
+                        artprovidertk.getIcon('taskcoach', desired_size=(32, 32)),
+                        windowId=self.__mainWindow.winfo_id())
 
-    def __snooze(self, taskWithReminder):
-        minutesToSnooze = self.settings.getint("view", "defaultsnoozetime")
-        taskWithReminder.snoozeReminder(date.TimeDelta(minutes=minutesToSnooze))
+    def __snooze(self, item):
+        """Apply the default delay for external notifications only."""
+        minutes = self.settings.getint('view', 'defaultsnoozetime')
+        item.snoozeReminder(date.TimeDelta(minutes=minutes))
 
-    def onCloseReminderDialog(self, event, show=True):
-        # À adapter si nécessaire (gestion de la fermeture de la fenêtre)
-        pass
+    def onCloseReminderDialog(self, dialog, show=True):
+        """Consume a closed dialog once and optionally open the task editor."""
+        item = dialog.task
+        if self._dialogs.get(item) is not dialog:
+            return None
+        self._dialogs.pop(item)
+        if self._closed or item not in self.taskList or item.completed():
+            self.__removeReminder(item)
+            return None
+        if not dialog.ignoreSnoozeOption:
+            # Zero is meaningful: the domain disables this occurrence.
+            item.snoozeReminder(dialog.snooze)
+        else:
+            self.__removeReminder(item)
+        if dialog.openTaskAfterClose:
+            return self.openTaskEditor(item, show=show)
+        return None
+
+    def _discardDialog(self, item):
+        """Destroy a stale window without applying any user action."""
+        dialog = self._dialogs.pop(item, None)
+        if dialog is not None:
+            dialog.destroy()
 
     def requestUserAttention(self):
-        # Adapter pour Tkinter (ex: focus sur la fenêtre principale)
-        # notifier = self.settings.get("feature", "notifier")
-        # if (
-        #     notifier != "Task Coach"
-        #     and notify.AbstractNotifier.get(notifier) is not None
-        # ):
-        #     # When using Growl/Snarl, this is not necessary. Even when not using Growl, it's
-        #     # annoying as hell.  Anyway.
-        #     return
-        # self.__mainWindowWasHidden = not self.__mainWindow.IsShown()
-        # if self.__mainWindowWasHidden:
-        #     self.__mainWindow.Show()
-        # if not self.__mainWindow.IsActive():
-        #     self.__mainWindow.RequestUserAttention()
-        if self.__mainWindow:
-            self.__mainWindow.lift()  # Mettre la fenêtre au premier plan
-            self.__mainWindow.focus_force()  # Forcer le focus
+        """Raise active reminders without forcing focus on the main window."""
+        for dialog in tuple(self._dialogs.values()):
+            if not dialog._closed:
+                dialog.lift()
 
     def __registerRemindersForTasks(self, tasks):
-        for eachTask in tasks:
-            if eachTask.reminder() and eachTask.reminder() < date.DateTime():
-                self.__registerReminder(eachTask)
+        """Track pending tasks regardless of whether the date is in the future."""
+        for item in tasks:
+            if not item.completed() and item.reminder() and item.reminder() < date.DateTime():
+                self.__tasksWithReminders.add(item)
 
     def __removeRemindersForTasks(self, tasks):
-        for eachTask in tasks:
-            if eachTask in self.__tasksWithReminders:
-                self.__removeReminder(eachTask)
+        """Remove a sequence of tasks from the pending collection."""
+        for item in tasks:
+            self.__removeReminder(item)
 
-    def __registerReminder(self, taskWithReminder):
-        reminderDateTime = taskWithReminder.reminder()
-        now = date.DateTime.now()
-        if reminderDateTime < now:
-            reminderDateTime = now + date.TimeDelta(seconds=10)
-        job = self.__tasksWithReminders[taskWithReminder] = date.Scheduler().schedule(self.onReminder, reminderDateTime)
-        job.setId(self.nextId())
+    def __registerReminder(self, item):
+        """Compatibility helper for adding one task to the pending set."""
+        self.__registerRemindersForTasks([item])
 
-    def __removeReminder(self, taskWithReminder):
-        job = self.__tasksWithReminders[taskWithReminder]
-        date.Scheduler().unschedule(job)
-        del self.__tasksWithReminders[taskWithReminder]
+    def __removeReminder(self, item):
+        """Forget one pending task, safely even if it is already absent."""
+        self.__tasksWithReminders.discard(item)
 
-    def openTaskEditor(self, taskWithReminder):
-        from taskcoachlib.guitk.dialog.editor import TaskEditor
-        editTask = TaskEditor(self.__mainWindow, [taskWithReminder], self.effortList, self.taskList, self.__mainWindow.taskFile, bitmap="edit")
-        # editTask.Show(True)
-        # else:
-        #     editTask = None
-        # return editTask
+    def openTaskEditor(self, taskWithReminder, show=True):
+        """Construct the editor using its current Tk constructor signature."""
+        from .dialog.editor import TaskEditor
+        editor = TaskEditor(self.__mainWindow, [taskWithReminder], self.settings,
+                            self.taskList, self.__mainWindow.taskFile, bitmap='edit')
+        if show:
+            editor.show()
+        else:
+            editor.withdraw()
+        return editor
+
+    def shutdown(self):
+        """Cancel polling, unsubscribe from the model and destroy all reminders."""
+        if self._closed:
+            return
+        self._closed = True
+        if self._timer is not None:
+            try:
+                self.__mainWindow.after_cancel(self._timer)
+            except tk.TclError:
+                pass
+            self._timer = None
+        if self._destroy_binding is not None:
+            try:
+                self.__mainWindow.unbind('<Destroy>', self._destroy_binding)
+            except tk.TclError:
+                pass
+            self._destroy_binding = None
+        try:
+            self.removeInstance()
+        finally:
+            for item in tuple(self._dialogs):
+                self._discardDialog(item)
+            self.__tasksWithReminders.clear()
+            self._presenting.clear()
+
+
+# Historical name for callers shared with the wx implementation.
+ReminderController = ReminderControllerTk

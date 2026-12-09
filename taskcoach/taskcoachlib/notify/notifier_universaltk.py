@@ -174,8 +174,11 @@ class TkinterUniversalNotifier(AbstractNotifier):
         try:
             if bitmap:
                 # Convertir wx.Bitmap en PIL Image
-                width, height = bitmap.GetWidth(), bitmap.GetHeight()
-                buffer = bitmap.ConvertToImage().GetData()
+                # TODO : des appels bitmap.GetWidth() et bitmap.ConvertToImage() propres à wxPython sont encore présents.
+                # width, height = bitmap.GetWidth(), bitmap.GetHeight()
+                width, height = bitmap.__getattribute__('width'), bitmap.__getattribute__('height')  # TODO : Remplacer par une méthode compatible Tkinter
+                # buffer = bitmap.ConvertToImage().GetData()
+                buffer = bitmap.__getattribute__('data')  # TODO : Remplacer par une méthode compatible Tkinter
                 pil_image = Image.frombuffer("RGB", (width, height), buffer, "raw", "RGB", 0, 1)
                 pil_image.save(filename, "PNG")
             else:
