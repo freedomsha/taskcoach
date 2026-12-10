@@ -3499,10 +3499,16 @@ class ColumnPopupMenu(
         # avant que la fenêtre ne soit prête.
         # L'appel à self.getUICommands() permet de récupérer les commandes UI
         # à ajouter au menu contextuel.
-        # window.after(0, self.appendUICommands, *self.getUICommands())  # TODO
+        # window.after(0, self.appendUICommands, *self.getUICommands())
+        self.after_idle(self._initializeColumnMenu)
         log.debug(
             "ColumnPopupMenu : CallAfter passé avec succès. Menu Popup Colonne terminé !"
         )
+
+    def _initializeColumnMenu(self):
+        """Construit les commandes du menu contextuel des colonnes."""
+        if self.winfo_exists():
+            self.appendUICommands(*self.getUICommands())
 
     def appendUICommands(self, *args, **kwargs):
         # Prepare for PyDeadObjectError since we're called from wx.CallAfter
