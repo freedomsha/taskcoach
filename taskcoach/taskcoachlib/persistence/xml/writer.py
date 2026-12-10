@@ -1724,7 +1724,7 @@ class TemplateXMLWriter(XMLWriter):
                 # Export d'une tâche ordinaire comme modèle.
                 # dateTime = getattr(tsk, getter)()
                 date_time = getattr(tsk, getter)()
-                log.debug(f"TemplateXMLWrite.taskNode : dateTime = {dateTime}")
+                log.debug(f"TemplateXMLWrite.taskNode : dateTime = {date_time}")
                 # Si on récupère un objet Attribute, on prend sa valeur
                 # if hasattr(dateTime, "value"):
                 if hasattr(date_time, "value"):
@@ -1738,10 +1738,10 @@ class TemplateXMLWriter(XMLWriter):
                 # if dateTime not in (None, date.DateTime()):
                 else:
                     log.debug(
-                        f"dateTime {dateTime} n'est ni None, ni {date.DateTime()}."
+                        f"dateTime {date_time} n'est ni None, ni {date.DateTime()}."
                     )
-                    # value = "%d minutes from now" % minutes
-                    value = f"{minutes:d} minutes from now"
+                    # # value = "%d minutes from now" % minutes
+                    # value = f"{minutes:d} minutes from now"
                     # delta = dateTime - date.Now()
                     delta = date_time - date.Now()
                     # minutes = delta.days * 24 * 60 + (delta.seconds // 60)

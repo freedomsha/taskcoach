@@ -88,7 +88,13 @@ class ReminderControllerTk(patterns.Observer):
 
     def onSetReminder(self, newValue, sender):
         """Replace a stale displayed reminder if its model date changes."""
-        self._discardDialog(sender)
+        # self._discardDialog(sender)
+        # TODO : Mémoriser l’échéance propre de la tâche à l’ouverture du dialogue
+        #  et la comparer à sender.reminder(recursive=False) avant de fermer celui-ci.
+        timer = self._timer
+        if timer == sender.reminder(recursive=False):
+            self._discardDialog(sender)
+            
         self.__removeReminder(sender)
         if sender in self.taskList:
             self.__registerRemindersForTasks([sender])

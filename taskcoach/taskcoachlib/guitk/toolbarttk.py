@@ -403,7 +403,14 @@ class ToolBar(_Toolbar, uicommandcontainertk.UICommandContainerMixin):
     def _filterCommands(
         self, perspective, cache=True
     ):  # Identique à la version wx.
-        commands = []
+        """Return the commands corresponding to a toolbar perspective.
+
+        Accept both comma-separated formats, with or without spaces.
+        Ignore obsolete command identifiers.
+        """
+        # commands = []
+        if not perspective:
+            return []
         if perspective:
             index = {
                 command.uniqueName(): command
@@ -413,11 +420,18 @@ class ToolBar(_Toolbar, uicommandcontainertk.UICommandContainerMixin):
             index["Separator"] = None
             index["Spacer"] = 1
 
-            for class_name in perspective.split(", "):
+            commands = []
+
+            for class_name in perspective.split(","):
+                class_name = class_name.strip()
                 if class_name in index:
                     commands.append(index[class_name])
-                else:
-                    commands = list(self.uiCommands(cache=cache))
+                # else:
+                #     commands = list(self.uiCommands(cache=cache))
+                elif class_name:
+                    log.warning(
+                        "Unknown toolbar command: %s", class_name
+                    )
         return commands
 
     def clear(self):
