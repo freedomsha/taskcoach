@@ -260,8 +260,9 @@ class BaseCategoryViewer(
         # Création du TreeListCtrl
         # Le premier argument doit être le parent Tkinter du widget.
         # Le deuxième doit être l’adaptateur métier.
-        # widget = widgetstk.treectrltk.CheckTreeCtrl(
-        widget = widgetstk.treectrltk.TreeListCtrl(  # Sauf que ce n'est pas un TreeListCtrl qu'il faut !? Si !
+        # # widget = widgetstk.treectrltk.CheckTreeCtrl(
+        # widget = widgetstk.treectrltk.TreeListCtrl(  # Sauf que ce n'est pas un TreeListCtrl qu'il faut !? Si ?NON.
+        widget = widgetstk.treectrltk.CheckTreeCtrl(
             # self,  # self ou parent ?
             parent,
             self,  # adapter ?
@@ -270,7 +271,7 @@ class BaseCategoryViewer(
             # adapter= ,
             columns=self._columns,  # Les colonnes
             selectCommand=self.onSelect,  # Enlever ça, les commandes utilisent bind !
-            # checkCommand=self.onCheck,  # unknown option "-checkCommand"
+            checkCommand=self.onCheck,
             # editCommand=self.onEdit,
             editCommand=uicommand.Edit(viewer=self),
             dragAndDropCommand=uicommand.CategoryDragAndDrop(
@@ -608,10 +609,7 @@ class BaseCategoryViewer(
             (type) : Classe de l'éditeur d'éléments.
         """
         from taskcoachlib.guitk.dialog.editor import CategoryEditor
-        return (
-            dialog.editor.CategoryEditor
-        )  # from taskcoachlib.guitk.dialog.editor import CategoryEditor
-        # return CategoryEditor
+        return CategoryEditor
 
     def newItemCommandClass(self):
         """

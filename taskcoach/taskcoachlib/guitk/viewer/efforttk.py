@@ -883,8 +883,8 @@ class Effortviewer(
         return super().newItemDialog(selectedTasks, bitmap=bitmap)
 
     def itemEditorClass(self):
-        from taskcoachlib.guitk.dialog import editor
-        return dialog.editor.EffortEditor
+        from taskcoachlib.guitk.dialog.editor import EffortEditor
+        return EffortEditor
 
     def newItemCommandClass(self):
         return command.NewEffortCommand

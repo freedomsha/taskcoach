@@ -91,13 +91,17 @@ class ReminderControllerTk(patterns.Observer):
         # self._discardDialog(sender)
         # TODO : Mémoriser l’échéance propre de la tâche à l’ouverture du dialogue
         #  et la comparer à sender.reminder(recursive=False) avant de fermer celui-ci.
-        timer = self._timer
-        if timer == sender.reminder(recursive=False):
+        # timer = self._timer
+        # Si l’utilisateur reporte l’échéance depuis l’éditeur de tâche,
+        # le dialogue obsolète reste ouvert et sa validation peut remplacer la nouvelle date
+        item_reminder = sender.reminder(recursive=False)
+        # if timer == sender.reminder(recursive=False):
+        #     self._discardDialog(sender)
+        if item_reminder != newValue.reminder(recursive=False):
             self._discardDialog(sender)
-            
-        self.__removeReminder(sender)
-        if sender in self.taskList:
-            self.__registerRemindersForTasks([sender])
+            self.__removeReminder(sender)
+            if sender in self.taskList:
+                self.__registerRemindersForTasks([sender])
 
     def onCompletionChanged(self, newValue, sender):
         """Forget completed tasks and reconsider reopened tasks."""

@@ -1,0 +1,35 @@
+--- a/taskcoach/taskcoachlib/guitk/viewer/categorytk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/categorytk.py
+@@ -263,5 +263,4 @@
+-        # widget = widgetstk.treectrltk.CheckTreeCtrl(
+-        widget = widgetstk.treectrltk.TreeListCtrl(  # Sauf que ce n'est pas un TreeListCtrl qu'il faut !? Si !
++        widget = widgetstk.treectrltk.CheckTreeCtrl(
+             # self,  # self ou parent ?
+             parent,
+             self,  # adapter ?
+@@ -271,5 +270,5 @@
+             columns=self._columns,  # Les colonnes
+             selectCommand=self.onSelect,  # Enlever ça, les commandes utilisent bind !
+-            # checkCommand=self.onCheck,  # unknown option "-checkCommand"
++            checkCommand=self.onCheck,
+             # editCommand=self.onEdit,
+             editCommand=uicommand.Edit(viewer=self),
+@@ -610,6 +609,3 @@
+         from taskcoachlib.guitk.dialog.editor import CategoryEditor
+-        return (
+-            dialog.editor.CategoryEditor
+-        )  # from taskcoachlib.guitk.dialog.editor import CategoryEditor
+-        # return CategoryEditor
++        return CategoryEditor
+ 
+--- a/taskcoach/taskcoachlib/guitk/viewer/efforttk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/efforttk.py
+@@ -885,6 +885,6 @@
+     def itemEditorClass(self):
+-        from taskcoachlib.guitk.dialog import editor
+-        return dialog.editor.EffortEditor
++        from taskcoachlib.guitk.dialog.editor import EffortEditor
++        return EffortEditor
+ 
+     def newItemCommandClass(self):
+         return command.NewEffortCommand
