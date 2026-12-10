@@ -1,290 +1,233 @@
 # -*- coding: utf-8 -*-
-"""
-Ce module fournit des classes qui implémentent des stratégies de rafraîchissement
-pour les visualisateurs.
-Basé sur le fichier refresher.py original de Task Coach.
-"""
-
-# Le fichier refresher.py est responsable de la mise à jour périodique des vues, en particulier pour les éléments qui changent avec le temps, comme le temps restant sur une tâche. Dans la version wxPython originale, cela est géré par un wx.Timer.
-#
-# Dans cette conversion pour Tkinter, j'ai remplacé le wx.Timer par la méthode after() de Tkinter, qui permet de planifier l'exécution d'une fonction après un certain délai. Cela simule le comportement du minuteur et permet de mettre à jour l'interface utilisateur à intervalles réguliers sans bloquer l'application.
-#
-# Voici les principaux changements :
-#
-#     J'ai remplacé l'utilisation de wx par tkinter.
-#
-#     J'ai converti le MinuteRefresher pour utiliser la méthode after() de Tkinter.
-#
-#     J'ai inclus un exemple de classe MockViewer pour simuler le comportement d'une vue, ce qui vous permet de tester le Refresher directement.
+"""Rafraîchissement périodique des visualiseurs Task Coach sous Tkinter."""
 import tkinter as tk
-from typing import Any, Callable, Dict, List, Optional, Set, Type
+
+from pubsub import pub
 from taskcoachlib import patterns
 from taskcoachlib.domain import date
-from pubsub import pub
-from taskcoachlib.guitk.newidtk import IdProvider
-from taskcoachlib.i18n import _
-
-# # --- SIMULATIONS DE MODULES POUR LA DÉMONSTRATION ---
-# # Dans votre code, vous importeriez les modules réels.
-# def _(text: str) -> str:
-#     return text
-#
-#
-# class patterns:
-#     class Publisher:
-#         def __init__(self):
-#             self.observers: Dict[str, List[Callable]] = {}
-#
-#         def registerObserver(self, observer: Callable, eventType: str):
-#             if eventType not in self.observers:
-#                 self.observers[eventType] = []
-#             self.observers[eventType].append(observer)
-#
-#         def removeObserver(self, observer: Callable):
-#             for eventType in self.observers:
-#                 if observer in self.observers[eventType]:
-#                     self.observers[eventType].remove(observer)
-#
-#         def notify(self, eventType: str, *args: Any, **kwargs: Any):
-#             if eventType in self.observers:
-#                 for observer in self.observers[eventType]:
-#                     observer(*args, **kwargs)
-#
-#
-# class pubsub:
-#     def __init__(self):
-#         self.subscribers: Dict[str, List[Callable]] = {}
-#
-#     def subscribe(self, listener: Callable, topic: str):
-#         if topic not in self.subscribers:
-#             self.subscribers[topic] = []
-#         self.subscribers[topic].append(listener)
-#
-#     def unsubscribe(self, listener: Callable, topic: str):
-#         if topic in self.subscribers and listener in self.subscribers[topic]:
-#             self.subscribers[topic].remove(listener)
-#
-#
-# pub = pubsub()
-#
-#
-# class IdProvider:
-#     def __init__(self):
-#         self.nextId = 0
-#
-#     def get(self) -> int:
-#         self.nextId += 1
-#         return self.nextId
-#
-#     def put(self, anId: int):
-#         pass
-#
-#
-# idProvider = IdProvider()
 
 
-# --- CLASSE CONVERTIE ---
 class MinuteRefresher:
-    """
-    Cette classe peut être utilisée par les visualisateurs pour se rafraîchir
-    toutes les minutes pour mettre à jour des attributs comme le temps restant.
-    """
+    """Planifie l'actualisation des attributs dépendant du temps chaque minute."""
 
     def __init__(self, viewer):
+        """Mémorise le viewer, sans démarrer le planificateur."""
         self.__viewer = viewer
+        self.__started = False
 
     def startClock(self):
-        date.Scheduler().schedule_interval(self.onEveryMinute, minutes=1)
+        """Démarre une seule planification."""
+        if not self.__started:
+            date.Scheduler().schedule_interval(self.onEveryMinute, minutes=1)
+            self.__started = True
 
     def stopClock(self):
-        date.Scheduler().unschedule(self.onEveryMinute)
+        """Arrête la planification, même après plusieurs appels."""
+        if self.__started:
+            date.Scheduler().unschedule(self.onEveryMinute)
+            self.__started = False
 
     def onEveryMinute(self):
-        if self.__viewer:
-            self.__viewer.refresh()
-        else:
+        """Actualise le viewer vivant."""
+        try:
+            if self.__viewer.winfo_exists():
+                self.__viewer.refresh()
+            else:
+                self.stopClock()
+        except tk.TclError:
             self.stopClock()
 
 
 class SecondRefresher(patterns.Observer):
-    """Cette classe peut être utilisée par les téléspectateurs pour se rafraîchir chaque seconde
-    chaque fois que des éléments (tâches, efforts) sont suivis.
+    """Observe le suivi métier et actualise les lignes via Tk.after().
+
+    Le deuxième argument accepte le topic historique de suivi OU une fonction
+    de rafraîchissement, comme dans la première conversion Tkinter. Aucun
+    thread ni identifiant wx n'est nécessaire.
     """
 
-    def __init__(
-        self,
-        viewer: Any,
-        onRefresh: Optional[Callable] = None,
-        interval: int = 1000,
-    ):
+    def __init__(self, viewer, trackingChangedEventType=None, interval=1000, *, onRefresh=None):
+        """Installe les abonnements et démarre si des éléments sont suivis."""
+        super().__init__()
+        if callable(trackingChangedEventType):
+            if onRefresh is not None:
+                raise TypeError("Deux callbacks onRefresh fournis")
+            onRefresh, trackingChangedEventType = trackingChangedEventType, None
+        if trackingChangedEventType is not None and not isinstance(trackingChangedEventType, str):
+            raise TypeError("trackingChangedEventType doit être un topic PubSub")
+        if interval <= 0:
+            raise ValueError("interval doit être positif")
         self.__viewer = viewer
-        self.__id = IdProvider.get()
-        self.__timerId: Optional[str] = None
         self.__interval = interval
-        self.__trackedItems: Set[Any] = set()
-
-        self.__onRefresh = (
-            onRefresh if onRefresh is not None else viewer._refresh
-        )
-
-        pub.subscribe(self.onModified, "domain.event.item.modified")
-        pub.subscribe(self.onDeleted, "domain.event.item.deleted")
-        pub.subscribe(self.onAdded, "domain.event.item.added")
-
+        self.__timerId = None
+        self.__trackedItems = []
+        self.__presentation = None
+        self.__closed = False
+        self.__onRefresh = onRefresh
+        self.__trackingTopic = trackingChangedEventType
+        self.__destroyBinding = None
+        if self.__trackingTopic:
+            pub.subscribe(self.onTrackingChanged, self.__trackingTopic)
+        else:
+            # Compatibilité avec l'API callback-only de la première conversion.
+            pub.subscribe(self.onModified, "domain.event.item.modified")
+            pub.subscribe(self.onDeleted, "domain.event.item.deleted")
+            pub.subscribe(self.onAdded, "domain.event.item.added")
+        self.__destroyBinding = viewer.bind("<Destroy>", self._onDestroy, add="+")
         self.updatePresentation()
 
-    # def removeInstance(self):  # N'existe plus pour tkinter
-    #     pass
+    def _onDestroy(self, event):
+        """Libère le minuteur à la destruction du viewer lui-même."""
+        if event.widget is self.__viewer:
+            self.removeInstance()
 
-    # def onItemAdded(self):  # remplacé par onAdded, voir addTrackedItems
-
-    # def onItemRemoved(self):  # remplacé par
-
-    # def onTrackingChanged(self):  # retiré pour tkinter
-
-    def onModified(self, item: Any, **kwargs: Any):
-        if item in self.__trackedItems:
-            self.setTrackedItems(
-                self.trackedItems(self.__viewer.presentation())
-            )
-
-    def onDeleted(self, item: Any):
-        # try:
-        #     if self.secondRefresher is not None:
-        #         self.secondRefresher.stop()
-        # except Exception:
-        #     log.exception("Impossible d'arrêter secondRefresher")
-        #
-        # try:
-        #     if self.minuteRefresher is not None:
-        #         self.minuteRefresher.stop()
-        # except Exception:
-        #     log.exception("Impossible d'arrêter minuteRefresher")
-        if item in self.__trackedItems:
-            self.setTrackedItems(
-                self.trackedItems(self.__viewer.presentation())
-            )
-
-    def onAdded(self, item: Any, parent: Any):
-        if self.trackedItems([item]):
-            self.setTrackedItems(
-                self.trackedItems(self.__viewer.presentation())
-            )
-
-    # def onEverySecond(self, event=None):  # Retiré pour tkinter
-
-    # def refreshItems(self, items):  # Retiré pour tkinter
-
-    def setTrackedItems(self, items: List[Any]):
-        self.__trackedItems = set(items)
-        self.startOrStopClock()
+    def removeInstance(self):
+        """Annule les callbacks et désabonne les observateurs une seule fois."""
+        if self.__closed:
+            return
+        self.__closed = True
+        self.stopClock()
+        if self.__destroyBinding is not None:
+            try:
+                self.__viewer.unbind("<Destroy>", self.__destroyBinding)
+            except tk.TclError:
+                pass
+            self.__destroyBinding = None
+        super().removeInstance()
+        self.__presentation = None
+        self.__trackedItems = []
+        self.__onRefresh = None
 
     def updatePresentation(self):
-        self.__presentation = self.__viewer.presentation()
-        self.setTrackedItems(self.trackedItems(self.__presentation))
+        """Reconnecte les observateurs quand le viewer change de présentation."""
+        if self.__closed:
+            return
+        presentation = self.__viewer.presentation()
+        if presentation is not self.__presentation:
+            self.removeObserver(self.onItemAdded)
+            self.removeObserver(self.onItemRemoved)
+            self.__presentation = presentation
+            for name, listener in (("addItemEventType", self.onItemAdded),
+                                   ("removeItemEventType", self.onItemRemoved)):
+                event_type = getattr(presentation, name, None)
+                if callable(event_type):
+                    self.registerObserver(listener, eventType=event_type(), eventSource=presentation)
+        self.setTrackedItems(self.trackedItems(presentation))
 
-    def addTrackedItems(self, items: List[Any]):
-        if items:
-            self.__trackedItems.update(items)
-            self.startOrStopClock()
+    def onItemAdded(self, event):
+        """Recalcule les lignes suivies après insertion."""
+        self.updatePresentation()
 
-    def removeTrackedItems(self, items: List[Any]):
-        if items:
-            self.__trackedItems.difference_update(items)
-            self.startOrStopClock()
+    def onItemRemoved(self, event):
+        """Recalcule les lignes suivies après suppression."""
+        self.updatePresentation()
+
+    def onTrackingChanged(self, newValue, sender):
+        """Réagit aussi au démarrage d'un effort non encore suivi."""
+        if self.__closed:
+            return
+        previous = self.currentlyTrackedItems()
+        self.updatePresentation()
+        if self.__onRefresh is not None:
+            self.__onRefresh()
+        else:
+            # Les lignes précédemment suivies doivent afficher leur durée finale.
+            items = previous + self.currentlyTrackedItems()
+            if sender in self.__presentation:
+                items.append(sender)
+            self.refreshItems(items)
+
+    def onModified(self, item, **kwargs):
+        """Compatibilité : réévalue le suivi même pour un nouvel élément."""
+        self.updatePresentation()
+
+    def onDeleted(self, item):
+        """Compatibilité avec les notifications génériques de suppression."""
+        self.updatePresentation()
+
+    def onAdded(self, item, parent):
+        """Compatibilité avec les notifications génériques d'insertion."""
+        self.updatePresentation()
+
+    def setTrackedItems(self, items):
+        """Remplace les lignes suivies sans imposer leur hachabilité."""
+        self.__trackedItems = list({id(item): item for item in items}.values())
+        self.startOrStopClock()
+
+    def addTrackedItems(self, items):
+        """Ajoute des lignes à actualiser."""
+        self.setTrackedItems(self.__trackedItems + list(items))
+
+    def removeTrackedItems(self, items):
+        """Retire des lignes à actualiser."""
+        ids = {id(item) for item in items}
+        self.setTrackedItems(item for item in self.__trackedItems if id(item) not in ids)
 
     def startOrStopClock(self):
-        if self.__trackedItems:
+        """N'entretient le minuteur que si des lignes sont suivies."""
+        if self.__trackedItems and not self.__closed:
             self.startClock()
         else:
             self.stopClock()
 
     def startClock(self):
-        if self.__timerId is None:
-            self.__timerId = self.__viewer.after(
-                self.__interval, self._onTimer
-            )
+        """Planifie au plus un callback Tkinter."""
+        if self.__timerId is None and not self.__closed:
+            try:
+                self.__timerId = self.__viewer.after(self.__interval, self._onTimer)
+            except tk.TclError:
+                self.removeInstance()
 
     def stopClock(self):
-        if self.__timerId is not None:
-            self.__viewer.after_cancel(self.__timerId)
-            self.__timerId = None
+        """Annule le callback en attente."""
+        token, self.__timerId = self.__timerId, None
+        if token is not None:
+            try:
+                self.__viewer.after_cancel(token)
+            except tk.TclError:
+                pass
 
     def _onTimer(self):
-        # Nouvelle fonction
-        if not self.__viewer.winfo_exists():
-            self.stopClock()
+        """Actualise le suivi et réarme l'horloge seulement si nécessaire."""
+        self.__timerId = None
+        if self.__closed:
             return
+        try:
+            if not self.__viewer.winfo_exists():
+                self.removeInstance()
+                return
+        except tk.TclError:
+            self.removeInstance()
+            return
+        try:
+            self.onEverySecond()
+        finally:
+            if not self.__closed:
+                self.updatePresentation()
 
-        self.__onRefresh()
-        self.__timerId = self.__viewer.after(self.__interval, self._onTimer)
+    def onEverySecond(self, event=None):
+        """Actualise les lignes suivies, ou utilise le callback fourni."""
+        if not self.__closed:
+            if self.__onRefresh is not None:
+                self.__onRefresh()
+            else:
+                self.refreshItems(self.__trackedItems)
 
-    def isClockStarted(self) -> bool:
+    def refreshItems(self, items):
+        """Actualise les objets encore visibles."""
+        if not self.__closed and items:
+            self.__viewer.refreshItems(*list({id(item): item for item in items}.values()))
+
+    def isClockStarted(self):
+        """Indique si un callback Tk est en attente."""
         return self.__timerId is not None
 
-    def currentlyTrackedItems(self) -> List[Any]:
+    def currentlyTrackedItems(self):
+        """Retourne une copie des lignes suivies."""
         return list(self.__trackedItems)
 
     @staticmethod
-    def trackedItems(items: List[Any]) -> List[Any]:
-        return [
-            item
-            for item in items
-            if hasattr(item, "isBeingTracked")
-            and item.isBeingTracked(recursive=True)
-        ]
-
-
-# --- DÉMONSTRATION ---
-if __name__ == "__main__":
-    root = tk.Tk()
-    root.title(_("Minute Refresher Demo"))
-
-    class MockTask:
-        def __init__(self, name: str, tracked: bool):
-            self.name = name
-            self._is_tracked = tracked
-
-        def isBeingTracked(self, recursive: bool = True) -> bool:
-            return self._is_tracked
-
-        def __repr__(self) -> str:
-            return f"MockTask('{self.name}', tracked={self._is_tracked})"
-
-    class MockViewer(tk.Frame):
-        def __init__(self, parent: tk.Tk, tasks: List[MockTask]):
-            super().__init__(parent)
-            self._tasks = tasks
-            self._label = tk.Label(
-                self, text="Démarrage du rafraîchissement..."
-            )
-            self._label.pack(pady=20)
-            self._refresh_count = 0
-
-            # Initialisation du Refresher
-            self.refresher = SecondRefresher(
-                self, interval=1000
-            )  # Intervalle d'1 seconde pour la démo
-
-        def _refresh(self):
-            self._refresh_count += 1
-            self._label.config(
-                text=f"Rafraîchissement #{self._refresh_count}\nObjets suivis: {len(self.refresher.currentlyTrackedItems())}"
-            )
-            print(
-                f"Rafraîchissement #{self._refresh_count}. Objets suivis: {self.refresher.currentlyTrackedItems()}"
-            )
-
-        def presentation(self) -> List[MockTask]:
-            return self._tasks
-
-    tasks_to_track = [
-        MockTask("Tâche A", True),
-        MockTask("Tâche B", False),
-        MockTask("Tâche C", True),
-    ]
-
-    viewer = MockViewer(root, tasks_to_track)
-    viewer.pack(fill="both", expand=True)
-
-    root.mainloop()
+    def trackedItems(items):
+        """Sélectionne les objets qui exposent un suivi actif."""
+        return [item for item in items if callable(getattr(item, "isBeingTracked", None))
+                and item.isBeingTracked(recursive=True)]

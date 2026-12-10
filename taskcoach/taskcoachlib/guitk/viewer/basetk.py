@@ -1400,7 +1400,7 @@ class ViewerWithColumns(Viewer):
                     self.showColumn(column, show)
                 break
 
-    def showColumn(self, column, show=True, refresh=True):
+    def showColumn(self, column, show=True, refresh=True, *, persist=True):
         """Synchronise contrôle, registre, abonnements et paramètres persistants."""
         column = self._resolve_column(column, visible=False)
         show = bool(show)

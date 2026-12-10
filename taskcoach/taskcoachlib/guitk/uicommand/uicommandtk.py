@@ -4867,11 +4867,13 @@ class EffortNew(
 
     @staticmethod
     def firstTask(tasks):
+        """Compare les sujets, jamais les objets Task en cas d'égalité."""
         subjectDecoratedTasks = [
             (eachTask.subject(recursive=True), eachTask) for eachTask in tasks
         ]
         subjectDecoratedTasks.sort()
         return subjectDecoratedTasks[0][1]
+        return min(tasks, key=lambda task: task.subject(recursive=True), default=None)
 
 
 class EffortStart(
@@ -7906,8 +7908,12 @@ class RoundingPrecision(
     roundingChoices = (0, 1, 3, 5, 6, 10, 15, 20, 30, 60)  # Minutes
     choiceData = [minutes * 60 for minutes in roundingChoices]  # Seconds
     # choiceLabels = [_('No rounding'), _('1 minute')] + [_('%d minutes') % minutes for minutes in roundingChoices[2:]]
-    choiceLabels = [_("No rounding"), _("1 minute")] + [
-        _("{} minutes".format(minutes for minutes in roundingChoices[2:]))
+    choiceLabels = [
+        _("No rounding"),
+        _("1 minute")
+    ] + [
+        # _("{} minutes".format(minutes for minutes in roundingChoices[2:]))
+        _("%d minutes") % minutes for minutes in roundingChoices[2:]
     ]
     # choiceLabels = [_("No rounding"), _("1 minute")] + [
     #     _(f"{minutes for minutes in roundingChoices[2:]} minutes")
@@ -7919,6 +7925,17 @@ class RoundingPrecision(
     def doChoice(self, choice):
         """Enregistre la précision d'arrondi dans les paramètres de l'application."""
         self.settings.setint(self.viewer.settingsSection(), "round", choice)
+
+    @staticmethod
+    def firstTask(tasks):
+        """Compare les sujets, jamais les objets Task en cas d'égalité."""
+        return min(tasks, key=lambda task: task.subject(recursive=True), default=None)
+
+    def enabled(self, event=None):
+        viewer = self.viewer
+        if viewer is not None and viewer.isShowingEffort() and hasattr(viewer, 'defaultEffortTasks'):
+            return bool(viewer.defaultEffortTasks())
+        return super().enabled(event)
 
 
 class RoundBy(settings_uicommandtk.UIRadioCommand, ViewerCommand):

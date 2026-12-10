@@ -18,118 +18,37 @@ GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+Visualiseurs Tkinter des efforts, détaillés ou agrégés.
 """
-# Convertir des parties d'une application de wxPython
-# (ou wx, comme l'indiquent les imports dans le fichier original) à tkinter est une tâche importante. Je suis ravi de t'aider à convertir le fichier effort.py en utilisant tes imports tkinter (taskcoachlib.guitk).
-#
-# Aperçu de la Conversion
-#
-# La conversion de effort.py vers une version tkinter (efforttk.py par exemple) implique :
-#
-#     Mise à jour des imports : Remplacer les imports wx et les références
-#     taskcoachlib.gui par tes imports taskcoachlib.guitk et les nouveaux
-#     modules tkinter (basetk, mixintk, refreshertk, widgetstk, etc.).
-#
-#     Mise à jour des classes de base : Changer les classes de base wx par
-#     leurs équivalents tkinter (par exemple, base.ListViewer devient basetk.ListViewer).
-#
-#     Mise à jour des constantes wx : Remplacer les constantes spécifiques
-#     à wx (comme wx.IMAGE_LIST_SMALL ou wx.LIST_FORMAT_RIGHT) par des
-#     équivalents tkinter si nécessaire, ou les retirer si elles ne sont pas
-#     pertinentes dans le contexte tkinter.
-#
-#     Ajustements de l'API des widgets : Adapter les appels de méthode de
-#     wx.ListCtrl (ou widgets.VirtualListCtrl) aux méthodes du widget tkinter
-#     équivalent (widgetstk.VirtualListCtrl).
-#
-# Dans le code converti ci-dessous, j'ai effectué les remplacements basés
-# sur les imports que tu as fournis.
-
-# Documentation des Changements
-#
-# J'ai effectué les modifications suivantes pour aligner le code avec
-# ton environnement tkinter (guitk) :
-#
-#     Imports de Bibliothèque :
-#
-#         L'import import wx a été supprimé car tkinter est utilisé.
-#
-#         from taskcoachlib import command, widgets, domain, render est
-#         devenu from taskcoachlib import command, widgetstk, domain, render.
-#
-#         Les imports de l'interface graphique ont été mis à jour :
-#
-#             taskcoachlib.gui.uicommand → taskcoachlib.guitk.uicommand
-#
-#             taskcoachlib.gui.dialog → taskcoachlib.guitk.dialog
-#
-#             taskcoachlib.gui.menu → taskcoachlib.guitk.menu
-#
-#             taskcoachlib.gui.viewer.base → taskcoachlib.guitk.viewer.basetk
-#
-#             taskcoachlib.gui.viewer.mixin → taskcoachlib.guitk.viewer.mixintk
-#
-#             taskcoachlib.gui.viewer.refresher → taskcoachlib.guitk.viewer.refreshertk
-#
-#     Héritage des Classes :
-#
-#         La définition de la classe EffortViewer utilise maintenant
-#         les classes de base tkinter (suffixées par tk) :
-#         basetk.ListViewer, mixintk.FilterableViewerForCategorizablesMixin,
-#         mixintk.SortableViewerForEffortMixin, mixintk.SearchableViewerMixin,
-#         et basetk.SortableViewerWithColumns.
-#
-#         L'initialisation de self.secondRefresher utilise refreshertk.SecondRefresher.
-#
-#     Constantes et Méthodes des Widgets :
-#
-#         Dans createWidget() :
-#
-#             widgets.VirtualListCtrl est devenu widgetstk.VirtualListCtrl.
-#
-#             L'alignement des colonnes est passé de alignment=wx.LIST_FORMAT_RIGHT
-#             à alignment="right" (qui est une convention courante pour l'alignement dans tkinter/ttk.Treeview).
-#
-#             J'ai commenté ou adapté le code spécifique à wxPython pour le redimensionnement automatique des colonnes (IsAutoResizing, ToggleAutoResizing) et l'assignation des images (AssignImageList(imageList, wx.IMAGE_LIST_SMALL)), car ces méthodes sont très spécifiques à wxPython et devront être remplacées par l'API de widgetstk ou retirées si elles ne sont pas nécessaires dans ton implémentation tkinter. J'ai mis une hypothèse pour AssignImageList et neutralisé la logique d'auto-redimensionnement pour éviter une erreur.
-
-# TODO : A comparer avec effort.bak1
-
-# from builtins import zip
 import logging
-from taskcoachlib import command, widgetstk, domain, render  # CHANGED: widgets -> widgetstk
-from taskcoachlib.widgetstk import itemctrltk
-from taskcoachlib.widgetstk import listctrltk
-from taskcoachlib.domain.effort import (BaseCompositeEffort, CompositeEffort,
-                                        Effort, EffortAggregator, EffortList,
-                                        EffortSorter)
-from taskcoachlib.domain import date
-from taskcoachlib.domain.base import filter  # pylint: disable=W0622
-from taskcoachlib.guitk.uicommand import uicommandtk as uicommand  # CHANGED: taskcoachlib.gui -> taskcoachlib.guitk
-from taskcoachlib.guitk import dialog  # CHANGED: taskcoachlib.gui -> taskcoachlib.guitk
-# from taskcoachlib.guitk.dialog import editor  # Seul itemEditorClass en a besoin !
-import taskcoachlib.guitk.menutk  # CHANGED: taskcoachlib.gui -> taskcoachlib.guitk
-
-# from taskcoachlib.guitk.menu import * # CHANGED
-from taskcoachlib.i18n import _
 
 from pubsub import pub
-
-# CHANGED: taskcoachlib.gui.viewer -> taskcoachlib.guitk.viewer
-from taskcoachlib.guitk.viewer import basetk
-from taskcoachlib.guitk.viewer import mixintk
-from taskcoachlib.guitk.viewer import refreshertk
-# Removed `import wx`
+from taskcoachlib import command, domain, render
+from taskcoachlib.domain import date
+from taskcoachlib.domain.base import filter
+from taskcoachlib.domain.category.filter import CategoryFilter
+from taskcoachlib.domain.effort import (
+    BaseCompositeEffort, Effort, EffortAggregator, EffortList,
+    EffortSorter,
+)
+from taskcoachlib.guitk import menutk
+from taskcoachlib.guitk.uicommand import uicommandtk as uicommand
+from taskcoachlib.guitk.viewer import basetk, mixintk, refreshertk
+from taskcoachlib.i18n import _
+from taskcoachlib.widgetstk import itemctrltk, listctrltk
 
 log = logging.getLogger(__name__)
 
+AGGREGATIONS = ("details", "day", "week", "month")
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
-# Mise à jour des classes de base pour utiliser les versions tkinter (tk)
 class Effortviewer(
-    mixintk.FilterableViewerForCategorizablesMixin,  # CHANGED: mixin.FilterableViewerForCategorizablesMixin -> mixintk.FilterableViewerForCategorizablesMixin
-    mixintk.SortableViewerForEffortMixin,  # CHANGED: mixin.SortableViewerForEffortMixin -> mixintk.SortableViewerForEffortMixin
-    mixintk.SearchableViewerMixin,  # CHANGED: mixin.SearchableViewerMixin -> mixintk.SearchableViewerMixin
-    basetk.SortableViewerWithColumns,  # CHANGED: base.SortableViewerWithColumns -> basetk.SortableViewerWithColumns
-    basetk.ListViewer,  # CHANGED: base.ListViewer -> basetk.ListViewer
+    mixintk.FilterableViewerForCategorizablesMixin,
+    mixintk.SortableViewerForEffortMixin,
+    mixintk.SearchableViewerMixin,
+    basetk.SortableViewerWithColumns,
+    basetk.ListViewer,
 ):
     """
     Vue des efforts pour Tkinter.
@@ -139,77 +58,57 @@ class Effortviewer(
     SorterClass = EffortSorter
 
     def __init__(self, parent, taskFile, settings, *args, **kwargs):
+        """Prépare les états utilisés pendant la construction coopérative."""
         kwargs.setdefault("settingsSection", "effortviewer")
-        self.__tasksToShowEffortFor = kwargs.pop("tasksToShowEffortFor", [])
-        self.aggregation = "details"  # Temporary value, will be properly set below
-        self.__hiddenWeekdayColumns = []
-        self.__hiddenTotalColumns = []
-        self.__columnUICommands = None
+        self.__tasksToShowEffortFor = tuple(kwargs.pop("tasksToShowEffortFor", ()) or ())
+        self.aggregation = "details"
         self.__domainObjectsToView = None
+        self.__ownsDomainSource = False
+        self.__pendingRebuild = False
+        self.__pendingSourceChange = False
+        self.__rebuilding = False
+        self.secondRefresher = None
         super().__init__(parent, taskFile, settings, *args, **kwargs)
-        self.secondRefresher = refreshertk.SecondRefresher(  # CHANGED: refresher.SecondRefresher -> refreshertk.SecondRefresher
-            self, Effort.trackingChangedEventType()
+        self.secondRefresher = refreshertk.SecondRefresher(
+            self, Effort.trackingChangedEventType(), onRefresh=self._refreshTrackedEffort
         )
-        self.aggregation = settings.get(self.settingsSection(), "aggregation")
-
         self.__initModeToolBarUICommands()
-        self.registerObserver(
-            self.onAttributeChanged_Deprecated,
-            eventType=Effort.appearanceChangedEventType(),
-        )
-        pub.subscribe(
-            self.onRoundingChanged, "settings.%s.round" % self.settingsSection()
-        )
-        pub.subscribe(
-            self.onRoundingChanged, "settings.%s.alwaysroundup" % self.settingsSection()
-        )
-        pub.subscribe(
-            self.onRoundingChanged,
-            "settings.%s.consolidateeffortspertask" % self.settingsSection(),
-            )
-        pub.subscribe(
-            self.on_aggregation_changed,
-            "settings.%s.aggregation" % self.settingsSection(),
-            )
-        pub.subscribe(self.onHourDisplayChanged, "settings.feature.decimaltime")
+        self.registerObserver(self.onAttributeChanged_Deprecated,
+                              eventType=Effort.appearanceChangedEventType())
+        section = self.settingsSection()
+        for key in ("round", "alwaysroundup", "consolidateeffortspertask"):
+            self._subscribe(self.onRoundingChanged, f"settings.{section}.{key}")
+        self._subscribe(self.on_aggregation_changed, f"settings.{section}.aggregation")
+        self._subscribe(self.onHourDisplayChanged, "settings.feature.decimaltime")
 
     def selectableColumns(self):
-        columns = list()
-        for column in self.columns():
-            if column.name().startswith("total") and self.aggregation == "details":
-                continue
-            if (
-                    column.name()
-                    in [
-                    "monday",
-                    "tuesday",
-                    "wednesday",
-                    "thursday",
-                    "friday",
-                    "saturday",
-                    "sunday",
-                    ]
-                    and self.aggregation != "week"
-            ):
-                continue
-            columns.append(column)
-        return columns
+        """Colonnes applicables au mode d'agrégation actuel."""
+        return [column for column in self.columns() if self._columnAllowed(column.name())]
 
     def tasksToShowEffortFor(self):
+        """Retourne les tâches explicitement associées au viewer."""
         return self.__tasksToShowEffortFor
 
     def onRoundingChanged(self, value):  # pylint: disable=W0613
+        """Synchronise les commandes et actualise les valeurs affichées."""
         self.__initRoundingToolBarUICommands()
         self.refresh()
 
     def onHourDisplayChanged(self, value):
+        """Actualise la représentation décimale ou horaire."""
         self.refresh()
 
     def __initModeToolBarUICommands(self):
+        """Synchronise les contrôles de mode et d’arrondi."""
+        if not hasattr(self, "aggregationUICommand"):
+            return
         self.aggregationUICommand.setChoice(self.aggregation)
         self.__initRoundingToolBarUICommands()
 
     def __initRoundingToolBarUICommands(self):
+        """Active les réglages uniquement pour les modes agrégés."""
+        if not hasattr(self, "roundingUICommand"):
+            return
         aggregated = self.isShowingAggregatedEffort()
         rounding = self.__round_precision() if aggregated else 0
         self.roundingUICommand.setChoice(rounding)
@@ -222,180 +121,150 @@ class Effortviewer(
         self.consolidateEffortsPerTaskUICommand.enable(aggregated and rounding != 0)
 
     def domainObjectsToView(self):
+        """Retourne les tâches du fichier ou le périmètre local, observable."""
         if self.__domainObjectsToView is None:
-            if self.__displayingNewTasks():
-                tasks = self.tasksToShowEffortFor()
-            else:
-                tasks = domain.base.SelectedItemsFilter(
-                    self.taskFile.tasks(), selectedItems=self.tasksToShowEffortFor()
+            selected = list(self.tasksToShowEffortFor())
+            if self.__displayingNewTasks(selected):
+                # Une tâche en cours de création n'appartient pas encore au fichier.
+                self.__domainObjectsToView = domain.task.TaskList(selected)
+                self.__ownsDomainSource = True
+            elif selected:
+                self.__domainObjectsToView = domain.base.SelectedItemsFilter(
+                    self.taskFile.tasks(), selectedItems=selected
                 )
-            self.__domainObjectsToView = tasks
+                self.__ownsDomainSource = True
+            else:
+                # Comportement historique : sans sélection, tous les efforts.
+                self.__domainObjectsToView = self.taskFile.tasks()
+                self.__ownsDomainSource = False
         return self.__domainObjectsToView
 
-    def __displayingNewTasks(self):
-        return any(
-            [task not in self.taskFile.tasks() for task in self.tasksToShowEffortFor()]
-        )
+    def __displayingNewTasks(self, tasks=None):
+        """Détecte les tâches locales qui ne sont pas encore enregistrées."""
+        return any(task not in self.taskFile.tasks() for task in
+                   (self.tasksToShowEffortFor() if tasks is None else tasks))
 
     def detach(self):
-        super().detach()
-        self.secondRefresher.removeInstance()
+        """Arrête l'horloge avant de libérer la chaîne et sa source privée."""
+        if getattr(self, "_detached", False):
+            return
+        if self.secondRefresher is not None:
+            self.secondRefresher.removeInstance()
+            self.secondRefresher = None
+        source = self.__domainObjectsToView if self.__ownsDomainSource else None
+        try:
+            super().detach()
+        finally:
+            self._releaseOwnedSource(source)
+            self.__domainObjectsToView = None
+            self.__ownsDomainSource = False
 
     def isShowingEffort(self):
+        """Identifie ce viewer auprès des commandes et du conteneur."""
         return True
 
     def curselectionIsInstanceOf(self, class_):
+        """Conserve le type métier Effort, indépendant des lignes composites."""
         return class_ == Effort
 
     def on_aggregation_changed(self, value):
+        """Réagit au changement du paramètre d’agrégation."""
         self.__show_effort_aggregation(value)
 
     def __show_effort_aggregation(self, aggregation):
-        """Change the aggregation mode. Can be one of 'details', 'day', 'week'
-        and 'month'."""
-        assert aggregation in ("details", "day", "week", "month")
-        self.aggregation = aggregation
-        self._refresh()
+        """Applique un mode valide ; reporte la reconstruction pendant un gel."""
+        if aggregation not in AGGREGATIONS:
+            log.warning("Agrégation d'effort inconnue : %r", aggregation)
+            return
+        if aggregation != self.aggregation:
+            self._refresh()
 
     def _refresh(self, clear=False):
-        if clear:
-            self.__domainObjectsToView = None
-        self.setPresentation(
-            self.createSorter(self.createFilter(self.domainObjectsToView()))
-        )
-        self.secondRefresher.updatePresentation()
-        self.registerPresentationObservers()
-        # Invalidate the UICommands used for the column popup menu:
-        self.__columnUICommands = None
-        # Clear the selection to remove the cached selection
+        """Reconstruit la présentation uniquement pour un changement structurel.
+
+        Le rafraîchissement périodique doit appeler refresh(), pas cette méthode.
+        """
+        if self._detached:
+            return
+        if self.isRefreshSuspended() or self.__rebuilding:
+            self.__pendingRebuild = True
+            self.__pendingSourceChange |= clear
+            return
+        clear = clear or self.__pendingSourceChange
+        self.__pendingRebuild = self.__pendingSourceChange = False
+        self.__rebuilding = True
+        old_source = self.__domainObjectsToView
+        old_owned = self.__ownsDomainSource
+        old_mode = self.aggregation
+        try:
+            if clear:
+                self.__domainObjectsToView = None
+                self.__ownsDomainSource = False
+            presentation = self.createSorter(self.createFilter(self.domainObjectsToView()))
+            self.setPresentation(presentation)
+        except Exception:
+            if self.__domainObjectsToView is not old_source and self.__ownsDomainSource:
+                self._releaseOwnedSource(self.__domainObjectsToView)
+            self.__domainObjectsToView = old_source
+            self.__ownsDomainSource = old_owned
+            self.aggregation = old_mode
+            raise
+        finally:
+            self.__rebuilding = False
+        if old_owned and old_source is not self.__domainObjectsToView:
+            self._releaseOwnedSource(old_source)
+        if self.secondRefresher is not None:
+            self.secondRefresher.updatePresentation()
+        self._applyModeColumns()
         self.clear_selection()
-        # Si le widget est en mode de redimensionnement automatique des colonnes, le désactiver temporairement pour
-        # rendre la suppression/l'ajout de colonnes plus rapide.
-        # Les méthodes IsAutoResizing() et ToggleAutoResizing(bool) sont spécifiques à wxPython.
-        # On suppose que widgetstk.VirtualListCtrl fournit des méthodes similaires
-        # ou que cette logique est gérée différemment/retirée pour tkinter.
-        # On va commenter ou ajuster cette section :
-
-        # autoResizing = self.widget.IsAutoResizing()
-        # if autoResizing:
-        #     self.widget.ToggleAutoResizing(False)
-
-        # Le code wx original :
-        # autoResizing = self.widget.IsAutoResizing()
-        # if autoResizing:
-        #     self.widget.ToggleAutoResizing(False)
-
-        # Remplacement par des suppositions tk ou retrait :
-        autoResizing = False  # Hypothèse que cette fonctionnalité n'est pas nécessaire ou gérée dans le widgetstk
-        # if hasattr(self.widget, 'IsAutoResizing') and self.widget.IsAutoResizing():
-        #     autoResizing = True
-        #     self.widget.ToggleAutoResizing(False)
-
-        # Refresh first so that the list control doesn't think there are more
-        # efforts than there really are when switching from aggregate mode to
-        # detail mode.
         self.refresh()
-        self._showWeekdayColumns(show=self.aggregation == "week")
-        self._showTotalColumns(show=self.aggregation != "details")
-
-        # if autoResizing:
-        #     self.widget.ToggleAutoResizing(True)
-
-        self.__initRoundingToolBarUICommands()
+        self.showSortOrder()
+        self.__initModeToolBarUICommands()
+        self.sendViewerStatusEvent()
         pub.sendMessage("effortviewer.aggregation")
 
     def isShowingAggregatedEffort(self):
+        """Indique si les lignes représentent des périodes agrégées."""
         return self.aggregation != "details"
 
     def createFilter(self, taskList):
-        """Return a class that filters the original list. In this case we
-        create an effort aggregator that aggregates the effort records in
-        the taskList, either individually (i.e. no aggregation), per day,
-        per week, or per month."""
+        """Filtre les tâches, agrège les efforts, puis applique la recherche.
+
+        Ne pas appeler super().createFilter ici : le mixin Searchable ajouterait
+        une recherche sur les tâches, en plus de celle sur les efforts.
+        """
         aggregation = self.settings.get(self.settingsSection(), "aggregation")
-        deletedFilter = filter.DeletedFilter(taskList)
-        categoryFilter = super().createFilter(deletedFilter)
-        searchFilter = filter.SearchFilter(
-            self.createAggregator(categoryFilter, aggregation)
+        self.aggregation = aggregation if aggregation in AGGREGATIONS else "details"
+        tasks = CategoryFilter(
+            filter.DeletedFilter(taskList), categories=self.taskFile.categories(),
+            treeMode=False,
+            filterOnlyWhenAllCategoriesMatch=self.settings.getboolean("view", "categoryfiltermatchall"),
         )
-        return searchFilter
-
-    # @staticmethod
+        return filter.SearchFilter(self.createAggregator(tasks, self.aggregation),
+                                   **self.searchOptions())
     def createAggregator(self, taskList, aggregation):
-        """Return an instance of a class that aggregates the effort records
-        in the taskList, either:
-        - individually (aggregation == 'details'),
-        - per day (aggregation == 'day'),
-        - per week ('week'), or
-        - per month ('month')."""
+        """Construit la liste détaillée ou le décorateur d'agrégation métier."""
         if aggregation == "details":
-            aggregator = EffortList(taskList)
-        else:
-            aggregator = EffortAggregator(taskList, aggregation=aggregation)
-        return aggregator
+            return EffortList(taskList)
+        if aggregation not in AGGREGATIONS:
+            raise ValueError(f"Agrégation invalide : {aggregation!r}")
+        return EffortAggregator(taskList, aggregation=aggregation)
 
-    def createWidget(self, parent):  # CHANGEMENT: Ajout de 'parent'
-        """
-        Crée et retourne le widget utilisé pour afficher les efforts.
-
-        Args:
-            parent:
-
-        Returns:
-            widget (ttk.Treeview) : (listctrltk.VirtualListCtrl) Le widget VirtualListCtrl utilisé pour afficher les efforts.
-        """
-        imageList = self.createImageList()  # Has side-effects
-        # Déclaration des colonnes :
-        self._columns = self._createColumns()  # pylint: disable=W0201
-        # Créer les menus contextuels
-        # itemPopupMenu = taskcoachlib.guitk.menu.EffortPopupMenu(self.parent, self.taskFile.tasks(),
-        itemPopupMenu = taskcoachlib.guitk.menutk.EffortPopupMenu(  # CHANGED: taskcoachlib.gui.menu -> taskcoachlib.guitk.menu
-            self.parent,
-            # self,
-            self.taskFile.tasks(),
-            self.taskFile.efforts(),
-            self.settings,
-            self,
+    def createWidget(self, parent):
+        """Crée le contrôle de liste et ses menus avec les contrats Tkinter."""
+        self._columns = self._createColumns()
+        itemPopupMenu = menutk.EffortPopupMenu(
+            parent, self.taskFile.tasks(), self.taskFile.efforts(), self.settings, self
         )
-        # # # columnPopupMenu = taskcoachlib.guitk.menu.EffortViewerColumnPopupMenu(self)
-        # # columnPopupMenu = taskcoachlib.guitk.menutk.EffortViewerColumnPopupMenu(self)  # CHANGED: taskcoachlib.gui.menu -> taskcoachlib.guitk.menu
-        # columnPopupMenu = taskcoachlib.guitk.menutk.EffortViewerColumnPopupMenu(
-        #     # self.widget, # Sauf que self.widget n'est pas encore créé !
-        #     parent,
-        #     # parent_mainwindow=self.widget.winfo_toplevel(),
-        #     parent_mainwindow=parent.winfo_toplevel(),
-        # )
-        columnPopupMenu = taskcoachlib.guitk.menutk.EffortViewerColumnPopupMenu(
-            self,
-            parentMenu=parent,
-            parent_mainwindow=parent.winfo_toplevel(),
+        columnPopupMenu = menutk.EffortViewerColumnPopupMenu(
+            self, parentMenu=parent, parent_mainwindow=parent.winfo_toplevel()
         )
-        self._popupMenus.extend([itemPopupMenu, columnPopupMenu])
-        # Créer l'instance de VirtualListCtrl
-        log.debug("Effortviewer.createWidget : création du tableau treeviewer")
-        widget = widgetstk.listctrltk.VirtualListCtrl(  # CHANGED: widgets.VirtualListCtrl -> widgetstk.VirtualListCtrl
-            # self,
-            parent,  # CHANGEMENT: 'self' remplacé par 'parent'
-            self.columns(),
-            self.onSelect,
-            uicommand.Edit(viewer=self),
-            itemPopupMenu,
-            columnPopupMenu,
-            resizeableColumn=1,
+        self._popupMenus.extend((itemPopupMenu, columnPopupMenu))
+        return listctrltk.VirtualListCtrl(
+            parent, self.columns(), self.onSelect, uicommand.Edit(viewer=self),
+            itemPopupMenu, columnPopupMenu, resizeableColumn=1, dataSource=self,
             **self.widgetCreationKeywordArguments()
         )
-        # Il reste à remplir le Treeview avec les données.
-        widget.setDataSource(self)
-
-        # Remplacement des appels spécifiques à wxPython :
-        # widget.AssignImageList(imageList, wx.IMAGE_LIST_SMALL) # Pylint: disable=E1101
-        # On suppose que widgetstk.VirtualListCtrl gère l'AssignImageList en interne ou que cela n'est plus nécessaire.
-        # Si imageList est utilisé, il est possible que la logique doive être adaptée pour une utilisation
-        # avec le widget Treeview de Tkinter (ou équivalent).
-        if hasattr(widget, 'AssignImageList'):
-            widget.AssignImageList(imageList, 'small')  # 'small' ou autre constante définie dans widgetstk
-
-        return widget
 
     def _createColumns(self):
         """Crée les colonnes du Treeview en fonction des paramètres.
@@ -407,7 +276,7 @@ class Effortviewer(
         kwargs = dict(resizeCallback=self.onResizeColumn)
         return (
                 [
-                    widgetstk.itemctrltk.Column(  # CHANGED: widgets.Column -> widgetstk.Column
+                    itemctrltk.Column(
                         name,
                         columnHeader,
                         eventType,
@@ -441,7 +310,7 @@ class Effortviewer(
                     )
                 ]
                 + [
-                    widgetstk.itemctrltk.Column( # CHANGED: widgets.Column -> widgetstk.Column
+                    itemctrltk.Column(
                         "categories",
                         _("Categories"),
                         width=self.getColumnWidth("categories"),
@@ -450,13 +319,13 @@ class Effortviewer(
                     )
                 ]
                 + [
-                    widgetstk.itemctrltk.Column( # CHANGED: widgets.Column -> widgetstk.Column
+                    itemctrltk.Column(
                         name,
                         columnHeader,
                         eventType,
                         width=self.getColumnWidth(name),
                         renderCallback=renderCallback,
-                        alignment="right", # CHANGED: wx.LIST_FORMAT_RIGHT -> "right" (hypothèse pour tkinter/ttk)
+                        alignment="right",
                         **kwargs
                     )
                     for name, columnHeader, eventType, renderCallback in (
@@ -487,12 +356,12 @@ class Effortviewer(
                     )
                 ]
                 + [
-                    widgetstk.itemctrltk.Column(  # CHANGED: widgets.Column -> widgetstk.Column
+                    itemctrltk.Column(
                         name,
                         columnHeader,
                         eventType,
                         renderCallback=renderCallback,
-                        alignment="right",  # CHANGED: wx.LIST_FORMAT_RIGHT -> "right" (hypothèse pour tkinter/ttk)
+                        alignment="right",
                         width=self.getColumnWidth(name),
                         **kwargs
                     )
@@ -544,43 +413,17 @@ class Effortviewer(
         )
 
     def _showWeekdayColumns(self, show=True):
-        if show:
-            columnsToShow = self.__hiddenWeekdayColumns[:]
-            self.__hiddenWeekdayColumns = []
-        else:
-            self.__hiddenWeekdayColumns = columnsToShow = [
-                column
-                for column in self.visibleColumns()
-                if column.name()
-                in [
-                    "monday",
-                    "tuesday",
-                    "wednesday",
-                    "thursday",
-                    "friday",
-                    "saturday",
-                    "sunday",
-                   ]
-            ]
-        for column in columnsToShow:
-            self.showColumn(column, show, refresh=False)
+        """Applique la visibilité des jours sans écraser les préférences."""
+        self._applyModeColumns()
 
     def _showTotalColumns(self, show=True):
-        if show:
-            columnsToShow = self.__hiddenTotalColumns[:]
-            self.__hiddenTotalColumns = []
-        else:
-            self.__hiddenTotalColumns = columnsToShow = [
-                column
-                for column in self.visibleColumns()
-                if column.name().startswith("total")
-            ]
-        for column in columnsToShow:
-            self.showColumn(column, show, refresh=False)
+        """Applique la visibilité des totaux sans écraser les préférences."""
+        self._applyModeColumns()
 
     def getColumnUICommands(self):
         # Create new UI commands every time since the UI commands depend on the
         # aggregation mode
+        """Construit les commandes de colonnes adaptées au mode."""
         columnUICommands = [
             uicommand.ToggleAutoColumnResizing(viewer=self, settings=self.settings),
             None,
@@ -648,19 +491,12 @@ class Effortviewer(
         return columnUICommands
 
     def createCreationToolBarUICommands(self):
-        # if hasattr(self, "presentation"):
-        # Toujours vraie pour une méthode de classe ! Ne protège pas contre une présentation vide !
-        return (
-            uicommand.EffortNew(
-                viewer=self,
-                effortList=self.presentation(),
-                taskList=self.taskFile.tasks(),
-                settings=self.settings,
-            ),
-        )
-        # return None
+        """Utilise la liste métier stable, pas un ancien trieur d'agrégation."""
+        return (uicommand.EffortNew(viewer=self, effortList=self.taskFile.efforts(),
+                                   taskList=self.taskFile.tasks(), settings=self.settings),)
 
     def createActionToolBarUICommands(self):
+        """Construit les actions de démarrage et d’arrêt du suivi."""
         tasks = self.taskFile.tasks()
         return (
             uicommand.EffortStartForEffort(viewer=self, taskList=tasks),
@@ -673,6 +509,7 @@ class Effortviewer(
         # These are instance variables so that the choice can be changed
         # programmatically
         # pylint: disable=W0201
+        """Crée les quatre commandes de mode et d’arrondi."""
         log.debug("Effortviewer.createModeToolBarUICommands : création des commandes avec le viewer %s et les réglages %s", self, self.settings)
         self.aggregationUICommand = uicommand.EffortViewerAggregationChoice(
             viewer=self, settings=self.settings
@@ -701,9 +538,11 @@ class Effortviewer(
         )
 
     def supportsRounding(self):
+        """Indique que la vue propose des options d’arrondi."""
         return True
 
     def getRoundingUICommands(self):
+        """Construit les commandes du menu d’arrondi."""
         return (
                 [uicommand.AlwaysRoundUp(viewer=self, settings=self.settings), None]
                 + [
@@ -724,9 +563,11 @@ class Effortviewer(
         )
 
     def hasModes(self):
+        """Indique que plusieurs modes d’affichage existent."""
         return True
 
     def getModeUICommands(self):
+        """Construit le menu de choix d’agrégation."""
         return [_("Effort aggregation"), None] + [
             uicommand.EffortViewerAggregationOption(
                 menuText=menuText, value=value, viewer=self, settings=self.settings
@@ -737,69 +578,24 @@ class Effortviewer(
             )
         ]
 
-    # Remplacement de la constante wx.TreeItemIcon_Normal par une valeur neutre ou appropriée pour tk (si nécessaire)
-    # Dans de nombreux cas, les viewers basés sur Treeview/Listbox dans Tk ne nécessitent pas cet objet d'état d'icône.
-    def getItemImages(self, index, column=0):  # pylint: disable=W0613
-        # return {wx.TreeItemIcon_Normal: -1} # Ancien code wx
-        return {'normal': -1}  # Hypothèse de remplacement ou retour d'une valeur neutre
-
-    # La classe Effortviewer ne crée jamais d’attribut _items.
-    # Quand VirtualListCtrl.RefreshAllItems() demande une ligne,
-    # Effortviewer.getItemWithIndex() plante avant que les cellules puissent être rendues.
+    def getItemImages(self, item, column=0):
+        """Aucune image de cellule pour cette liste de données."""
+        return {0: -1}
     def getItemCount(self):
         """Retourne le nombre d'efforts actuellement affichés."""
-        # return len(self._items)  # AttributeError: 'Effortviewer' object has no attribute '_items'
         return len(self.presentation())
 
     def getItemWithIndex(self, index):
         """Retourne l'effort affiché à l'index demandé."""
-        # return self._items[index]  # AttributeError: 'Effortviewer' object has no attribute '_items'
         return self.presentation()[index]
-
-    # def getItemText(self, domain_object, column_name):  # Déclaré dans ViewerWithColumns
-    #     return domain_object.get(column_name, "")
-    def getItemText(self, effort, column_name):
-        """Retourne le texte à afficher pour une cellule d'effort."""
-
-        renderers = {
-            "period": self.__renderPeriod,
-            "task": lambda item: item.task().subject(recursive=True),
-            "description": lambda item: item.description(),
-            "categories": self.renderCategories,
-            "timeSpent": self.__renderTimeSpent,
-            "totalTimeSpent": self.__renderTotalTimeSpent,
-            "revenue": self.__renderRevenue,
-            "totalRevenue": self.__renderTotalRevenue,
-            "monday": lambda item: self.__renderTimeSpentOnDay(item, 0),
-            "tuesday": lambda item: self.__renderTimeSpentOnDay(item, 1),
-            "wednesday": lambda item: self.__renderTimeSpentOnDay(item, 2),
-            "thursday": lambda item: self.__renderTimeSpentOnDay(item, 3),
-            "friday": lambda item: self.__renderTimeSpentOnDay(item, 4),
-            "saturday": lambda item: self.__renderTimeSpentOnDay(item, 5),
-            "sunday": lambda item: self.__renderTimeSpentOnDay(item, 6),
-        }
-
-        renderer = renderers.get(column_name)
-
-        if renderer is None:
-            return ""
-
-        try:
-            value = renderer(effort)
-        except Exception:
-            log.exception(
-                "Effortviewer.getItemText : erreur de rendu "
-                "pour la colonne %s et l'effort %r",
-                column_name,
-                effort,
-            )
-            return ""
-
-        return "" if value is None else value
+    def getItemText(self, effort, column=None):
+        """Rend un nom, un indice visible ou un objet Column via le contrat commun."""
+        return super().getItemText(effort, column)
 
     def getItemTooltipData(self, item):
+        """Ajoute le détail des enregistrements à l’infobulle d’un agrégat."""
         result = super().getItemTooltipData(item)
-        if isinstance(item, CompositeEffort) and len(item):
+        if isinstance(item, BaseCompositeEffort) and len(item):
             details = [_("Details:")]
             for theEffort in item:
                 details.append(
@@ -816,27 +612,16 @@ class Effortviewer(
             result.append((None, details))
         return result
 
-    def curselection(self):
-        selection = super().curselection()
-        if self.aggregation != "details":
-            selection = [
-                anEffort
-                for compositeEffort in selection
-                for anEffort in compositeEffort
-            ]
-        return selection
+    def curselection(self, forceUpdate=False):
+        """Retourne les efforts réels, une seule fois, même en mode agrégé."""
+        return self._detailEfforts(super().curselection(forceUpdate=forceUpdate))
 
     def isselected(self, item):
-        """When this viewer is in aggregation mode, L{curselection}
-        returns the actual underlying L{Effort} objects instead of
-        aggregates. This is a problem e.g. when exporting only a
-        selection, since items we're iterating over (aggregates) are
-        never in curselection(). This method is used instead. It just
-        ignores the overridden version of curselection."""
-
+        """Teste les lignes sélectionnées, y compris les agrégats pour l'export."""
         return item in super().curselection()
 
     def __sumTimeSpent(self, efforts):
+        """Additionne les durées réelles et formate la valeur."""
         td = date.TimeDelta()
         for effort in efforts:
             td = td + effort.duration()
@@ -857,42 +642,40 @@ class Effortviewer(
         return sumTimeSpent
 
     def statusMessages(self):
-        status1 = _(
-            "Effort: %d selected, %d visible, %d total. Time spent: %s selected, %s visible, %s total"
-        ) % (
-                      len(self.curselection()),
-                      len(self.presentation()),
-                      len(self.taskFile.efforts()),
-                      self.__sumTimeSpent(self.curselection()),
-                      self.__sumTimeSpent(self.presentation()),
-                      self.__sumTimeSpent(self.taskFile.efforts()),
-                  )
-        status2 = _("Status: %d tracking") % self.presentation().nrBeingTracked()
+        """Compte et additionne les efforts réels sans doubler les lignes Total."""
+        selected = self.curselection()
+        visible = self._detailEfforts(self.presentation())
+        total = self._detailEfforts(self.taskFile.efforts())
+        status1 = _("Effort: %d selected, %d visible, %d total. Time spent: %s selected, %s visible, %s total") % (
+            len(selected), len(visible), len(total), self.__sumTimeSpent(selected),
+            self.__sumTimeSpent(visible), self.__sumTimeSpent(total))
+        status2 = _("Status: %d tracking") % sum(e.isBeingTracked() for e in visible)
         return status1, status2
 
     def newItemDialog(self, *args, **kwargs):
-        selectedTasks = kwargs.get("selectedTasks", [])
-        bitmap = kwargs.get("bitmap", "new")
-        if not selectedTasks:
-            subjectDecoratedTaskList = [
-                (task.subject(recursive=True), task)
-                for task in self.tasksToShowEffortFor()
-            ]
-            subjectDecoratedTaskList.sort()  # Sort by subject
-            selectedTasks = [subjectDecoratedTaskList[0][1]]
-        return super().newItemDialog(selectedTasks, bitmap=bitmap)
+        """Crée un effort pour une tâche disponible, sans accès à une liste vide."""
+        selectedTasks = kwargs.pop("selectedTasks", args[0] if args else ())
+        bitmap = kwargs.pop("bitmap", "new")
+        tasks = list(selectedTasks or self.defaultEffortTasks())
+        if not tasks:
+            return None
+        return super().newItemDialog(tasks, bitmap=bitmap, **kwargs)
 
     def itemEditorClass(self):
+        """Retourne l’éditeur Tkinter des efforts."""
         from taskcoachlib.guitk.dialog.editor import EffortEditor
         return EffortEditor
 
     def newItemCommandClass(self):
+        """Retourne la commande métier de création."""
         return command.NewEffortCommand
 
     def newSubItemCommandClass(self):
-        pass  # efforts are not composite.
+        """Un effort n'a pas de sous-effort."""
+        return None
 
     def deleteItemCommandClass(self):
+        """Retourne la commande métier de suppression."""
         return command.DeleteEffortCommand
 
     # Rendering
@@ -923,40 +706,26 @@ class Effortviewer(
         )
 
     def __hasRepeatedPeriod(self, anEffort):
-        """Return whether the effort has the same period as the previous
-        effort record."""
-        index = self.presentation().index(anEffort)
-        previousEffort = index > 0 and self.presentation()[index - 1] or None
-        if not previousEffort:
+        """Vérifie si la période correspond à la ligne précédente."""
+        try:
+            index = self.presentation().index(anEffort)
+        except ValueError:
             return False
-        if anEffort.getStart() != previousEffort.getStart():
-            # Starts are not equal, so period cannot be repeated
+        if index == 0:
             return False
-        if self.isShowingAggregatedEffort():
-            # Starts and length of period are equal, so period is repeated
-            return True
-        # If we get here, we are in details mode and the starts are equal
-        # Period can only be repeated when the stop times are also equal
-        return anEffort.getStop() == previousEffort.getStop()
+        previousEffort = self.presentation()[index - 1]
+        return (anEffort.getStart() == previousEffort.getStart() and
+                (self.isShowingAggregatedEffort() or anEffort.getStop() == previousEffort.getStop()))
 
     def __renderTimeSpent(self, anEffort):
-        """Return a rendered version of the effort duration."""
-        kwargs = dict()
-        if isinstance(anEffort, BaseCompositeEffort):
-            kwargs["rounding"] = self.__round_precision()
-            kwargs["roundUp"] = self.__always_round_up()
-        duration = anEffort.duration(**kwargs)
-        # Check for aggregation because we never round in details mode
-        if self.isShowingAggregatedEffort():
-            duration = self.__round_duration(duration)
-            showSeconds = self.__show_seconds()
+        """Rend la durée, sans arrondi en détail et sans arrondir deux fois."""
+        if isinstance(anEffort, BaseCompositeEffort) and self.isShowingAggregatedEffort():
+            duration = anEffort.duration(rounding=self.__round_precision(),
+                roundUp=self.__always_round_up(), consolidate=self.__consolidate_efforts_per_task())
         else:
-            showSeconds = True
-        return render.timeSpent(
-            duration,
-            showSeconds=showSeconds,
-            decimal=self.settings.getboolean("feature", "decimaltime"),
-        )
+            duration = anEffort.duration()
+        return render.timeSpent(duration,
+            showSeconds=self.__show_seconds(), decimal=self.settings.getboolean("feature", "decimaltime"))
 
     def __renderTotalTimeSpent(self, anEffort):
         """Return a rendered version of the effort total duration (of
@@ -964,14 +733,6 @@ class Effortviewer(
 
         Rend la durée totale d'un effort agrégé.
         """
-        # # No need to check for aggregation because this method is only used
-        # # in aggregated mode
-        # total_duration = anEffort.duration(
-        #     recursive=True,
-        #     rounding=self.__round_precision(),
-        #     roundUp=self.__always_round_up(),
-        #     consolidate=self.__consolidate_efforts_per_task(),
-        # )
         if isinstance(anEffort, BaseCompositeEffort):
             total_duration = anEffort.duration(
                 recursive=True,
@@ -992,23 +753,13 @@ class Effortviewer(
         )
 
     def __renderTimeSpentOnDay(self, anEffort, dayOffset):
-        """Return a rendered version of the duration of the effort on a
-        specific day."""
-        kwargs = dict()
-        if isinstance(anEffort, BaseCompositeEffort):
-            kwargs["rounding"] = self.__round_precision()
-            kwargs["roundUp"] = self.__always_round_up()
-            kwargs["consolidate"] = self.__consolidate_efforts_per_task()
-        duration = (
-            anEffort.durationDay(dayOffset, **kwargs)
-            if self.aggregation == "week"
-            else date.TimeDelta()
-        )
-        return render.timeSpent(
-            self.__round_duration(duration),
-            showSeconds=self.__show_seconds(),
-            decimal=self.settings.getboolean("feature", "decimaltime"),
-        )
+        """Rend un jour de semaine ; les autres modes n'ont pas de durationDay."""
+        if self.aggregation != "week" or not isinstance(anEffort, BaseCompositeEffort):
+            return ""
+        duration = anEffort.durationDay(dayOffset, rounding=self.__round_precision(),
+            roundUp=self.__always_round_up(), consolidate=self.__consolidate_efforts_per_task())
+        return render.timeSpent(duration, showSeconds=self.__show_seconds(),
+                                decimal=self.settings.getboolean("feature", "decimaltime"))
 
     @staticmethod
     def __renderRevenue(anEffort):
@@ -1017,8 +768,9 @@ class Effortviewer(
 
     @staticmethod
     def __renderTotalRevenue(anEffort):
-        """Return the total revenue of the effort as a monetary value."""
-        return render.monetaryAmount(anEffort.revenue(recursive=True))
+        """Rend le revenu total sans supposer que la ligne est composite."""
+        return render.monetaryAmount(anEffort.revenue(recursive=True) if
+            isinstance(anEffort, BaseCompositeEffort) else anEffort.revenue())
 
     def __round_duration(self, duration):
         """Round a duration with the current precision and direction (i.e.
@@ -1028,9 +780,8 @@ class Effortviewer(
         )
 
     def __show_seconds(self):
-        """Return whether the viewer is showing seconds as part of
-        durations."""
-        return self.__round_precision() == 0
+        """Les détails restent précis à la seconde, même si un arrondi est mémorisé."""
+        return not self.isShowingAggregatedEffort() or self.__round_precision() == 0
 
     def __round_precision(self):
         """Return with what precision the viewer is rounding durations."""
@@ -1046,28 +797,153 @@ class Effortviewer(
             self.settingsSection(), "consolidateeffortspertask"
         )
 
+    def _releaseOwnedSource(self, source):
+        """Libère uniquement une source construite pour ce viewer."""
+        remove = getattr(source, "removeInstance", None)
+        if callable(remove):
+            remove()
+
+    def _flush_refresh(self):
+        """Applique les changements structurels différés au dégel."""
+        if not self._detached and not self.isRefreshSuspended() and self.__pendingRebuild:
+            self._refresh(clear=self.__pendingSourceChange)
+        super()._flush_refresh()
+
+    def _refreshTrackedEffort(self):
+        """Rafraîchit les durées, revenus et statut sans reconstruire le modèle."""
+        self.refresh()
+        if not self.isRefreshSuspended():
+            self.sendViewerStatusEvent()
+
+    def _columnAllowed(self, name):
+        """Détermine si une colonne a un sens dans le mode courant."""
+        return (not name.startswith("total") or self.isShowingAggregatedEffort()) and (
+            name not in WEEKDAYS or self.aggregation == "week")
+
+    def initColumns(self):
+        """Applique les préférences initiales puis les restrictions du mode."""
+        super().initColumns()
+        self._applyModeColumns()
+
+    def _applyModeColumns(self):
+        """Sépare la visibilité temporaire des préférences enregistrées."""
+        section = self.settingsSection()
+        wanted = set(self.settings.getlist(section, "columns"))
+        wanted.update(self.settings.getlist(section, "columnsalwaysvisible"))
+        for column in self.columns():
+            super().showColumn(column, column.name() in wanted and self._columnAllowed(column.name()),
+                               refresh=False, persist=False)
+
+    def showColumn(self, column, show=True, refresh=True, *, persist=True):
+        """Persiste les choix utilisateur sans perdre les colonnes d'autres modes."""
+        column = self._resolve_column(column, visible=False)
+        if not self._columnAllowed(column.name()):
+            return
+        super().showColumn(column, show, refresh=False, persist=False)
+        if persist:
+            section = self.settingsSection()
+            wanted = set(self.settings.getlist(section, "columns"))
+            if self.isVisibleColumn(column):
+                wanted.add(column.name())
+            else:
+                wanted.discard(column.name())
+            self.settings.set(section, "columns", str([c.name() for c in self.columns() if c.name() in wanted]))
+        if refresh:
+            self.refresh()
+
+    @staticmethod
+    def _detailEfforts(items):
+        """Déplie les agrégats, en conservant l'ordre et l'identité des efforts."""
+        result = {}
+        for item in items:
+            for effort in (item if isinstance(item, BaseCompositeEffort) else (item,)):
+                result.setdefault(id(effort), effort)
+        return list(result.values())
+
+    def select(self, items):
+        """Accepte une sélection métier en mode détail ou agrégé."""
+        items = list(items)
+        if self.isShowingAggregatedEffort():
+            identities = {id(item) for item in items}
+            items = [row for row in self.presentation() if id(row) in identities or
+                     (isinstance(row, BaseCompositeEffort) and any(id(e) in identities for e in row))]
+        super().select(items)
+
+    def getSupportedPasteTypes(self):
+        """N'accepte que les efforts dans le presse-papiers."""
+        return (Effort,)
+
+    def pasteItemCommand(self):
+        """Colle les copies sur la tâche locale ou délègue le collage global."""
+        from taskcoachlib.command.clipboard import Clipboard
+        tasks = list(self.tasksToShowEffortFor())
+        items, _source = Clipboard().get()
+        if not items or not all(isinstance(item, Effort) for item in items):
+            return None
+        if tasks:
+            target = min(tasks, key=lambda task: task.subject(recursive=True))
+            return command.AddEffortCommand(None, [target], efforts=[item.copy() for item in items])
+        return super().pasteItemCommand()
+
+    def defaultEffortTasks(self):
+        """Choisit une tâche sélectionnée, locale, ou la première du périmètre."""
+        selected = self.curselection()
+        if selected:
+            return [selected[0].task()]
+        tasks = list(self.tasksToShowEffortFor()) or list(self.domainObjectsToView())
+        return [min(tasks, key=lambda task: task.subject(recursive=True))] if tasks else []
+
+    def editItemDialog(self, items, bitmap, columnName="", items_are_new=False):
+        """Édite les efforts réels, pas les agrégats temporaires."""
+        efforts = self._detailEfforts(items)
+        if not efforts:
+            return None
+        container = self.taskFile.efforts()
+        if any(effort.task() not in self.taskFile.tasks() for effort in efforts):
+            container = self.presentation()
+        return self.itemEditorClass()(self.winfo_toplevel(), efforts, self.settings,
+                                      container, self.taskFile, bitmap=bitmap,
+                                      columnName=columnName, items_are_new=items_are_new)
+
+    def newItemCommand(self, *args, **kwargs):
+        """La création agit sur les tâches via une collection métier stable."""
+        return self.newItemCommandClass()(self.taskFile.efforts(), *args, **kwargs)
+
 
 class EffortViewerForSelectedTasks(Effortviewer):
+    """Vue des efforts liée à la sélection du dernier visualiseur de tâches."""
+
     defaultTitle = _("Effort for selected task(s)")
 
     def __init__(self, *args, **kwargs):
+        """Observe le dernier viewer de tâches actif après construction réussie."""
         kwargs.setdefault("settingsSection", "effortviewerforselectedtasks")
-        log.debug(f"EffortViewerForSelectedTasks.__init__ : initialisation avec args={args} et kwargs={kwargs}.")
         self.__viewerContainer = kwargs.pop("viewerContainer")
-        self.__currentTaskViewer = (
-            self.__viewerContainer.activeViewer()
-            if self.__viewerContainer.activeViewer().isShowingTasks()
-            else None
-        )
-        pub.subscribe(self.onTaskSelectionChanged, "all.viewer.status")
+        active = self.__viewerContainer.activeViewer()
+        self.__currentTaskViewer = active if active is not None and active.isShowingTasks() else None
+        self.__taskSelection = self._readTaskSelection()
         super().__init__(*args, **kwargs)
+        self._subscribe(self.onTaskSelectionChanged, "all.viewer.status")
 
     def tasksToShowEffortFor(self):
-        if self.__currentTaskViewer is not None:
-            return domain.task.TaskList(self.__currentTaskViewer.curselection())
-        return []
+        """Retourne une copie du périmètre sélectionné, sans TaskList éphémère."""
+        return list(self.__taskSelection)
 
     def onTaskSelectionChanged(self, viewer):
-        if viewer.isShowingTasks():
-            self.__currentTaskViewer = viewer
+        """Ne reconstruit pas lors d'une simple notification de statut inchangé."""
+        if self._detached or not viewer.isShowingTasks():
+            return
+        self.__currentTaskViewer = viewer
+        selected = self._readTaskSelection()
+        if {id(task) for task in selected} != {id(task) for task in self.__taskSelection}:
+            self.__taskSelection = selected
             self._refresh(clear=True)
+
+    def _readTaskSelection(self):
+        """Lit la sélection du dernier viewer de tâches connu."""
+        viewer = self.__currentTaskViewer
+        return tuple(viewer.curselection()) if viewer is not None else ()
+
+
+# Compatibilité avec les imports historiques wx et Tkinter.
+EffortViewer = Effortviewer

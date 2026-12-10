@@ -3214,6 +3214,8 @@ class TaskPopupMenu(Menu):
 # Mise en œuvre
 # Voici une façon possible d'implémenter la gestion de l'état coché/décoché en utilisant des variables de contrôle Tkinter :
 class EffortPopupMenu(Menu):
+    """Menu contextuel des efforts : seules des commandes métier réelles."""
+
     def __init__(self, parent, tasks, efforts, settings, effortViewer):
         # def __init__(self, parent, parent_window, tasks, efforts, settings, effortViewer):
         log.info("Création du menu Popup Effort.")
@@ -3227,12 +3229,12 @@ class EffortPopupMenu(Menu):
         self.efforts = efforts
         self.settings = settings
         self.effortViewer = effortViewer
-        self.effort_start_var = (
-            tk.BooleanVar(master=parent.winfo_toplevel(), value=False)
-        )  # Variable de contrôle pour EffortStart
-        self.effort_stop_var = (
-            tk.BooleanVar(master=parent.winfo_toplevel(), value=False)
-        )  # Variable de contrôle pour EffortStop
+        # self.effort_start_var = (
+        #     tk.BooleanVar(master=parent.winfo_toplevel(), value=False)
+        # )  # Variable de contrôle pour EffortStart
+        # self.effort_stop_var = (
+        #     tk.BooleanVar(master=parent.winfo_toplevel(), value=False)
+        # )  # Variable de contrôle pour EffortStop
         self.appendUICommands(
             uicommand.EditCut(viewer=effortViewer),
             uicommand.EditCopy(viewer=effortViewer),
@@ -3254,7 +3256,7 @@ class EffortPopupMenu(Menu):
                 viewer=effortViewer, effortList=efforts, taskList=tasks
             ),
         )
-        self.add_commands()
+        # self.add_commands()
         log.info("EffortPopupMenu : Menu Popup Effort créé !")
 
     def add_commands(self):
@@ -3525,9 +3527,11 @@ class EffortViewerColumnPopupMenu(
     """Column header popup menu."""
 
     def registerForMenuUpdate(self):
-        pub.subscribe(self.onChangeAggregation, "effortviewer.aggregation")
+        # pub.subscribe(self.onChangeAggregation, "effortviewer.aggregation")
+        super().registerForMenuUpdate()
 
     def onChangeAggregation(self):
+        """Compatibilité avec les anciens appels explicites à onUpdateMenu() dans EffortViewer."""
         # self.onUpdateMenu(None, None)
         self.onUpdateMenu()
 
