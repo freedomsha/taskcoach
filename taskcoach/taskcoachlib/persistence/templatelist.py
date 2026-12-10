@@ -147,6 +147,102 @@ class TemplateList(object):
                 pass
         return filenames
 
+    def replaceTemplates(self, roots):
+        """Save an edited list without creating or deleting files before OK.
+
+        Prepare all XML and the index first; restore replaced files if a
+        publication fails. Existing templates retain their filenames. This is
+        not a multi-process transaction or a power-loss recovery protocol.
+        """
+        import uuid
+
+        roots = list(roots)
+        if len({id(task) for task in roots}) != len(roots):
+            raise ValueError("Duplicate template roots")
+        if self._toDelete:
+            raise RuntimeError("Pending legacy template deletions")
+        old_entries = list(self._templates)
+        old_names = [name for _, name in old_entries]
+        # The reader logs and skips unreadable files. Never silently remove
+        # such files from the index, or overwrite a changed index.
+        if self._templateFilenames() != old_names:
+            raise RuntimeError("Unreadable templates or changed template list")
+        if any(os.path.basename(name) != name or not name.endswith(".tsktmpl")
+               for name in old_names):
+            raise ValueError("Invalid template filename")
+        if len(set(old_names)) != len(old_names):
+            raise ValueError("Duplicate template filenames")
+        os.makedirs(self._path, exist_ok=True)
+        names_by_id = {id(task): name for task, name in old_entries}
+        entries = []
+        for task in roots:
+            name = names_by_id.get(id(task))
+            if name is None:
+                while True:
+                    name = uuid.uuid4().hex + ".tsktmpl"
+                    if not os.path.lexists(os.path.join(self._path, name)):
+                        break
+            entries.append((task, name))
+        stage = tempfile.mkdtemp(prefix=".templates-", dir=self._path)
+        prepared = os.path.join(stage, "new")
+        backups = os.path.join(stage, "old")
+        replaced = []
+        keep_recovery = False
+        try:
+            os.mkdir(prepared)
+            os.mkdir(backups)
+            for task, name in entries:
+                with open(os.path.join(prepared, name), "wb") as stream:
+                    TemplateXMLWriter(stream).write(task)
+            with open(os.path.join(prepared, "list.pickle"), "wb") as stream:
+                pickle.dump([name for _, name in entries], stream)
+            # Back up before replacing any existing XML.
+            for _, name in entries:
+                target = os.path.join(self._path, name)
+                if os.path.lexists(target):
+                    shutil.copy2(target, os.path.join(backups, name))
+            try:
+                for _, name in entries:
+                    os.replace(os.path.join(prepared, name),
+                               os.path.join(self._path, name))
+                    replaced.append(name)
+                # The index is the final publication step. Deleted files have
+                # not yet been touched, so rollback can restore the old list.
+                os.replace(os.path.join(prepared, "list.pickle"),
+                           os.path.join(self._path, "list.pickle"))
+            except Exception:
+                for name in reversed(replaced):
+                    target = os.path.join(self._path, name)
+                    backup = os.path.join(backups, name)
+                    try:
+                        if os.path.exists(backup):
+                            os.replace(backup, target)
+                        else:
+                            os.remove(target)
+                    except OSError:
+                        keep_recovery = True
+                        log.exception("Template rollback failed; recovery in %s", stage)
+                raise
+            self._templates = entries
+            new_names = {name for _, name in entries}
+            for name in set(old_names) - new_names:
+                try:
+                    os.remove(os.path.join(self._path, name))
+                except OSError:
+                    # The committed index no longer references this file.
+                    log.exception("Could not remove obsolete template %s", name)
+        finally:
+            if not keep_recovery:
+                try:
+                    shutil.rmtree(stage)
+                except OSError:
+                    log.exception("Could not remove template staging directory %s", stage)
+        # A listener error must not cause the dialog to undo a committed save.
+        try:
+            pub.sendMessage("templates.saved")
+        except Exception:
+            log.exception("Templates saved, but menu refresh failed")
+
     def save(self):
         # # pickle.dump([name for task, name in self._templates], file(os.path.join(self._path, "list.pickle"), "wb"))
         # pickle.dump(

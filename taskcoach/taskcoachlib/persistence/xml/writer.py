@@ -701,7 +701,7 @@ class XMLWriter(object):
         # log.debug(f"XMLWriter.write : tree_str = {tree_str}")
         # print(f"XMLWriter.write : tree_str = {tree_str}")
         # log.debug(f"XMLWriter.write : Écriture du fichier {self.__fd.name}.")
-        print(f"XMLWriter.write : Écriture du fichier {self.__fd.name}.")
+        log.debug(f"XMLWriter.write : Écriture du fichier {self.__fd}.")  # Un buffer n'a pas de name !
         # AttributeError: '_io.StringIO' object has no attribute 'name'
         # self.__fd.write(pi_content + tree_str)
         # Ave PIElementTree, on peut écrire directement l'arbre avec l'instruction de traitement, sans avoir à concaténer les chaînes manuellement :
@@ -1661,10 +1661,12 @@ class TemplateXMLWriter(XMLWriter):
         - `taskNode` : Génère un nœud XML pour une tâche avec des attributs spécifiques aux modèles.
     """
 
-    # def write(self, tsk):  # pylint: disable=W0221 # Méthode de XMLWrite avec signature différente -> à changer !?
-    def write(self, tsk, categoryContainer, noteContainer, syncMLConfig, guid):
-        # def write(self, tsk, categoryContainer=None,
-        #           noteContainer=None, syncMLConfig=None, guid=None):
+    # # def write(self, tsk):  # pylint: disable=W0221 # Méthode de XMLWrite avec signature différente -> à changer !?
+    # def write(self, tsk, categoryContainer, noteContainer, syncMLConfig, guid):
+    #     # def write(self, tsk, categoryContainer=None,
+    #     #           noteContainer=None, syncMLConfig=None, guid=None):
+    def write(self, tsk, categoryContainer=None, noteContainer=None,
+              syncMLConfig=None, guid=None):
         """
         Sérialise une tâche en tant que modèle XML.
 
@@ -1698,41 +1700,65 @@ class TemplateXMLWriter(XMLWriter):
         log.debug(
             f"TemplateXMLWriter.taskNode : Génération d'un noeud avec parentNode={parentNode} et task={tsk}."
         )
-        node = super().taskNode(parentNode, tsk)
+        # node = super().taskNode(parentNode, tsk)
+        node = super().taskNode(parentNode, tsk, *args)
 
-        for name, getter in [
+        # for name, getter in [
+        for name, getter in (
             ("plannedstartdate", "plannedStartDateTime"),
             ("duedate", "dueDateTime"),
             ("completiondate", "completionDateTime"),
             ("reminder", "reminder"),
-        ]:
+        ):
+            template_name = name + "tmpl"
             # if hasattr(tsk, name + "tmpl"):
-            #     value = getattr(tsk, name + "tmpl") or None
-            # else:
-            log.debug(
-                f"TemplateXMLWrite.taskNode : Pour name={name} et getter={getter}"
-            )
-            dateTime = getattr(tsk, getter)()
-            log.debug(f"TemplateXMLWrite.taskNode : dateTime = {dateTime}")
-            # Si on récupère un objet Attribute, on prend sa valeur
-            if hasattr(dateTime, "value"):
-                dateTime = dateTime.value()
+            if hasattr(tsk, template_name):
+                # value = getattr(tsk, name + "tmpl") or None
+                # None est un choix explicite : ne pas recréer une date relative
+                # à partir de la date absolue calculée lors du chargement.
+                value = getattr(tsk, template_name)
                 log.debug(
-                    f"TemplateXMLWriter.taskNode : Récupération de l'attribut dateTime.value : dateTime = {dateTime}."
+                    f"TemplateXMLWrite.taskNode : Pour name={name} et getter={getter}, value={value}."
                 )
-            if dateTime not in (None, date.DateTime()):
-                log.debug(
-                    f"dateTime {dateTime} n'est ni None, ni {date.DateTime()}."
-                )
-                delta = dateTime - date.Now()
-                minutes = delta.days * 24 * 60 + round(delta.seconds / 60)
-                # minutes = delta.days * 24 * 60 + (delta.seconds // 60)
-                if minutes < 0:
-                    # value = "%d minutes ago" % -minutes
-                    value = f"{-minutes:d} minutes ago"
+            else:
+                # Export d'une tâche ordinaire comme modèle.
+                # dateTime = getattr(tsk, getter)()
+                date_time = getattr(tsk, getter)()
+                log.debug(f"TemplateXMLWrite.taskNode : dateTime = {dateTime}")
+                # Si on récupère un objet Attribute, on prend sa valeur
+                # if hasattr(dateTime, "value"):
+                if hasattr(date_time, "value"):
+                    # dateTime = dateTime.value()
+                    date_time = date_time.value()
+                    log.debug(
+                        f"TemplateXMLWriter.taskNode : Récupération de l'attribut dateTime.value : dateTime = {dateTime}."
+                    )
+                if date_time in (None, date.DateTime()):
+                    value = None
+                # if dateTime not in (None, date.DateTime()):
                 else:
+                    log.debug(
+                        f"dateTime {dateTime} n'est ni None, ni {date.DateTime()}."
+                    )
                     # value = "%d minutes from now" % minutes
                     value = f"{minutes:d} minutes from now"
+                    # delta = dateTime - date.Now()
+                    delta = date_time - date.Now()
+                    # minutes = delta.days * 24 * 60 + (delta.seconds // 60)
+                    minutes = delta.days * 24 * 60 + round(delta.seconds / 60)
+                    # if minutes < 0:
+                    #     # value = "%d minutes ago" % -minutes
+                    #     value = f"{-minutes:d} minutes ago"
+                    value = (f"{-minutes:d} minutes ago" if minutes < 0
+                             else f"{minutes:d} minutes from Now")
+            # Un modèle stocke les expressions, pas les dates calculées.
+            node.attrib.pop(name, None)
+            if name == "plannedstartdate":
+                node.attrib.pop("startdate", None)
+            if name == "reminder":
+                node.attrib.pop("reminderBeforeSnooze", None)
+            if value:
+                node.attrib[template_name] = str(value)
             else:
                 value = None
 
@@ -1741,6 +1767,7 @@ class TemplateXMLWriter(XMLWriter):
             if name in node.attrib:
 
                 del node.attrib[name]
+                node.attrib.pop(template_name, None)
         # else:
         #     # node.attrib[name + "tmpl"] = value
         #     node.attrib[name] = value

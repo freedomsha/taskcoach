@@ -1,0 +1,268 @@
+--- a/taskcoach/taskcoachlib/persistence/xml/reader.py
++++ b/taskcoach/taskcoachlib/persistence/xml/reader.py
+@@ -1422,4 +1422,4 @@
+                 f"XMLReader.__parse_task_nodes : Parse le noeud {task_to_parse.tag} d'attributs {task_to_parse.attrib}."
+             )
+-            task_parsed = self.__parse_task_node(task_to_parse)
++            task_parsed = self._parse_task_node(task_to_parse)
+             # log.debug(f"XMLReader.__parse_task_nodes : 🔍 Tâche créée : {task_parsed.id()} | Instance mémoire : {id(task_parsed)}")
+@@ -3072,2 +3072,2 @@
+-    def __parse_task_node(self, task_node):
++    def _parse_task_node(self, task_node):
+         """Analyser récursivement le nœud et renvoyer une instance de tâche.
+@@ -4184,3 +4184,3 @@
+-    def __parse_task_node(self, task_node):
++    def _parse_task_node(self, task_node):
+         """
+-        * Surcharge la méthode `__parse_task_node` de la classe parente pour gérer les modèles.
++        * Surcharge la méthode `_parse_task_node` de la classe parente pour gérer les modèles.
+@@ -4222,3 +4222,9 @@
+-                task_node.attrib[new_name] = str(
+-                    nlTimeExpression.parseString(value).calculatedTime
++                # Jusqu'à la version 33, XMLReader lit encore startdate.
++                date_name = (
++                    "startdate"
++                    if new_name == "plannedstartdate" and self.tskversion() <= 33
++                    else new_name
+                 )
++                task_node.attrib[date_name] = str(
++                    nlTimeExpression.parseString(value, parseAll=True).calculatedTime
++                )
+@@ -4231,4 +4237,4 @@
+-        parsed_task = super().__parse_task_node(task_node)
++        parsed_task = super()._parse_task_node(task_node)
+         for name, value in list(attrs.items()):
+             # setattr(parsed_task, name + "tmpl", value)
+             setattr(parsed_task, f"{name}tmpl", value)
+@@ -4262,4 +4268,43 @@
+-        # Not a built in template:
+-        new_datetime = eval(expr, date.__dict__)
+-        # new_datetime = safe_eval_date_expr(expr, date.__dict__)
++        # Restrict legacy expressions to date arithmetic. Imported XML must
++        # never be able to execute arbitrary Python code.
++        import ast
++
++        if len(expr) > 1024:
++            raise ValueError("Legacy date expression too long")
++        functions = {name: getattr(date, name) for name in
++                     ("Now", "Today", "Tomorrow", "DateTime", "TimeDelta")}
++        constants = {"oneDay": date.ONE_DAY, "ONE_DAY": date.ONE_DAY}
++
++        def number(node):
++            if isinstance(node, ast.Constant) and type(node.value) in (int, float):
++                return node.value
++            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
++                value = number(node.operand)
++                return -value if isinstance(node.op, ast.USub) else value
++            raise ValueError("Expected numeric date argument")
++
++        def evaluate(node, depth=0):
++            if depth > 16:
++                raise ValueError("Legacy date expression too complex")
++            if isinstance(node, ast.Name) and node.id in constants:
++                return constants[node.id]
++            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
++                left = evaluate(node.left, depth + 1)
++                right = evaluate(node.right, depth + 1)
++                return left + right if isinstance(node.op, ast.Add) else left - right
++            if isinstance(node, ast.Call):
++                if isinstance(node.func, ast.Name) and node.func.id in functions:
++                    if any(kw.arg is None for kw in node.keywords):
++                        raise ValueError("Unsupported legacy date arguments")
++                    return functions[node.func.id](
++                        *(number(arg) for arg in node.args),
++                        **{kw.arg: number(kw.value) for kw in node.keywords},
++                    )
++                if (isinstance(node.func, ast.Attribute)
++                        and node.func.attr in ("startOfDay", "endOfDay")
++                        and not node.args and not node.keywords):
++                    return getattr(evaluate(node.func.value, depth + 1), node.func.attr)()
++            raise ValueError("Unsupported legacy date expression")
++
++        new_datetime = evaluate(ast.parse(expr, mode="eval").body)
+         if isinstance(new_datetime, date.date.RealDate):
+--- a/taskcoach/taskcoachlib/persistence/xml/writer.py
++++ b/taskcoach/taskcoachlib/persistence/xml/writer.py
+@@ -1664,4 +1664,2 @@
+-    # def write(self, tsk):  # pylint: disable=W0221 # Méthode de XMLWrite avec signature différente -> à changer !?
+-    def write(self, tsk, categoryContainer, noteContainer, syncMLConfig, guid):
+-        # def write(self, tsk, categoryContainer=None,
+-        #           noteContainer=None, syncMLConfig=None, guid=None):
++    def write(self, tsk, categoryContainer=None, noteContainer=None,
++              syncMLConfig=None, guid=None):
+@@ -1701,46 +1699,36 @@
+-        node = super().taskNode(parentNode, tsk)
++        node = super().taskNode(parentNode, tsk, *args)
+ 
+-        for name, getter in [
++        for name, getter in (
+             ("plannedstartdate", "plannedStartDateTime"),
+             ("duedate", "dueDateTime"),
+             ("completiondate", "completionDateTime"),
+             ("reminder", "reminder"),
+-        ]:
+-            # if hasattr(tsk, name + "tmpl"):
+-            #     value = getattr(tsk, name + "tmpl") or None
+-            # else:
+-            log.debug(
+-                f"TemplateXMLWrite.taskNode : Pour name={name} et getter={getter}"
+-            )
+-            dateTime = getattr(tsk, getter)()
+-            log.debug(f"TemplateXMLWrite.taskNode : dateTime = {dateTime}")
+-            # Si on récupère un objet Attribute, on prend sa valeur
+-            if hasattr(dateTime, "value"):
+-                dateTime = dateTime.value()
+-                log.debug(
+-                    f"TemplateXMLWriter.taskNode : Récupération de l'attribut dateTime.value : dateTime = {dateTime}."
+-                )
+-            if dateTime not in (None, date.DateTime()):
+-                log.debug(f"dateTime {dateTime} n'est ni None, ni {date.DateTime()}.")
+-                delta = dateTime - date.Now()
+-                minutes = delta.days * 24 * 60 + round(delta.seconds / 60)
+-                # minutes = delta.days * 24 * 60 + (delta.seconds // 60)
+-                if minutes < 0:
+-                    # value = "%d minutes ago" % -minutes
+-                    value = f"{-minutes:d} minutes ago"
++        ):
++            template_name = name + "tmpl"
++            if hasattr(tsk, template_name):
++                # None est un choix explicite : ne pas recréer une date relative
++                # à partir de la date absolue calculée lors du chargement.
++                value = getattr(tsk, template_name)
++            else:
++                # Export d'une tâche ordinaire comme modèle.
++                date_time = getattr(tsk, getter)()
++                if hasattr(date_time, "value"):
++                    date_time = date_time.value()
++                if date_time in (None, date.DateTime()):
++                    value = None
+                 else:
+-                    # value = "%d minutes from now" % minutes
+-                    value = f"{minutes:d} minutes from now"
++                    delta = date_time - date.Now()
++                    minutes = delta.days * 24 * 60 + round(delta.seconds / 60)
++                    value = (f"{-minutes:d} minutes ago" if minutes < 0
++                             else f"{minutes:d} minutes from Now")
++            # Un modèle stocke les expressions, pas les dates calculées.
++            node.attrib.pop(name, None)
++            if name == "plannedstartdate":
++                node.attrib.pop("startdate", None)
++            if name == "reminder":
++                node.attrib.pop("reminderBeforeSnooze", None)
++            if value:
++                node.attrib[template_name] = str(value)
+             else:
+-                value = None
+-
+-        if value is None:
+-            log.debug("value est None.")
+-            if name in node.attrib:
+-
+-                del node.attrib[name]
+-        # else:
+-        #     # node.attrib[name + "tmpl"] = value
+-        #     node.attrib[name] = value
+-        log.debug(f"TemplateXMLWriter.taskNode: Renvoie node={node} !")
++                node.attrib.pop(template_name, None)
+         return node
+--- a/taskcoach/taskcoachlib/persistence/templatelist.py
++++ b/taskcoach/taskcoachlib/persistence/templatelist.py
+@@ -150,2 +150,98 @@
++    def replaceTemplates(self, roots):
++        """Save an edited list without creating or deleting files before OK.
++
++        Prepare all XML and the index first; restore replaced files if a
++        publication fails. Existing templates retain their filenames. This is
++        not a multi-process transaction or a power-loss recovery protocol.
++        """
++        import uuid
++
++        roots = list(roots)
++        if len({id(task) for task in roots}) != len(roots):
++            raise ValueError("Duplicate template roots")
++        if self._toDelete:
++            raise RuntimeError("Pending legacy template deletions")
++        old_entries = list(self._templates)
++        old_names = [name for _, name in old_entries]
++        # The reader logs and skips unreadable files. Never silently remove
++        # such files from the index, or overwrite a changed index.
++        if self._templateFilenames() != old_names:
++            raise RuntimeError("Unreadable templates or changed template list")
++        if any(os.path.basename(name) != name or not name.endswith(".tsktmpl")
++               for name in old_names):
++            raise ValueError("Invalid template filename")
++        if len(set(old_names)) != len(old_names):
++            raise ValueError("Duplicate template filenames")
++        os.makedirs(self._path, exist_ok=True)
++        names_by_id = {id(task): name for task, name in old_entries}
++        entries = []
++        for task in roots:
++            name = names_by_id.get(id(task))
++            if name is None:
++                while True:
++                    name = uuid.uuid4().hex + ".tsktmpl"
++                    if not os.path.lexists(os.path.join(self._path, name)):
++                        break
++            entries.append((task, name))
++        stage = tempfile.mkdtemp(prefix=".templates-", dir=self._path)
++        prepared = os.path.join(stage, "new")
++        backups = os.path.join(stage, "old")
++        replaced = []
++        keep_recovery = False
++        try:
++            os.mkdir(prepared)
++            os.mkdir(backups)
++            for task, name in entries:
++                with open(os.path.join(prepared, name), "wb") as stream:
++                    TemplateXMLWriter(stream).write(task)
++            with open(os.path.join(prepared, "list.pickle"), "wb") as stream:
++                pickle.dump([name for _, name in entries], stream)
++            # Back up before replacing any existing XML.
++            for _, name in entries:
++                target = os.path.join(self._path, name)
++                if os.path.lexists(target):
++                    shutil.copy2(target, os.path.join(backups, name))
++            try:
++                for _, name in entries:
++                    os.replace(os.path.join(prepared, name),
++                               os.path.join(self._path, name))
++                    replaced.append(name)
++                # The index is the final publication step. Deleted files have
++                # not yet been touched, so rollback can restore the old list.
++                os.replace(os.path.join(prepared, "list.pickle"),
++                           os.path.join(self._path, "list.pickle"))
++            except Exception:
++                for name in reversed(replaced):
++                    target = os.path.join(self._path, name)
++                    backup = os.path.join(backups, name)
++                    try:
++                        if os.path.exists(backup):
++                            os.replace(backup, target)
++                        else:
++                            os.remove(target)
++                    except OSError:
++                        keep_recovery = True
++                        log.exception("Template rollback failed; recovery in %s", stage)
++                raise
++            self._templates = entries
++            new_names = {name for _, name in entries}
++            for name in set(old_names) - new_names:
++                try:
++                    os.remove(os.path.join(self._path, name))
++                except OSError:
++                    # The committed index no longer references this file.
++                    log.exception("Could not remove obsolete template %s", name)
++        finally:
++            if not keep_recovery:
++                try:
++                    shutil.rmtree(stage)
++                except OSError:
++                    log.exception("Could not remove template staging directory %s", stage)
++        # A listener error must not cause the dialog to undo a committed save.
++        try:
++            pub.sendMessage("templates.saved")
++        except Exception:
++            log.exception("Templates saved, but menu refresh failed")
++
+     def save(self):
+         # # pickle.dump([name for task, name in self._templates], file(os.path.join(self._path, "list.pickle"), "wb"))

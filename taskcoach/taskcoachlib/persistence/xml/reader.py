@@ -1421,7 +1421,8 @@ class XMLReader(object):  # nouvelle classe
                 # print(
                 f"XMLReader.__parse_task_nodes : Parse le noeud {task_to_parse.tag} d'attributs {task_to_parse.attrib}."
             )
-            task_parsed = self.__parse_task_node(task_to_parse)
+            # task_parsed = self.__parse_task_node(task_to_parse)
+            task_parsed = self._parse_task_node(task_to_parse)
             # log.debug(f"XMLReader.__parse_task_nodes : 🔍 Tâche créée : {task_parsed.id()} | Instance mémoire : {id(task_parsed)}")
             # for subchild in task_parsed.children():
             #     log.debug(f"XMLReader.__perse_task_nodes : 🔍 Enfant : {subchild.id()} | Instance mémoire : {id(subchild)}")
@@ -3069,7 +3070,8 @@ class XMLReader(object):  # nouvelle classe
         )
         return category_mapping  # Retour du dictionnaire final
 
-    def __parse_task_node(self, task_node):
+    # def __parse_task_node(self, task_node):
+    def _parse_task_node(self, task_node):
         """Analyser récursivement le nœud et renvoyer une instance de tâche.
 
         * Parse un nœud XML de tâche et retourne une instance de `task.Task`.
@@ -4181,9 +4183,10 @@ class TemplateXMLReader(XMLReader):
         )
         return to_return
 
-    def __parse_task_node(self, task_node):
+    # def __parse_task_node(self, task_node):
+    def _parse_task_node(self, task_node):
         """
-        * Surcharge la méthode `__parse_task_node` de la classe parente pour gérer les modèles.
+        * Surcharge la méthode `_parse_task_node` de la classe parente pour gérer les modèles.
         * Stocke les valeurs des attributs de date et heure dans des attributs dédiés (`<attribut>tmpl`).
         * Traduit l'attribut `subject` à l'aide de `translate`.
         * Appelle la méthode `__parse_task_node` de la classe parente pour parser les autres attributs.
@@ -4219,8 +4222,16 @@ class TemplateXMLReader(XMLReader):
                 else:
                     value = task_node.attrib[template_name]
                 attrs[new_name] = value
-                task_node.attrib[new_name] = str(
-                    nlTimeExpression.parseString(value).calculatedTime
+                # task_node.attrib[new_name] = str(
+                #     nlTimeExpression.parseString(value).calculatedTime
+                # Jusqu'à la version 33, XMLReader lit encore startdate.
+                date_name = (
+                    "startdate"
+                    if new_name == "plannedstartdate" and self.tskversion() <= 33
+                    else new_name
+                )
+                task_node.attrib[date_name] = str(
+                    nlTimeExpression.parseString(value, parseAll=True).calculatedTime
                 )
             elif new_name not in attrs:
                 attrs[new_name] = None
@@ -4228,7 +4239,8 @@ class TemplateXMLReader(XMLReader):
             task_node.attrib["subject"] = translate(
                 task_node.attrib["subject"]
             )
-        parsed_task = super().__parse_task_node(task_node)
+        # parsed_task = super().__parse_task_node(task_node)
+        parsed_task = super()._parse_task_node(task_node)
         for name, value in list(attrs.items()):
             # setattr(parsed_task, name + "tmpl", value)
             setattr(parsed_task, f"{name}tmpl", value)
@@ -4259,9 +4271,51 @@ class TemplateXMLReader(XMLReader):
         }
         if expr in built_in_templates:
             return built_in_templates[expr]
-        # Not a built in template:
-        new_datetime = eval(expr, date.__dict__)
-        # new_datetime = safe_eval_date_expr(expr, date.__dict__)
+        # # Not a built in template:
+        # new_datetime = eval(expr, date.__dict__)
+        # # new_datetime = safe_eval_date_expr(expr, date.__dict__)
+        # Restrict legacy expressions to date arithmetic. Imported XML must
+        # never be able to execute arbitrary Python code.
+        import ast
+
+        if len(expr) > 1024:
+            raise ValueError("Legacy date expression too long")
+        functions = {name: getattr(date, name) for name in
+                     ("Now", "Today", "Tomorrow", "DateTime", "TimeDelta")}
+        constants = {"oneDay": date.ONE_DAY, "ONE_DAY": date.ONE_DAY}
+
+        def number(node):
+            if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+                return node.value
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                value = number(node.operand)
+                return -value if isinstance(node.op, ast.USub) else value
+            raise ValueError("Expected numeric date argument")
+
+        def evaluate(node, depth=0):
+            if depth > 16:
+                raise ValueError("Legacy date expression too complex")
+            if isinstance(node, ast.Name) and node.id in constants:
+                return constants[node.id]
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+                left = evaluate(node.left, depth + 1)
+                right = evaluate(node.right, depth + 1)
+                return left + right if isinstance(node.op, ast.Add) else left - right
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Name) and node.func.id in functions:
+                    if any(kw.arg is None for kw in node.keywords):
+                        raise ValueError("Unsupported legacy date arguments")
+                    return functions[node.func.id](
+                        *(number(arg) for arg in node.args),
+                        **{kw.arg: number(kw.value) for kw in node.keywords},
+                    )
+                if (isinstance(node.func, ast.Attribute)
+                        and node.func.attr in ("startOfDay", "endOfDay")
+                        and not node.args and not node.keywords):
+                    return getattr(evaluate(node.func.value, depth + 1), node.func.attr)()
+            raise ValueError("Unsupported legacy date expression")
+
+        new_datetime = evaluate(ast.parse(expr, mode="eval").body)
         if isinstance(new_datetime, date.date.RealDate):
             new_datetime = date.DateTime(
                 new_datetime.year, new_datetime.month, new_datetime.day
