@@ -330,9 +330,10 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         self.__calFormat = self.CAL_WEEKLY
         self.__hdrFormat = self.HDR_DATE
         self.__drawNow = True
-        self.__adapter = parent
+        # self.__adapter = parent
+        self.__adapter = kwargs.pop('adapter', parent)
 
-        self.getItemTooltipData = parent.getItemTooltipData
+        self.getItemTooltipData = self.__adapter.getItemTooltipData
         super().__init__(parent, **kwargs)
         # Initialisation du mixin tooltip et de SimpleToolTip
         tooltiptk.ToolTipMixin.__init__(self, **kwargs)
@@ -594,8 +595,11 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         return self.__adapter.getRootItems()
 
     def GetChildren(self, task):
-        """Retourne les enfants d'une tâche."""
-        return self.__adapter.children(task)
+        """Retourne les enfants filtrés d'une tâche,
+        pas le dictionnaire children de Tk.
+        """
+        # return self.__adapter.children(task)
+        return self.__adapter.get_tree_children(task)
 
     def GetStart(self, task):
         """Retourne la date de début d'une tâche."""
@@ -614,14 +618,15 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         return self.__adapter.getItemText(task)
 
     def GetBackgroundColor(self, task):
-        """Retourne la couleur de fond d'une tâche."""
-        color = task.backgroundColor(True)
-        return color if color else "white"
+        """Retourne une couleur de fond Tk valide pour une tâche."""
+        color = task.backgroundColor(recursive=True)
+        # return color if color else "white"
+        return self.__adapter.to_tk_color(color) or 'white'
 
     def GetForegroundColor(self, task):
-        """Retourne la couleur de texte d'une tâche."""
-        color = task.foregroundColor(True)
-        return color if color else "black"
+        """Retourne une couleur Tk valide."""
+        color = task.foregroundColor(recursive=True)
+        return self.__adapter.to_tk_color(color) or 'black'
 
     def GetProgress(self, task):
         """Retourne la progression d'une tâche."""

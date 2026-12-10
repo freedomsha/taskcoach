@@ -245,6 +245,7 @@ class HierarchicalCalendarConfigDialog(tk.Toplevel):
         """
         Gère le clic sur le bouton OK. Valide les paramètres et ferme la boîte de dialogue.
         """
+        self.result = False
         try:
             # Enregistrer les paramètres
             # self._settings.set(self._settingsSection, 'calendarformat', str(self._spanType.get()))
@@ -265,9 +266,10 @@ class HierarchicalCalendarConfigDialog(tk.Toplevel):
             rgb_color = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
             self._settings.set(self._settings_section, 'todaycolor', f"{rgb_color[0]},{rgb_color[1]},{rgb_color[2]}")
 
-            # Sauvegarder les modifications dans le fichier
-            with open('config.ini', 'w') as configfile:
-                self._settings.write(configfile)
+            # # Sauvegarder les modifications dans le fichier
+            # with open('config.ini', 'w') as configfile:
+            #     self._settings.write(configfile)
+            self.result = True
 
         except Exception as e:
             print(f"Erreur lors de la sauvegarde : {e}")

@@ -496,8 +496,11 @@ class TimeLineCanvas(tk.Canvas):
         min_start_list, max_stop_list = zip(*(self.adapter.bounds(node) for node in self.nodes))
         self.min_start = float(min(min_start_list))
         self.max_stop = float(max(max_stop_list))
-        if self.max_stop - self.min_start < 100:
-            self.max_stop += 100
+        # if self.max_stop - self.min_start < 100:
+        #     self.max_stop += 100
+        minimum_span = getattr(self.adapter, 'minimum_span', 100)
+        if self.max_stop - self.min_start < minimum_span:
+            self.max_stop = self.min_start + minimum_span
         self.length = self.max_stop - self.min_start
 
         # Dessin des nœuds

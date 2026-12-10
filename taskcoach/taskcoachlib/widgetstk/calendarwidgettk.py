@@ -482,7 +482,8 @@ class Calendar(tk.Frame):
 
         super().__init__(parent)
 
-        self.getItemTooltipData = parent.getItemTooltipData
+        adapter = kwargs.pop('adapter', parent)
+        self.getItemTooltipData = adapter.getItemTooltipData
 
         # Initialisation du panneau d'en-tête du calendrier
         self._headers = tk.Frame(self, height=50)

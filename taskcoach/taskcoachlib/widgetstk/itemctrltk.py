@@ -554,13 +554,20 @@ class _CtrlWithColumnPopupMenuMixin(_CtrlWithPopupMenuMixin):
             self._bind_popup_dispatch()
 
     def onColumnPopupMenu(self, event):
-        """Mémorise la colonne logique cliquée et ouvre son menu."""
+        """Mémorise le nom logique et l'indice dans les colonnes visibles du viewer."""
         if self.identify_region(event.x, event.y) not in ('heading', 'separator'):
             return None
         self._popup_column = self.columnNameAt(event.x)
-        if self._popup_column is not None and self.columnPopupMenu is not None:
-            return self.show_popup_menu(event, self.columnPopupMenu)
-        return None
+        menu = self.columnPopupMenu
+        if self._popup_column is None or menu is None:
+            return None
+        viewer = getattr(menu, '_viewer', None)
+        visible = getattr(viewer, 'visibleColumns', None)
+        if callable(visible):
+            menu.columnIndex = next((i for i, col in enumerate(visible())
+                if (col.name() if callable(getattr(col, 'name', None)) else col)
+                == self._popup_column), None)
+        return self.show_popup_menu(event, menu)
 
     def popupColumn(self):
         """Retourne le nom de la colonne du dernier menu contextuel."""

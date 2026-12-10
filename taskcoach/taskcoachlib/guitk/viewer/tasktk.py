@@ -99,21 +99,14 @@ Basé sur le fichier task.py original de Task Coach.
 
 # J'ai mis à jour tasktk.py avec:
 #
+import ast
 import logging
 import math
 import tkinter as tk
 # import tkinterdnd2
 # from tkinterdnd2 import *
 # from tkinterdnd2 import *
-try:
-    import tkinterdnd2
-    from tkinterdnd2 import TkinterDnD
-    RootWindow = TkinterDnD.Tk
-except ImportError:
-    RootWindow = tk.Tk
 from tkinter import ttk, messagebox
-import struct
-import tempfile
 from typing import Any, Callable, Dict, List, Optional, Set, Type
 
 from future.backports.datetime import timedelta
@@ -126,7 +119,7 @@ from taskcoachlib.domain import task  # as task_module
 from taskcoachlib.domain import date
 
 # from taskcoachlib.guitk.mainwindowtk import MainWindow
-from taskcoachlib.guitk import artprovidertk, mainwindowtk
+from taskcoachlib.guitk import artprovidertk
 from taskcoachlib.i18n import _
 
 # Imports Tkinter convertis
@@ -134,7 +127,6 @@ from taskcoachlib.guitk import dialog
 
 # from taskcoachlib.guitk.dialog import editor
 from taskcoachlib.guitk.uicommand import uicommandtk as uicommand
-from taskcoachlib.guitk.uicommand.base_uicommandtk import UICommand
 
 # import taskcoachlib.guitk.menutk
 from taskcoachlib.guitk import menutk
@@ -179,8 +171,6 @@ from taskcoachlib.widgetstk.timelinetk import TimelineTk
 #     CalendarConfigDialog = None
 #     HierarchicalCalendarConfigDialog = None
 
-from twisted.internet.threads import deferToThread
-from twisted.internet.defer import inlineCallbacks
 
 log = logging.getLogger(__name__)
 # log.warning(TaskViewer.__mro__)
@@ -414,58 +404,27 @@ class BaseTaskViewer(
     """
 
     def __init__(self, *args, **kwargs):
-        """Initialise le visualiseur et enregistre les observateurs nécessaires."""
-        log.debug(
-            f"BaseTaskViewer : Initialisation du Visualiseur de base pour les tâches. (création)"
-        )
+        """Construit la présentation, puis inscrit les observateurs d'apparence."""
+        self._task_balloon_after = None
         super().__init__(*args, **kwargs)
-        # Initialisation des messages de statut
-        self.statusMessages = TaskViewerStatusMessages(self)
-        # Enregistrement des observateurs pour les changements d'apparence
         self.__registerForAppearanceChanges()
-        # Affichage différé de l'info-bulle
-        log.debug("BaseTaskViewer : Appel de CallAfter.")
-        # wx.CallAfter(self.__DisplayBalloon) # À remplacer par self.after
-        # self.after(0, self.__DisplayBalloon)
-        self.after(100, self.__DisplayBalloon)
-        log.debug("BaseTaskViewer : Visualiseur de base créé.")
+        self._task_balloon_after = self.after_idle(self.__DisplayBalloon)
 
     def __DisplayBalloon(self):
-        """Affiche une info-bulle pour informer l'utilisateur."""
-        try:
-            if (  # À adapter
-                # self.toolbar.getToolIdByCommand("ViewerHideTasks_completed") != wx.ID_ANY
-                hasattr(self, "toolbar")
-                # and self.toolbar.IsShownOnScreen()
-                and self.toolbar.winfo_ismapped()
-                # and hasattr(wx.GetTopLevelParent(self), "AddBalloonTip")
-                and hasattr(self.winfo_toplevel(), "AddBalloonTip")
-            ):
-                # wx.GetTopLevelParent(self).AddBalloonTip(
-                self.winfo_toplevel().AddBalloonTip(
-                    self.settings,
-                    "filtershiftclick",
-                    self.toolbar,
-                    title=_("Filtres"),
-                    # getRect=lambda: self.toolbar.GetToolRect(
-                    #     self.toolbar.getToolIdByCommand(
-                    #         "ViewerHideTasks_completed"
-                    #     )
-                    # ),
-                    getRect=lambda: (0, 0, 28, 16),
-                    message=_(
-                        """Shift-click on a filter tool to see only tasks belonging to the corresponding status"""
-                    ),
-                )
-        except Exception as e:
-            log.debug(f"Impossible d'afficher l'info-bulle: {e}")
+        """Affiche l'aide sur les filtres tant que le viewer est vivant."""
+        self._task_balloon_after = None
+        if not self._detached:
+            self._show_balloon('filtershiftclick', self.toolbar, _('Filters'),
+                _('Shift-click on a filter tool to see only tasks belonging to the corresponding status'))
         # pass
 
+    @staticmethod
     def to_tk_color(rgb):
-        """
-        Convertit (r, g, b) en "#RRGGBB".
-        """
-        return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+        """Convertit un triplet ou quadruplet RGB(A) en couleur Tcl."""
+        if rgb is None or isinstance(rgb, str):
+            return rgb
+        r, g, b = rgb[:3]
+        return '#%02x%02x%02x' % (r, g, b)
 
     def __registerForAppearanceChanges(self):
         """
@@ -485,7 +444,7 @@ class BaseTaskViewer(
                 )
             ]
             for appearanceSetting in appearanceSettings:
-                pub.subscribe(
+                self._subscribe(
                     self.onAppearanceSettingChange, appearanceSetting
                 )
         # Enregistrement des observateurs pour les changements d'attributs
@@ -493,17 +452,21 @@ class BaseTaskViewer(
             self.onAttributeChanged_Deprecated,
             eventType=task.Task.appearanceChangedEventType(),
         )
-        pub.subscribe(
+        self._subscribe(
             self.onAttributeChanged, task.Task.prerequisitesChangedEventType()
         )
-        pub.subscribe(self.refresh, "powermgt.on")
+        self._subscribe(self.refresh, "powermgt.on")
 
     def detach(self):
-        """
-        Détache le visualiseur et les observateurs associés.
-        """
+        """Annule l'aide différée, puis libère les abonnements de la base."""
+        token = getattr(self, '_task_balloon_after', None)
+        if token is not None:
+            try:
+                self.after_cancel(token)
+            except tk.TclError:
+                pass
+            self._task_balloon_after = None
         super().detach()
-        self.statusMessages = None  # Break cycle
 
     def _renderTimeSpent(self, *args, **kwargs):
         """
@@ -514,16 +477,9 @@ class BaseTaskViewer(
         return render.timeSpent(*args, **kwargs)
 
     def onAppearanceSettingChange(self, value):
-        """
-        Met à jour l'apparence des tâches en fonction des paramètres d'affichage.
-        """
-        if self:
-            # wx.CallAfter(self.refresh) # À remplacer par self.after
-            self.after(0, self.refresh)
-            # Show/hide status in toolbar may change too
-        self.toolbar.loadPerspective(
-            self.toolbar.perspective(), cache=False
-        )  # À adapter
+        """Actualise l'apparence sans recharger inutilement la barre d'outils."""
+        if not self._detached:
+            self.refresh()
 
     def domainObjectsToView(self):
         """
@@ -548,6 +504,10 @@ class BaseTaskViewer(
         """
         return len(self.presentation())
 
+    def statusMessages(self):
+        """Calcule le statut à partir de la présentation courante."""
+        return TaskViewerStatusMessages(self)()
+
 
 class BaseTaskTreeViewer(BaseTaskViewer):
     """
@@ -561,51 +521,29 @@ class BaseTaskTreeViewer(BaseTaskViewer):
     defaultBitmap = "led_blue_icon"
 
     def __init__(self, *args, **kwargs):
-        """Initialise le visualiseur avec des options supplémentaires pour rafraîchir les tâches."""
-        log.debug(
-            f"BaseTaskTreeViewer.__init__ : Initialisation du Visualiseur de tâches sous forme d'arborescence avec rafraîchissement automatique. (création)"
-        )
+        """Construit les rafraîchisseurs après l'initialisation du contrôle."""
+        do_refresh = kwargs.pop('doRefresh', True)
+        self.secondRefresher = self.minuteRefresher = None
         super().__init__(*args, **kwargs)
-
-        # Initialisation des rafraîchisseurs
-        if kwargs.get("doRefresh", True):
-            try:
-                self.secondRefresher = refreshertk.SecondRefresher(
-                    self, task.Task.trackingChangedEventType()
-                )
-                self.minuteRefresher = refreshertk.MinuteRefresher(self)
-            except Exception as e:
-                log.warning(
-                    f"BaseTaskTreeViewer.__init__ : Impossible d'initialiser les rafraîchisseurs: {e}!"
-                )
-                self.secondRefresher = self.minuteRefresher = None
-        else:
-            self.secondRefresher = self.minuteRefresher = None
-        log.debug("BaseTaskTreeViewer initialisé !")
+        if do_refresh:
+            self.secondRefresher = refreshertk.SecondRefresher(
+                self, task.Task.trackingChangedEventType())
+            self.minuteRefresher = refreshertk.MinuteRefresher(self)
 
     def detach(self):
-        """
-        Détache les observateurs et arrête les rafraîchissements automatiques.
-        """
-        super().detach()
-        if hasattr(self, "secondRefresher") and self.secondRefresher:
+        """Arrête les horloges avant la libération de la présentation."""
+        try:
+            second = getattr(self, 'secondRefresher', None)
+            minute = getattr(self, 'minuteRefresher', None)
+            self.secondRefresher = self.minuteRefresher = None
             try:
-                self.secondRefresher.stopClock()
-                if hasattr(self.secondRefresher, "removeInstance"):
-                    self.secondRefresher.removeInstance()
-                del self.secondRefresher
-            except Exception as e:
-                log.warning(
-                    f"BaseTaskTreeViewer.detach : Erreur lors de l'arrêt du secondRefresher: {e}"
-                )
-        if hasattr(self, "minuteRefresher") and self.minuteRefresher:
-            try:
-                self.minuteRefresher.stopClock()
-                del self.minuteRefresher
-            except Exception as e:
-                log.warning(
-                    f"BaseTaskTreeViewer.detach : Erreur lors de l'arrêt du minuteRefresher: {e}"
-                )
+                if second is not None:
+                    second.removeInstance()
+            finally:
+                if minute is not None:
+                    minute.stopClock()
+        finally:
+            super().detach()
 
     def newItemDialog(self, *args, **kwargs):
         """
@@ -614,52 +552,20 @@ class BaseTaskTreeViewer(BaseTaskViewer):
         kwargs["categories"] = self.taskFile.categories().filteredCategories()
         return super().newItemDialog(*args, **kwargs)
 
-    def editItemDialog(
-        self, items, bitmap, columnName="", items_are_new=False
-    ):
-        """
-        Ouvre une boîte de dialogue pour éditer les tâches sélectionnées.
-        """
+    def editItemDialog(self, items, bitmap, columnName='', items_are_new=False):
+        """Route les tâches et les efforts vers leurs éditeurs respectifs."""
+        items = list(items)
+        if not items:
+            return None
+        if all(isinstance(item, task.Task) for item in items):
+            return super().editItemDialog(items, bitmap, columnName=columnName,
+                                          items_are_new=items_are_new)
         from taskcoachlib.guitk.dialog.editor import EffortEditor
-
-        if isinstance(items[0], task.Task):
-            return super().editItemDialog(
-                items,
-                bitmap,
-                columnName=columnName,
-                items_are_new=items_are_new,
-            )
-        else:
-            # Pour les efforts (à adapter si le module est disponible)
-            # return dialog.editor.EffortEditor( # À adapter car effortEditor n'a pas été converti
-            #     wx.GetTopLevelParent(self),
-            #     items,
-            #     self.settings,
-            #     self.taskFile.efforts(),
-            #     self.taskFile,
-            #     bitmap=bitmap,
-            #     items_are_new=items_are_new,
-            # )
-            try:
-                # return dialog.editor.EffortEditor(
-                return EffortEditor(
-                    self.winfo_toplevel(),
-                    items,
-                    self.settings,
-                    self.taskFile.efforts(),
-                    self.taskFile,
-                    bitmap=bitmap,
-                    items_are_new=items_are_new,
-                )
-            except (AttributeError, ImportError) as e:
-                log.warning(
-                    f"BaseTaskTreeViewer.editItemDialog : EffortEditor non disponible: {e}"
-                )
-                messagebox.showwarning(
-                    _("Non disponible"),
-                    _("L'éditeur d'effort n'est pas encore disponible."),
-                )
-                return None
+        if all(isinstance(item, domain.effort.Effort) for item in items):
+            return EffortEditor(self.winfo_toplevel(), items, self.settings,
+                self.taskFile.efforts(), self.taskFile, bitmap=bitmap,
+                items_are_new=items_are_new)
+        raise TypeError('Sélection hétérogène de tâches et efforts')
             # pass
 
     def itemEditorClass(self):
@@ -745,70 +651,17 @@ class BaseTaskTreeViewer(BaseTaskViewer):
             shadow=self.settings.getboolean("feature", "syncml"),
         )
 
-    def createTaskPopupMenu(self):  # TODO ajouter parent ! ou parent_window ?
-        """
-        Crée et retourne le TaskPopupMenu/menu contextuel pour les tâches.
-        """
-        log.debug(
-            f"BaseTaskTreeViewer.createTaskPopupMenu : Création du menu contextuel avec self={self}, self.parent={self.parent}."
+    def createTaskPopupMenu(self):
+        """Construit le menu métier, sans supposer la présence de TkinterDnD."""
+        return menutk.TaskPopupMenu(
+            parent=self,
+            settings=self.settings,
+            tasks=self.presentation(),
+            efforts=self.taskFile.efforts(),
+            categories=self.taskFile.categories(),
+            taskViewer=self,
+            parent_window=self.winfo_toplevel()
         )
-        # from taskcoachlib.gui.menu import TaskPopupMenu
-        # 'self' est le visualiseur (un widget tk.Frame ou similaire)
-        # winfo_toplevel() retourne la véritable instance tk.Tk ou tk.Toplevel
-        # parent_window = self.winfo_toplevel()
-        # Au lieu de dépendre de winfo_toplevel(),
-        # essayez de passer une référence directe à la fenêtre principale
-        # si elle est accessible dans le contexte de BaseTaskTreeViewer.
-        # Si self.parent est la fenêtre principale, utilisez-la.
-        # Sinon, vous devrez peut-être trouver un moyen d'accéder à une référence de la fenêtre principale
-        # et de la passer explicitement.
-        try:
-            # Tentative d'utilisation de self.parent comme fenêtre principale
-            parent_window = (
-                self.parent
-            )  # À vérifier si self.parent est bien la fenêtre principale
-            if not isinstance(
-                parent_window, (tk.Tk, tk.Toplevel, tkinterdnd2.TkinterDnD.Tk)
-            ):
-                # Si self.parent n'est pas la fenêtre principale, utilisez winfo_toplevel comme fallback
-                if isinstance(parent_window, mainwindowtk.MainWindow):
-                    parent_window = parent_window.parent
-                else:
-                    log.warning(
-                        f"self.parent={self.parent} n'est pas une fenêtre Tk valide, utilisation de winfo_toplevel() comme fallback."
-                    )
-                    parent_window = self.winfo_toplevel()
-                if not parent_window:
-                    log.error(
-                        "winfo_toplevel() a également échoué à récupérer la fenêtre principale."
-                    )
-                    return None  # Impossible de créer le menu contextuel sans fenêtre parente
-            log.debug(
-                f"BaseTaskTreeViewer.createTaskPopupMenu : Création du menu contextuel avec self={self} de type {type(self)}, self.parent={self.parent} de type {type(self.parent)} , parent_window={parent_window} de type {type(parent_window)}."
-            )
-            # try:
-            task_popup_menu = menutk.TaskPopupMenu(
-                parent=self,  # self.parent ? # Le parent direct pour le menu (souvent le visualiseur lui-même)
-                # self.parent,
-                # self.parent,  # TODO : A revoir avec parent et parent_window ! Comment obtenir parent_window ?
-                # self.winfo_toplevel(),
-                # parent_window=root_window,  # La fenêtre racine pour la gestion des commandes UI
-                settings=self.settings,
-                tasks=self.presentation(),
-                efforts=self.taskFile.efforts(),
-                categories=self.taskFile.categories(),
-                taskViewer=self,  # self.taskFile.tags(),
-                parent_window=parent_window,  # <-- Vérifiez bien que ce nom correspond à l'init de TaskPopupMenu
-            )
-            log.debug(
-                f"BaseTaskTreeViewer.createTaskPopupMenu : création de l'instance TaskPopupMenu réussie !"
-            )
-            return task_popup_menu
-        except Exception as e:
-            log.error(
-                f"BaseTaskTreeViewer.createTaskPopupMenu : Erreur lors de la création du menu contextuel: {e}"
-            )
-            return None
 
     def createCreationToolBarUICommands(self):
         """
@@ -910,6 +763,18 @@ class BaseTaskTreeViewer(BaseTaskViewer):
         """Retourne le libellé d'un élément."""
         return self.getItemText(task_item)
 
+    def getSupportedPasteTypes(self):
+        """Une vue de tâches accepte uniquement des tâches au collage."""
+        return (task.Task,)
+
+    def onEdit(self, item):
+        """Édite l'objet métier activé, même si la sélection est différée."""
+        if item is not None:
+            editor = self.editItemDialog([item], bitmap='edit')
+            if editor is not None:
+                editor.show()
+            return editor
+
 
 class RootNode(object):
     """
@@ -927,14 +792,9 @@ class RootNode(object):
         return ""
 
     # def children(self, recursive=False) -> list:
-    def get_tree_children(self, recursive=False) -> list:
-        """
-        Retourne les tâches enfants.
-        """
-        if recursive:
-            return self.tasks[:]
-        else:
-            return self.tasks.rootItems()
+    def get_tree_children(self, recursive=False):
+        """Retourne une liste indépendante de la présentation et de ses racines."""
+        return list(self.tasks) if recursive else list(self.tasks.rootItems())
 
     def foregroundColor(self, *args, **kwargs):
         """
@@ -969,33 +829,15 @@ class SquareMapRootNode(RootNode):
     """
 
     def __getattr__(self, attr):
-        """
-        Retourne un attribut calculé récursivement.
-        """
-
+        """Agrège une grandeur connue, avec un zéro local correctement typé."""
+        if attr not in ('budget', 'budgetLeft', 'timeSpent', 'fixedFee', 'revenue', 'priority'):
+            raise AttributeError(attr)
+        zero = date.TimeDelta() if attr in ('budget', 'budgetLeft', 'timeSpent') else 0
         def getTaskAttribute(recursive=True):
-            if recursive:
-                s = 0
-                # for task_ in self.children():
-                for task_ in self.get_tree_children():
-                    if hasattr(task_, "_getAttrDict"):
-                        d = task_._getAttrDict()
-                        if attr in d:
-                            value = d[attr]
-                        else:
-                            value = getattr(task_, attr)
-                    else:
-                        value = getattr(task_, attr)
-                    s += value(recursive=True)
-                return max(s, self.__zero)
-            else:
-                return self.__zero
-
-        self.__zero = (
-            date.TimeDelta()
-            if attr in ("budget", "budgetLeft", "timeSpent")
-            else 0
-        )
+            if not recursive:
+                return zero
+            return max(sum((getattr(item, attr)(recursive=True)
+                            for item in self.get_tree_children()), zero), zero)
         return getTaskAttribute
 
 
@@ -1067,7 +909,7 @@ class TimelineViewer(BaseTaskTreeViewer):
             task.Task.completionDateTimeChangedEventType(),
         ):
             if eventType.startswith("pubsub"):
-                pub.subscribe(self.onAttributeChanged, eventType)
+                self._subscribe(self.onAttributeChanged, eventType)
             else:
                 self.registerObserver(
                     self.onAttributeChanged_Deprecated, eventType
@@ -1076,101 +918,60 @@ class TimelineViewer(BaseTaskTreeViewer):
 
     # def createWidget(self):
     def createWidget(self, parent):
-        """Crée le widget pour afficher la chronologie."""
-        log.debug("TimelineViewer.createWidget : Création du widget.")
+        """Construit directement le Canvas, dans le parent fourni par basetk."""
         self.rootNode = TimelineRootNode(self.presentation())
-        itemPopupMenu = self.createTaskPopupMenu()
-        self._popupMenus.append(itemPopupMenu)
-        frame = ttk.Frame(self._widget_parent)
-        # frame = ttk.Frame(self.__parent)
-        # frame = ttk.Frame(parent)
-        frame.pack(fill="both", expand=True, padx=5, pady=5)
-
-        label = ttk.Label(frame, text="Chronologie des tâches")
-        label.pack(pady=20)
-        # self.timeline_widget = widgetstk.timelinetk.TimelineTk(  # À adapter car widgets.Timeline a été converti
-        self.widget = widgetstk.timelinetk.TimelineTk(  # À adapter car widgets.Timeline a été converti
-            # self,
-            frame,
-            # parent,
-            self.rootNode,
-            self.onSelect,
-            self.onEdit,
-            itemPopupMenu,
-        )
-        # # Place le widget de chronologie dans la fenêtre
-        # timeline_widget.GetCanvas().pack(padx=10, pady=10, expand=True, fill="both")
-        # return self.timeline_widget
-        # return self.widget
-        return frame
-        return None
+        popup = self.createTaskPopupMenu()
+        self._popupMenus.append(popup)
+        return TimelineTk(parent, self.rootNode, self.onSelect,
+                          self.onEdit, popup, adapter=self)
 
     def onEdit(self, item):
-        edit = uicommand.Edit(viewer=self)
-        edit(item)
+        """Édite directement la tâche ou l'effort activé."""
+        return super().onEdit(item)
 
-    def curselection(self):
-        # Override curselection
-        return self.widget.curselection()  # À adapter
         # return self.timeline_widget.curselection()
         # TODO : Pourquoi self.widget est NoneType  ?
         # return None
 
     def bounds(self, item):
-        times = [self.start(item), self.stop(item)]
-        for child in self.parallel_children(item) + self.sequential_children(
-            item
-        ):
+        """Calcule l'intervalle de l'objet et de ses descendants datés."""
+        times = [self._raw_start(item), self._raw_stop(item)]
+        if isinstance(item, RootNode):
+            children = item.get_tree_children()
+        elif isinstance(item, task.Task):
+            children = [child for child in item.children() if child in self.presentation()]
+            children += list(item.efforts())
+        else:
+            children = []
+        for child in children:
             times.extend(self.bounds(child))
-        times = [time for time in times if time is not None]
-        return (min(times), max(times)) if times else []
+        times = [value for value in times if value is not None]
+        return (min(times), max(times)) if times else ()
 
     def start(self, item, recursive=False):
-        try:
-            start = item.plannedStartDateTime(recursive=recursive)
-            if start == date.DateTime():
-                return None
-        except AttributeError:
-            start = item.getStart()
-        return start.toordinal()
+        """Retourne le début disponible, ou celui des descendants."""
+        bounds = self.bounds(item)
+        return bounds[0] if bounds else None
 
     def stop(self, item, recursive=False):
-        try:
-            if item.completed():
-                stop = item.completionDateTime(recursive=recursive)
-            else:
-                stop = item.dueDateTime(recursive=recursive)
-            if stop == date.DateTime():
-                return None
-            else:
-                stop += date.ONE_DAY
-        except AttributeError:
-            stop = item.getStop()
-        if not stop:
-            return None
-        return stop.toordinal()
+        """Retourne la fin disponible, au minimum après le début."""
+        bounds = self.bounds(item)
+        return max(bounds[1], bounds[0] + 1/1440) if bounds else None
 
     def sequential_children(self, item):
-        try:
-            return item.efforts()
-        except AttributeError:
-            return []
+        """Retourne les efforts dont l'intervalle peut être représenté."""
+        return [effort for effort in item.efforts() if self.bounds(effort)] if isinstance(item, task.Task) else []
 
     def parallel_children(self, item, recursive=False):
-        try:
-            # children = [
-            the_children = [
-                child
-                # for child in item.children(recursive=recursive)
-                for child in item.get_tree_children(recursive=recursive)
-                if child in self.presentation()
-            ]
-            # children.sort(key=lambda task_: task_.plannedStartDateTime())
-            the_children.sort(key=lambda task_: task_.plannedStartDateTime())
-            # return children
-            return the_children
-        except AttributeError:
+        """Retourne les tâches datées et filtrées dans l'ordre chronologique."""
+        if isinstance(item, RootNode):
+            children = item.get_tree_children(recursive)
+        elif isinstance(item, task.Task):
+            children = item.children(recursive=recursive)
+        else:
             return []
+        return sorted((child for child in children if child in self.presentation()
+                       and self.bounds(child)), key=lambda child: child.plannedStartDateTime())
 
     def foreground_color(self, item, depth=0):
         return item.foregroundColor(recursive=True)
@@ -1187,7 +988,8 @@ class TimelineViewer(BaseTaskTreeViewer):
         return None
 
     def now(self):
-        return date.Now().toordinal()
+        """Position du moment présent dans la même unité que les tâches."""
+        return self._ordinal(date.Now())
 
     def nowlabel(self):
         return _("Now")
@@ -1218,8 +1020,6 @@ class TimelineViewer(BaseTaskTreeViewer):
                 )
         return result
 
-    def bitmap(self):
-        return "info"
 
     def isShowingAttachments(self) -> bool:
         return False
@@ -1236,17 +1036,59 @@ class TimelineViewer(BaseTaskTreeViewer):
     def isShowingTasks(self) -> bool:
         return True
 
-    def isTreeViewer(self) -> bool:
-        return False
+    def isTreeViewer(self):
+        """Conserve les ancêtres et le filtrage hiérarchique des tâches."""
+        return True
 
     def isViewerContainer(self) -> bool:
         return False
 
-    def visibleColumns(self) -> List[str]:
-        return []
+    @staticmethod
+    def _ordinal(value):
+        """Conserve l'heure dans la coordonnée temporelle exprimée en jours."""
+        if value is None or value == date.DateTime():
+            return None
+        return value.toordinal() + (value.hour*3600 + value.minute*60 + value.second)/86400
 
-    def curselection(self) -> List[Any]:
-        return []
+    def _raw_start(self, item):
+        getter = getattr(item, 'plannedStartDateTime', None)
+        return self._ordinal(getter() if callable(getter) else item.getStart())
+
+    def _raw_stop(self, item):
+        getter = getattr(item, 'dueDateTime', None)
+        if callable(getter):
+            value = item.completionDateTime() if item.completed() else getter()
+        else:
+            value = item.getStop() or date.Now()
+        return self._ordinal(value)
+
+    def label(self, item):
+        """Libellé compatible avec les tâches et les efforts de la chronologie."""
+        if isinstance(item, task.Task):
+            return item.subject()
+        if isinstance(item, RootNode):
+            return item.subject()
+        return render.dateTimePeriod(item.getStart(), item.getStop(), humanReadable=True)
+
+    def updateSelection(self, sendViewerStatusEvent=True):
+        """Utilise le cache général plutôt que l'index de fratrie d'un Treeview."""
+        basetk.Viewer.updateSelection(self, sendViewerStatusEvent=sendViewerStatusEvent)
+
+    def select(self, items):
+        """Sélectionne les tâches ou efforts directement dans le Canvas."""
+        basetk.Viewer.select(self, items)
+
+    def curselection(self, forceUpdate=False):
+        """Retourne les objets réels du Canvas, y compris les efforts."""
+        if not self._widget_is_available(self.widget):
+            return []
+        if forceUpdate:
+            self.updateSelection(sendViewerStatusEvent=False)
+        return list(self.widget.curselection())
+
+    minimum_span = 1/24  # une heure en coordonnées exprimées en jours
+
+
 
 
 class SquareTaskViewer(BaseTaskTreeViewer):
@@ -1270,10 +1112,10 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             priority=render.priority,
         )
         super().__init__(*args, **kwargs)
-        sortKeys = eval(self.settings.get(self.settingsSection(), "sortby"))
+        sortKeys = ast.literal_eval(self.settings.get(self.settingsSection(), "sortby"))
         orderBy = sortKeys[0] if sortKeys else "budget"
         self.orderBy(sortKeys[0] if sortKeys else "budget")
-        pub.subscribe(
+        self._subscribe(
             self.on_order_by_changed,
             "settings.%s.sortby" % self.settingsSection(),
         )
@@ -1286,27 +1128,23 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             task.Task.completionDateTimeChangedEventType(),
         ):
             if eventType.startswith("pubsub"):
-                pub.subscribe(self.onAttributeChanged, eventType)
+                self._subscribe(self.onAttributeChanged, eventType)
             else:
                 self.registerObserver(
                     self.onAttributeChanged_Deprecated, eventType
                 )
 
     def curselectionIsInstanceOf(self, class_):
-        return class_ == task.Task
+        """Teste les objets réellement sélectionnés."""
+        return super().curselectionIsInstanceOf(class_)
 
     # def createWidget(self):
     def createWidget(self, parent):
-        itemPopupMenu = self.createTaskPopupMenu()
-        self._popupMenus.append(itemPopupMenu)
-        # return widgetstk.SquareMap(  # TODO À adapter car widgets.SquareMap n'a pas été converti puisqu'il utilise un module squaremap de wxpython !
-        #     self,
-        #     SquareMapRootNode(self.presentation()),
-        #     self.onSelect,
-        #     uicommand.Edit(viewer=self),
-        #     itemPopupMenu,
-        # )
-        return None
+        """Crée le SquareMap avec le viewer comme adaptateur métier."""
+        popup = self.createTaskPopupMenu()
+        self._popupMenus.append(popup)
+        return SquareMap(parent, SquareMapRootNode(self.presentation()),
+                         self.onSelect, self._editSquareSelection, popup, adapter=self)
 
     def createModeToolBarUICommands(self):
         self.orderUICommand = uicommand.SquareTaskViewerOrderChoice(
@@ -1332,7 +1170,13 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         ]
 
     def on_order_by_changed(self, value):
-        self.orderBy(value)
+        """Normalise le choix émis par les réglages (liste sérialisée ou nom)."""
+        if isinstance(value, str) and value.startswith(('[', '(')):
+            value = ast.literal_eval(value)
+        if isinstance(value, (tuple, list)):
+            value = value[0] if value else 'budget'
+        if value in self.renderer:
+            self.orderBy(value)
 
     def orderBy(self, choice):
         if choice == self.__orderBy:
@@ -1347,7 +1191,7 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             oldEventType = "task.%s" % oldChoice
         if oldEventType.startswith("pubsub"):
             try:
-                pub.unsubscribe(self.onAttributeChanged, oldEventType)
+                self._unsubscribe(self.onAttributeChanged, oldEventType)
             except pub.TopicNameError:
                 pass  # Can happen on first call to orderBy
         else:
@@ -1359,7 +1203,7 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         except AttributeError:
             newEventType = "task.%s" % choice
         if newEventType.startswith("pubsub"):
-            pub.subscribe(self.onAttributeChanged, newEventType)
+            self._subscribe(self.onAttributeChanged, newEventType)
         else:
             self.registerObserver(
                 self.onAttributeChanged_Deprecated, newEventType
@@ -1374,9 +1218,13 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             self.__zero = 0
         self.refresh()
 
-    def curselection(self):
-        # Override curselection
-        return self.widget.curselection()  # À adapter
+    def curselection(self, forceUpdate=False):
+        """Conserve le contrat de sélection de la base."""
+        if not self._widget_is_available(self.widget):
+            return []
+        if forceUpdate:
+            self.updateSelection(sendViewerStatusEvent=False)
+        return list(self.widget.curselection())
         # return None
 
     def nrOfVisibleTasks(self):
@@ -1423,10 +1271,10 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         return 0
 
     def getItemText(self, task_):
-        log.debug()
+        """Affiche le sujet et la grandeur choisie."""
         text = super().getItemText(task_)
         value = self.render(getattr(task_, self.__orderBy)(recursive=False))
-        return f"{text} ({value})" if value else text
+        return f'{text} ({value})' if value else text
 
     def value(self, task_, parent=None):
         return self.overall(task_)
@@ -1435,11 +1283,9 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         return task_.foregroundColor(recursive=True)
 
     def background_color(self, task_, depth):
-        red = blue = 255 - (depth * 3) % 100
-        green = 255 - (depth * 2) % 100
-        # color = wx.Colour(red, green, blue) # À adapter
-        color = None
-        return task_.backgroundColor(recursive=True) or color
+        """Convertit une couleur métier en chaîne utilisable par Canvas."""
+        fallback = (255-(depth*3)%100, 255-(depth*2)%100, 255-(depth*3)%100)
+        return self.to_tk_color(task_.backgroundColor(recursive=True) or fallback)
 
     def font(self, task_, depth):
         return task_.font(recursive=True)
@@ -1451,6 +1297,18 @@ class SquareTaskViewer(BaseTaskTreeViewer):
 
     def render(self, value):
         return self.renderer[self.__orderBy](value)
+
+    def _editSquareSelection(self, event=None):
+        """Édite le nœud sélectionné plutôt que l'événement Tcl."""
+        items = self.curselection(forceUpdate=True)
+        if items:
+            return self.onEdit(items[0])
+
+    def get_tree_children(self, parent=None):
+        """Résout la racine synthétique avant de déléguer au vrai modèle."""
+        if isinstance(parent, RootNode):
+            return parent.get_tree_children()
+        return super().get_tree_children(parent)
 
 
 # Parfait ! J'ai converti la classe HierarchicalCalendarViewer pour Tkinter avec les améliorations suivantes :
@@ -1528,7 +1386,7 @@ class HierarchicalCalendarViewer(
             task.Task.percentageCompleteChangedEventType(),
         ):
             if eventType is not None and eventType.startswith("pubsub"):
-                pub.subscribe(self.onAttributeChanged, eventType)
+                self._subscribe(self.onAttributeChanged, eventType)
             else:
                 self.registerObserver(
                     self.onAttributeChanged_Deprecated, eventType
@@ -1541,7 +1399,7 @@ class HierarchicalCalendarViewer(
             task.Task.completionDateTimeChangedEventType(),
         ):
             if eventType.startswith("pubsub"):
-                pub.subscribe(self.onLayoutAttributeChanged, eventType)
+                self._subscribe(self.onLayoutAttributeChanged, eventType)
             else:
                 self.registerObserver(
                     self.onLayoutAttributeChanged_Deprecated, eventType
@@ -1600,47 +1458,14 @@ class HierarchicalCalendarViewer(
         except Exception as e:
             log.error(f"Erreur lors de la reconfiguration du calendrier: {e}")
 
-    def configure(self):
-        """Ouvre le dialogue de configuration du calendrier hiérarchique."""
-        try:
-            if HierarchicalCalendarConfigDialog is None:
-                messagebox.showwarning(
-                    _("Non disponible"),
-                    _(
-                        "Le dialogue de configuration n'est pas encore disponible."
-                    ),
-                )
-                return
-
-            dialog_window = HierarchicalCalendarConfigDialog(
-                self.settings,
-                self.settingsSection(),
-                self,
-                title=_("Hierarchical calendar viewer configuration"),
-            )
-
-            # Centrer sur le parent (Tkinter)
-            if hasattr(dialog_window, "transient"):
-                dialog_window.transient(self.winfo_toplevel())
-
-            # Afficher le dialogue de manière modale
-            if hasattr(dialog_window, "wait_window"):
-                dialog_window.wait_window()
-                # Vérifier si OK a été cliqué (à implémenter dans le dialogue)
-                if hasattr(dialog_window, "result") and dialog_window.result:
-                    self.reconfig()
-            else:
-                # Fallback si pas de dialogue modal
-                self.reconfig()
-
-        except Exception as e:
-            log.error(
-                f"Erreur lors de l'ouverture du dialogue de configuration: {e}"
-            )
-            messagebox.showerror(
-                _("Erreur"),
-                f"Impossible d'ouvrir le dialogue de configuration:\n{e}",
-            )
+    def configure(self, *args, **kwargs):
+        """Respecte l'ordre des arguments du dialogue Tk."""
+        if args or kwargs:
+            return super().configure(*args, **kwargs)
+        window = HierarchicalCalendarConfigDialog(self, self.settings, self.settingsSection())
+        window.wait_window()
+        if getattr(window, 'result', False):
+            self.reconfig()
 
     def createModeToolBarUICommands(self):
         """Crée les commandes UI pour la barre d'outils (modes calendrier)."""
@@ -1691,80 +1516,13 @@ class HierarchicalCalendarViewer(
 
     # def createWidget(self):
     def createWidget(self, parent):
-        """Crée le widget du calendrier hiérarchique.
-
-        widget à packer !"""
-        log.debug(
-            "HierarchicalCalendarViewer.createWidget : Création du widget."
-        )
-
-        # Création du menu contextuel
-        itemPopupMenu = self.createTaskPopupMenu()
-        if itemPopupMenu:
-            self._popupMenus.append(itemPopupMenu)
-
-        try:
-            # Tentative de création avec le widget HierarchicalCalendar
-            from taskcoachlib.widgetstk import hcalendartk
-
-            widget = hcalendartk.HierarchicalCalendar(
-                self,
-                parent,  # ou self.parent ?
-                self.presentation(),
-                self.onSelect,
-                self.onEdit,
-                self.onCreate,
-                itemPopupMenu,
-                **self.widgetCreationKeywordArguments(),
-            )
-
-            log.debug(
-                "HierarchicalCalendarViewer.createWidget : Widget créé avec succès"
-            )
-            return widget
-
-        except (ImportError, AttributeError) as e:
-            log.warning(f"HierarchicalCalendar non disponible: {e}")
-
-            # Fallback sur un widget de substitution
-            widget = ttk.Frame(self)
-            widget.pack(expand=True, pady=20)  # TODO à revoir
-            # Création d'un calendrier basique avec tkcalendar si disponible
-            try:
-                from tkcalendar import Calendar
-
-                calendar = Calendar(
-                    widget, selectmode="day", date_pattern="yyyy-mm-dd"
-                )
-                calendar.pack(fill="both", expand=True)
-
-                # Ajout d'un label d'information
-                info_label = ttk.Label(
-                    widget,
-                    text=_("Calendrier hiérarchique (version simplifiée)"),
-                    foreground="gray",
-                )
-                info_label.pack(pady=5)
-
-                # Binding pour la sélection de date
-                calendar.bind("<<CalendarSelected>>", self._on_date_selected)
-
-                # Stockage de la référence au calendrier
-                widget._calendar = calendar
-
-            except ImportError:
-                # Si tkcalendar n'est pas disponible, afficher un message
-                label = ttk.Label(
-                    widget,
-                    text=_(
-                        "Le widget de calendrier hiérarchique n'est pas disponible.\n"
-                        "Installez le module 'tkcalendar' pour une fonctionnalité basique."
-                    ),
-                    justify=tk.CENTER,
-                )
-                label.pack(expand=True, pady=20)
-
-            return widget
+        """Construit le vrai calendrier hiérarchique, sans widget de substitution."""
+        from taskcoachlib.widgetstk import hcalendartk
+        popup = self.createTaskPopupMenu()
+        self._popupMenus.append(popup)
+        return hcalendartk.HierarchicalCalendar(parent, self.presentation(),
+            self.onSelect, self.onEdit, self.onCreate, popup,
+            adapter=self, **self.widgetCreationKeywordArguments())
 
     def _on_date_selected(self, event):
         """Gère la sélection d'une date dans le calendrier de substitution."""
@@ -1777,15 +1535,8 @@ class HierarchicalCalendarViewer(
             log.warning(f"Erreur lors de la sélection de date: {e}")
 
     def onEdit(self, item):
-        """Permet l'édition d'une tâche directement depuis la vue du calendrier."""
-        try:
-            edit = uicommand.Edit(viewer=self)
-            edit(item)
-        except Exception as e:
-            log.error(f"Erreur lors de l'édition de la tâche: {e}")
-            messagebox.showerror(
-                _("Erreur"), f"Impossible d'éditer la tâche:\n{e}"
-            )
+        """Édite la tâche réellement activée dans le calendrier."""
+        return super().onEdit(item)
 
     def onCreate(self, dateTime, show=True):
         """
@@ -1917,11 +1668,11 @@ class CalendarViewer(
         # )
 
         for eventType in ("start", "end"):
-            pub.subscribe(
+            self._subscribe(
                 self.onWorkingHourChanged,
                 "settings.view.efforthour%s" % eventType,
             )
-        pub.subscribe(self.onWeekStartChanged, "settings.view.weekstartmonday")
+        self._subscribe(self.onWeekStartChanged, "settings.view.weekstartmonday")
 
         # pylint: disable=E1101
         for eventType in (
@@ -1938,7 +1689,7 @@ class CalendarViewer(
             # donne le code où eventType est défini ou passé à ce constructeur,
             # il est possible de sécuriser toute la chaîne.
             if isinstance(eventType, str) and eventType.startswith("pubsub"):
-                pub.subscribe(self.onAttributeChanged, eventType)
+                self._subscribe(self.onAttributeChanged, eventType)
             else:
                 self.registerObserver(
                     self.onAttributeChanged_Deprecated, eventType
@@ -1976,73 +1727,30 @@ class CalendarViewer(
             # changed Now
             self.SetViewType(SCHEDULER_TODAY)
 
-    def onWorkingHourChanged(self, value=None):  # pylint: disable=W0613
-        """
-        Applique les heures de travail (début et fin) à la vue calendrier.
-        Utilisé lorsque l'utilisateur modifie les paramètres.
-        """
-        # self.widget.SetWorkHours( # Pas de widget
-        #     self.settings.getint("view", "efforthourstart"),
-        #     self.settings.getint("view", "efforthourend"),
-        # )
-        pass
+    def onWorkingHourChanged(self, value=None):
+        """Synchronise les heures ouvrées avec le scheduler Tk."""
+        if self._widget_is_available(self.widget):
+            self.widget.SetWorkHours(self.settings.getint('view', 'efforthourstart'),
+                                     self.settings.getint('view', 'efforthourend'))
 
     def onWeekStartChanged(self, value):
-        """
-        Change le jour de début de semaine dans le calendrier (lundi ou dimanche).
-        :param value: 'monday' ou 'sunday'
-        """
-        assert value in ("monday", "sunday")
-        # if value == "monday": # Pas de widget
-        #     self.widget.SetWeekStartMonday()
-        # else:
-        #     self.widget.SetWeekStartSunday()
-        pass
+        """Applique le jour de début, en acceptant le réglage historique booléen."""
+        if not self._widget_is_available(self.widget):
+            return
+        monday = value if isinstance(value, bool) else str(value).lower() in ('monday', 'true', '1')
+        if monday:
+            self.widget.SetWeekStartMonday()
+        else:
+            self.widget.SetWeekStartSunday()
 
     # def createWidget(self):
     def createWidget(self, parent):
-        """
-        Crée le widget principal (vue calendrier) avec son menu contextuel.
-        Applique aussi un style de dessin personnalisé (gradient) si activé.
-        :return: instance de Calendar (widgets.Calendar)
-
-        TODO utiliser pack !?  c'est fait dans factorytk !
-        """
-        log.info(
-            "CalendarViewer.createWidget : Crée le widget principal avec son menu contextuel."
-        )
-        itemPopupMenu = self.createTaskPopupMenu()
-        self._popupMenus.append(itemPopupMenu)
-
-        # TODO: Implémenter un calendrier avec Tkinter (ttkcalendar ?)
-        # Pour l'instant, on utilise un simple Label pour placeholder
-        # self.calendar_widget = tk.Label(self, text="Calendrier Tkinter à implémenter")
-        widget = (
-            widgetstk.calendarwidgettk.Calendar(  # Est-il bien configuré ?
-                self,
-                parent,  # ou self.parent ?
-                self.presentation(),
-                self.iconName,
-                self.onSelect,
-                self.onEdit,
-                self.onCreate,
-                self.onChangeConfig,
-                itemPopupMenu,
-                **self.widgetCreationKeywordArguments(),
-            )
-        )
-
-        # widget.SetDrawHeaders(True)  # <- Active l'affichage des numéros de jour # A voir comment faire
-        # if self.settings.getboolean("calendarviewer", "gradient"):
-        #     # If called directly, we crash with a Cairo assert failing...
-        #     log.debug("CalendarViewer.createWidget : Lance un CallAfter avec widgets.Calendar.SetDrawer et wxFancyDrawer.")
-        #     wx.CallAfter(widget.SetDrawer, wxFancyDrawer)
-        #     log.debug("CalendarViewer.createWidget : CallAfter avec widgets.Calendar.SetDrawer et wxFancyDrawer est passé ! Terminé et pass !")
-        #     # pass
-
-        # log.info(f"CalendarViewer.createWidget : Renvoie widget à {self}.")
-        # return self.calendar_widget
-        return widget
+        """Construit le calendrier dans le cadre prévu par la classe de base."""
+        popup = self.createTaskPopupMenu()
+        self._popupMenus.append(popup)
+        return calendarwidgettk.Calendar(parent, self.presentation(), self.iconName,
+            self.onSelect, self.onEdit, self.onCreate, self.onChangeConfig,
+            popup, adapter=self, **self.widgetCreationKeywordArguments())
 
     def onChangeConfig(self):
         """
@@ -2054,12 +1762,8 @@ class CalendarViewer(
         pass
 
     def onEdit(self, item):
-        """
-        Ouvre la fenêtre d'édition d'une tâche.
-        :param item: tâche à éditer
-        """
-        edit = uicommand.Edit(viewer=self)
-        edit(item)
+        """Édite la tâche réellement activée dans le calendrier."""
+        return super().onEdit(item)
 
     def onCreate(self, dateTime, show=True):
         """
@@ -2097,23 +1801,12 @@ class CalendarViewer(
         )
 
     def SetViewType(self, type_):
-        """
-        Définit le type de vue du calendrier (jour, semaine, mois, etc.)
-        et enregistre la date affichée dans les paramètres.
-        """
-        # self.widget.SetViewType(type_) # TODO : A adapter
-        # dt = self.widget.GetDate() # A adapter
-        # now = wx.DateTime.Today() # A adapter
-        # if (dt.GetYear(), dt.GetMonth(), dt.GetDay()) == (
-        #     now.GetYear(),
-        #     now.GetMonth(),
-        #     now.GetDay(),
-        # ):
-        #     toSave = ""
-        # else:
-        #     toSave = dt.Format()
-        # self.settings.set(self.settingsSection(), "viewdate", toSave)
-        pass
+        """Navigue dans le calendrier et persiste la date de la vue."""
+        self.widget.SetViewType(type_)
+        current = self.widget.GetDate()
+        today = date.Now()
+        self.settings.set(self.settingsSection(), 'viewdate',
+                          '' if current.date() == today.date() else current.isoformat())
 
         # We need to override these because BaseTaskTreeViewer is a tree viewer, but
 
@@ -2132,63 +1825,27 @@ class CalendarViewer(
         return False
 
     def reconfig(self):
-        """
-        Applique la configuration de l'utilisateur à la vue :
-        - Nombre de périodes affichées
-        - Type et orientation de la vue
-        - Affichage des tâches sans dates
-        - Affichage du moment présent
-        - Couleur de surbrillance
-        """
-        # self.widget.Freeze()
-        try:
-            # self.widget.SetPeriodCount( # TODO : A adapter
-            #     self.settings.getint(self.settingsSection(), "periodcount")
-            # )
-            # self.widget.SetViewType( # A adapter
-            #     self.settings.getint(self.settingsSection(), "viewtype")
-            # )
-            # self.widget.SetStyle( # A adapter
-            #     self.settings.getint(self.settingsSection(), "vieworientation")
-            # )
-            # self.widget.SetShowNoStartDate( # A adapter
-            #     self.settings.getboolean(self.settingsSection(), "shownostart")
-            # )
-            # self.widget.SetShowNoDueDate( # A adapter
-            #     self.settings.getboolean(self.settingsSection(), "shownodue")
-            # )
-            # self.widget.SetShowUnplanned( # A adapter
-            #     self.settings.getboolean(self.settingsSection(), "showunplanned")
-            # )
-            # self.widget.SetShowNow( # A adapter
-            #     self.settings.getboolean(self.settingsSection(), "shownow")
-            # )
+        """Applique les options prises en charge par le scheduler Tk."""
+        if not self._widget_is_available(self.widget):
+            return
+        section = self.settingsSection()
+        widget = self.widget
+        widget.SetPeriodCount(self.settings.getint(section, 'periodcount'))
+        widget.SetViewType(self.settings.getint(section, 'viewtype'))
+        widget.SetShowNoStartDate(self.settings.getboolean(section, 'shownostart'))
+        widget.SetShowNoDueDate(self.settings.getboolean(section, 'shownodue'))
+        widget.SetShowUnplanned(self.settings.getboolean(section, 'showunplanned'))
+        widget.SetShowNow(self.settings.getboolean(section, 'shownow'))
+        self.refresh()
 
-            # hcolor = self.settings.get(self.settingsSection(), "highlightcolor") # A adapter
-            # if hcolor:
-            #     highlightColor = wx.Colour(*tuple([int(c) for c in hcolor.split(",")]))
-            #     self.widget.SetHighlightColor(highlightColor)
-            # self.widget.RefreshAllItems(0)
-            pass
-        finally:
-            # self.widget.Thaw()
-            pass
-
-    def configure(self):
-        """
-        Affiche la boîte de dialogue de configuration de la vue calendrier.
-        Applique les changements si l'utilisateur clique sur OK.
-        """
-        dialog_ = CalendarConfigDialog(  # A adapter : CalendarConfigDialog n'a pas été converti
-            self.settings,
-            self.settingsSection(),
-            self,
-            title=_("Calendar viewer configuration"),
-        )
-        # dialog_.CentreOnParent()
-        # if dialog_.ShowModal() == wx.ID_OK:
-        #     self.reconfig()
-        pass
+    def configure(self, *args, **kwargs):
+        """Ouvre le dialogue métier, sans casser la configuration native de Tk."""
+        if args or kwargs:
+            return super().configure(*args, **kwargs)
+        window = CalendarConfigDialog(self.settings, self.settingsSection(), parent=self)
+        window.wait_window()
+        if window.result:
+            self.reconfig()
 
     def GetPrintout(self, settings):
         """
@@ -2240,157 +1897,22 @@ class Taskviewer(
     # def __init__(self, parent, settings, task_file, **kwargs):
     # def __init__(self, *args, **kwargs):
     def __init__(self, parent, task_file, settings, *args, **kwargs):
-        """Initialise le visualiseur de tâches avec les paramètres fournis.
-
-        Args:
-            parent: Le widget parent (généralement un Frame ou une fenêtre)
-            task_file: L'objet TaskFile contenant les tâches
-            settings: Les paramètres de configuration
-            **kwargs: Arguments supplémentaires
-        """
-        # log.debug(f"Taskviewer.__init__ : La vue principale des tâches.")
-        log.debug(
-            "Taskviewer.__init__ : Initialisation du visualiseur de tâches."
-        )
-
-        # Initialisation des attributs métier
-        self.__task_file = task_file
-        self.__settings = settings
-        self.parent = parent
-        self.__tasks = []
-        self.__visible_columns = []  # ✅ FIX: Attribut manquant
-        self.__tree_items = (
-            {}
-        )  # Mappe les IDs de tâches aux IDs d'éléments Treeview
-        # peut contenir uniquement le dernier identifiant Tkinter associé à une tâche.
-        self.__items_to_tasks = (
-            {}
-        )  # Ajout du mapping inverse item_id -> task.id()
-        # contient plusieurs éléments graphiques associés à cette même tâche.
-        self.widget = None
-
-        # Section de configuration
-        kwargs.setdefault("settingsSection", "taskviewer")
-
-        # # Essai d'enregistrement de présentation
-        # self.__presentation = super().presentation()
-        log.debug(
-            f"Taskviewer.__init__ : self={self.__class__.__name__} avec parent={parent} de type {type(parent)} sans parent_mainwindow."
-        )
-
-        # Initialiser la classe parente
-        # 🔹 Création réelle du widget via la hiérarchie basetk
-        # super().__init__(parent, **kwargs)
+        """Initialise le viewer coopératif et raccorde ses menus après ses colonnes."""
+        kwargs.setdefault('settingsSection', 'taskviewer')
         super().__init__(parent, task_file, settings, *args, **kwargs)
-        # super().__init__(*args, **kwargs)
-        # # Ensure correct initialization order and pass arguments to all base classes
-        # Viewer.__init__(self, parent, task_file, settings, **kwargs)
-        # AttachmentDropTargetMixin.__init__(self)
-        # SortableViewerForTasksMixin.__init__(self)
-        # NoteColumnMixin.__init__(self)
-        # AttachmentColumnMixin.__init__(self)
-        # SortableViewerWithColumns.__init__(self)
-        # 🔒 À partir d’ici, self.widget EXISTE
-        assert (
-            self.widget is not None
-        ), "Taskviewer.__init__ : self.widget doit être créé après super().__init__"
-
-        # # La méthode __init__ appelle désormais explicitement les méthodes __init__
-        # # de toutes les classes parentes, y compris les mixins,
-        # # dans un ordre spécifique. Cela garantit que chaque classe
-        # # de base est correctement initialisée.
-        # # Ceci est crucial pour que les mixins fonctionnent correctement.
-        # # self.settings = settings_obj
-        # self.settings = settings
-        # self.taskFile = task_file
-        try:
-            tasks = task_file.tasks()
-            log.debug(
-                f"Taskviewer.__init__ DEBUG: Nombre de tâches dans le fichier : {len(tasks)} trouvées au démarrage"
-            )
-        except Exception as e:
-            log.error(
-                f"Taskviewer.__init__ ERROR: Impossible de récupérer les tâches du fichier : {e}"
-            )
-
-        # # self.__viewMode = "tree"   # Défaut
-        # # Le mode d'affichage est déterminé par les paramètres
-        # self.__viewMode = "tree" if self.isTreeMode() else "list"
-
-        # self.tree = ttk.Treeview(self)
-        # self.tree.pack(side="top", fill="both", expand=True)
-        #
-        # self.columns = self.createColumns()
-        # self.tree["columns"] = [c.value for c in self.columns]
-        # self.tree.heading("#0", text=_("Sujet"))
-        # self.tree.column("#0", width=300)
-        #
-        # for col in self.columns:
-        #     self.tree.heading(col.value, text=col.menuText, command=lambda c=col.value: self._on_column_click(c))
-        #     self.tree.column(col.value, width=150)
-        #
-        # self._populate_tree()
-        #
-        # self.refresher = refresher.MinuteRefresher(self)
-        # Démarrage du rafraîchissement si la colonne temps restant est visible
-        if self.isVisibleColumnByName("timeLeft"):
-            if hasattr(self, "minuteRefresher") and self.minuteRefresher:
-                self.minuteRefresher.startClock()
-
-        # Abonnement aux changements de mode arbre/liste
-        pub.subscribe(
-            self.onTreeListModeChanged,
-            f"settings.{self.settingsSection()}.treemode",
-        )
-
-        # self.tree.bind("<Delete>", self.onDelete)
-        # self.tree.bind("<<TreeviewSelect>>", self.on_select)
-        #
-        # # La création du widget se fait directement dans le constructeur
-        # self.createWidget(self)
-        # # self._create_widgets()
-
-        # # À ce stade, self.widget est créé par BaseViewer
-        # self.createColumnPopupMenu()
-
-        # 🔹 Création des menus contextuels (APRÈS le widget)
+        self._subscribe(self.onTreeListModeChanged,
+                        f'settings.{self.settingsSection()}.treemode')
         self._createPopupMenus()
-
-        # Charger les tâches initiales
-        # # self.refresher = refresher.MinuteRefresher(self)
-        # self.refresh()
-        self._refresh_tasks()
-        log.debug(
-            f"Taskviewer.__init__ : La vue principale des tâches est initialisé !"
-        )
+        if self.minuteRefresher is not None:
+            self._updateMinuteRefresher()
 
     # Méthodes à ajouter pour corriger l'erreur de classe abstraite
     # Sauf que bitmap() est dans basetk.Viewer !
-    def bitmap(self):
-        """Retourne le bitmap de la classe/icône du visualiseur (à implémenter si nécessaire)."""
-        # return None  # Ou une valeur pertinente
-        # return "info"  # Icône par défaut
-        return "taskviewer"
 
-    def isShowingAttachments(self) -> bool:
-        """Détermine si le visualiseur affiche les pièces jointes."""
-        return False
 
-    def isShowingCategories(self) -> bool:
-        """Détermine si le visualiseur affiche les catégories."""
-        return True
 
-    def isShowingEffort(self) -> bool:
-        """Détermine si le visualiseur affiche l'effort."""
-        return True
 
-    def isShowingNotes(self) -> bool:
-        """Détermine si le visualiseur affiche les notes."""
-        return True
 
-    def isShowingTasks(self) -> bool:
-        """Détermine si le visualiseur affiche les tâches."""
-        return True
 
     # def isTreeViewer(self) -> bool:
     #     """
@@ -2401,10 +1923,6 @@ class Taskviewer(
     #     # return self.isTreeMode()
     #     return True
 
-    def isViewerContainer(self) -> bool:
-        """Indique si la classe est un conteneur de viewers."""
-        # return True
-        return False  # TODO : J'hésite
 
     # # Ancienne méthode renommée pour éviter la confusion
     # def isTreeMode(self):
@@ -2412,22 +1930,10 @@ class Taskviewer(
     #     return self.settings.getboolean(self.settingsSection(), "treemode")
 
     def activate(self):
-        """Active le visualiseur et affiche une info-bulle pour le tri manuel."""
-        try:
-            if hasattr(self.winfo_toplevel(), "AddBalloonTip"):
-                self.winfo_toplevel().AddBalloonTip(  # ?
-                    self.settings,
-                    "manualordering",
-                    self.widget,
-                    title=_("Ordre manuel"),
-                    getRect=lambda: (0, 0, 28, 16),
-                    message=_(
-                        """Affichez la colonne "Ordre manuel", puis glissez-déposez les éléments 
-    depuis cette colonne pour les trier arbitrairement."""
-                    ),
-                )
-        except Exception as e:
-            log.debug(f"Impossible d'afficher l'info-bulle d'activation: {e}")
+        """Active le viewer et conserve l'aide sur le tri manuel."""
+        super().activate()
+        self._show_balloon('manualordering', self.widget, _('Manual ordering'),
+            _('Show the manual ordering column and drag items from that column to reorder them.'))
 
     # Le problème exact :
     #     Viewer.__init__ (dans basetk.py) essaie de créer la présentation (self.__presentation = ...).
@@ -2443,371 +1949,26 @@ class Taskviewer(
     # et gérer le fait que la présentation n'est pas encore disponible
     # lors de l'initialisation.
     def isTreeViewer(self):
-        """
-        Indique si le visualiseur est en mode arborescence en lisant les paramètres.
-
-        Utilise le mode de la présentation active si elle existe lorsqu'elle est
-        disponible. Pendant l'initialisation du visualiseur (init),
-        utilise le mode enregistré dans les paramètres (settings).
-
-        Returns:
-            bool: True en mode arborescent, False en mode liste.
-        """
-        # # return self.isTreeMode()
-        # # A la base, renvoie à :
-        # # return self.presentation().isTreeMode()
-        # # sauf que self n'a pas forcément presentation dans ses attributs !
-        # # if hasattr(self, __presentation):
-        # try:
-        #     # On tente de récupérer le mode depuis la présentation active
-        #     log.debug(
-        #         "Taskviewer.isTreeViewer : essaie de renvoyer self.presentation().treeMode()."
-        #     )
-        #     log.debug("Taskviewer.isTreeViewer : avec self.presentation=%s", self.presentation())
-        #     if self.presentation() != [] and self.presentation().treeMode() is not None:
-        #         return self.presentation().treeMode()
-        #     else:
-        #         self_settings = self.settings.getboolean(
-        #             self.settingsSection(), "treemode"
-        #         )
-        #         log.debug(
-        #             f"Taskviewer.isTreeViewer : retourne self_settings = {self_settings} pour self={self.__class__.__name__}, self.settings={self.settings} et self.settingsSection={self.settingsSection()} contient bien treemode !"
-        #         )
-        #         return self_settings
-        #     # return self.presentation.treeMode()  # ?
-        # except AttributeError:
-        #     # Si self.presentation() échoue (car self.__presentation n'existe pas encore
-        #     # lors de l'initialisation dans Viewer.__init__), on se replie sur les paramètres.
-        #     # Note : On évite absolument de logger self.presentation() ici pour ne pas recréer l'erreur.
-        #
-        #     log.exception(
-        #         f"Taskviewer.isTreeViewer : N'a pas trouvé de treeMode dans {self}.presentation.", exc_info=True
-        #     )
-        #     log.debug(
-        #         "Taskviewer.isTreeViewer : Présentation non prête, lecture depuis les settings."
-        #     )
-        #     # return self.settings.getboolean(self.settingsSection(), "treemode")
-        #     self_settings = self.settings.getboolean(
-        #         self.settingsSection(), "treemode"
-        #     )
-        #     log.debug(
-        #         f"Taskviewer.isTreeViewer : retourne self_settings = {self_settings} pour self={self.__class__.__name__}, self.settings={self.settings} et self.settingsSection={self.settingsSection()} contient bien treemode !"
-        #     )
-        #     # log.debug(f"Taskviewer.isTreeViewer : renvoie self_settings {self_settings}.")
-        #     return self_settings
-        #     # treeMode_found = self.settings.getboolean(self.settingsSection(), "treemode")
-        #     # log.debug(f"Taskviewer.isTreeViewer : renvoie treeMode_found {treeMode_found}.")
-        #     # return treeMode_found
-        # # Pourquoi cela corrige le problème ?
-        # #
-        # #     Suppression du f-string fatal : J'ai retiré la ligne
-        # #     log.debug(f"... {self.presentation().treeMode()}.") qui se trouvait avant le try.
-        # #     C'est elle qui provoquait le crash immédiat en forçant
-        # #     l'accès à une variable non initialisée.
-        # #
-        # #     Gestion de l'initialisation : Lors du démarrage (__init__),
-        # #     le bloc try va échouer (AttributeError).
-        # #     Le code passera alors dans le bloc except,
-        # #     qui ira chercher la valeur treemode directement
-        # #     dans les fichiers de configuration (self.settings),
-        # #     ce qui est la procédure correcte
-        # #     tant que l'interface n'est pas totalement chargée.
-        # Correction :
-        # Cette version conserve la compatibilité avec le mécanisme
-        # d'initialisation de basetk.py, dans lequel presentation()
-        # retourne provisoirement une liste vide.
-        #
-        # Elle fonctionne également avec un Sorter initialisé
-        # mais ne contenant aucune tâche.
-        presentation = self.presentation()
-        tree_mode = getattr(presentation, "treeMode", None)
-
-        if callable(tree_mode):
-            mode = tree_mode()
-            if mode is not None:
-                log.debug(
-                    "Taskviewer.isTreeViewer : Renvoie bool(self.presentation().treeMode()):%s.",
-                    bool(mode),
-                )
-                return bool(mode)
-
-        log.debug(f"Taskviewer.isTreeViewer : renvoie le treemode enregistré dans les réglages.")
-        return self.settings.getboolean(
-            self.settingsSection(),
-            "treemode",
-        )
+        """Lit la configuration avant la construction, puis le mode du trieur."""
+        mode = getattr(self.presentation(), 'isTreeMode', None)
+        if callable(mode):
+            return bool(mode())
+        return self.settings.getboolean(self.settingsSection(), 'treemode')
 
     def showColumn(self, column, show=True, *args, **kwargs):
-        """Affiche ou masque une colonne et gère le rafraîchissement."""
-        if column.name() == "timeLeft":
-            if show:
-                if hasattr(self, "minuteRefresher") and self.minuteRefresher:
-                    self.minuteRefresher.startClock()
-            else:
-                if hasattr(self, "minuteRefresher") and self.minuteRefresher:
-                    self.minuteRefresher.stopClock()
-
-        super().showColumn(column, show, *args, **kwargs)
+        """Délègue la visibilité et synchronise l'horloge après la modification."""
+        result = super().showColumn(column, show, *args, **kwargs)
+        self._updateMinuteRefresher()
+        return result
 
     def curselectionIsInstanceOf(self, class_):
-        """Vérifie si la sélection actuelle est une instance de la classe spécifiée."""
-        return class_ == task.Task
+        """Teste effectivement les objets sélectionnés."""
+        return super().curselectionIsInstanceOf(class_)
 
     # def createWidget(self):
     def createWidget(self, parent):
-        # def _create_widgets(self):
-        """
-        Crée le widget Treeview de l'arborescence des tâches
-        et configure les colonnes et les événements
-        pour afficher les tâches.
-        Remplace la méthode wxpython `createWidget`.
-        """
-        log.debug(
-            "Taskviewer.createWidget : crée et affiche le widget Treeview de l'arborescence des tâches."
-        )
-        # Votre code existant pour créer le Treeview est déjà l'équivalent
-        # self.tree = ttk.Treeview(self)
-        # self.tree.pack(side="top", fill="both", expand=True)
-
-        # # Créer un frame pour le Treeview  - INUTILE car Taskviewer est déjà un Frame
-        # # frame = ttk.Frame(self._widget_parent if hasattr(self, '_widget_parent') else self)
-        # # frame = ttk.Frame(self._widget_parent)
-        # # frame = ttk.Frame(self.__parent)
-        # frame = ttk.Frame(parent)
-        # # frame.pack(fill="both", expand=True, padx=5, pady=5)
-        # frame.grid(row=0, column=0, sticky="news")
-
-        # Création de la liste d'images
-        imageList = self.createImageList()
-
-        # Création des colonnes
-        # self.columns = self.createColumns()
-        self._columns = self._createColumns()
-        # list_of_columns = [f"#{i+1}" for i in range(len(self._columns))]
-
-        # self.tree["columns"] = [c.value for c in self.columns]
-        # self.tree.heading("#0", text=_("Sujet"))
-        # self.tree.column("#0", width=300)
-        # Création des menus contextuels
-        # log.debug(f"Taskviewer.createWidget : self={self} avec parent={parent} de type {type(parent)} et parent_mainwindow={self.parent_window} de type {type(self.parent_window)}.")
-        log.debug(
-            f"Taskviewer.createWidget : self={self} avec parent={parent} de type {type(parent)} et sans parent_mainwindow."
-        )
-
-        # ... (votre code existant pour préparer les kwargs) ...
-        kwargs = self.widgetCreationKeywordArguments()
-
-        # IMPORTANT : Assurez-vous que l'option problématique est retirée soit ici,
-        # soit dans treectrltk.py (comme suggéré dans la correction 1, ce qui est plus propre).
-        # Si vous n'avez pas encore modifié treectrltk.py, ajoutez la ligne suivante ici :
-        # kwargs.pop('resizeableColumn', None)
-
-        # # Création du widget principal (TreeListCtrl pour Tkinter)
-        # try:
-        #     widget = treectrltk.TreeListCtrl(
-        #         self,
-        #         parent,  # ou self.parent ?
-        #         # self.columns(),
-        #         self.visibleColumns(),
-        #         self.onSelect,
-        #         uicommand.Edit(viewer=self),
-        #         uicommand.TaskDragAndDrop(taskList=self.presentation(), viewer=self),
-        #         itemPopupMenu,
-        #         columnPopupMenu,
-        #         resizeableColumn=1 if self.hasOrderingColumn() else 0,
-        #         validateDrag=self.validateDrag,
-        #         # **self.widgetCreationKeywordArguments()
-        #         **kwargs
-        #     )
-        #
-        #     # Configuration du widget
-        #     if self.hasOrderingColumn():
-        #         widget.SetMainColumn(1)  # TODO : SetMainColumn est une fonction d'hypertreelist !
-        #         # SetMainColumn(self, column)
-        #         # Définit la colonne principale HyperTreeList (c’est-à-dire la position du CustomTreeCtrl sous-jacent.[ #]
-        #         # Paramètres :
-        #         # colonne – si ce n’est pas Aucun, un entier spécifiant l’index de la colonne. S’il s’agit de None, l’index de la colonne principale est utilisé.
-        #
-        #     # Association de la liste d'images
-        #     if imageList:
-        #         # widget.AssignImageList(imageList)
-        #         widget.AssignImageList(imageList)
-        #
-        #     # Liaison des événements d'édition
-        #     widget.bind("<<TreeBeginEdit>>", self.onBeginEdit)
-        #     widget.bind("<<TreeEndEdit>>", self.onEndEdit)
-        #
-        # except Exception as e:
-        #     log.error(f"Erreur lors de la création du widget: {e}")
-        #     # Fallback sur un Treeview basique
-        #     widget = ttk.Treeview(self)
-        #     # self.tree = ttk.Treeview(self)
-        #     widget.pack(fill="both", expand=True)
-        #     # self.tree.pack(fill="both", expand=True)
-        #
-        #     # self.columns = self.createColumns()
-        #     columns = self.createColumns()
-        #
-        #     # self.tree["columns"] = [c.value for c in self.columns]
-        #     widget["columns"] = [c.value for c in columns]
-        #     # widget["columns"] = [c.name() for c in columns]
-        #     # self.tree.heading("#0", text=_("Sujet"))
-        #     widget.heading("#0", text=_("Sujet"))
-        #     # self.tree.column("#0", width=300)
-        #     widget.column("#0", width=300)
-        #
-        #     # for col in self._columns:
-        #     for col in columns:
-        #         # self.tree.heading(col.value, text=col.menuText, command=lambda c=col.value: self._on_column_click(c))
-        #         widget.heading(col.value, text=col.menuText, command=lambda c=col.value: self._on_column_click(c))
-        #         # widget.heading(col.name, text=col.header, command=lambda c=col.name: self._on_column_click(c))
-        #         # self.tree.column(col.value, width=150)
-        #         widget.column(col.value, width=150)
-        #         # widget.column(col.name, width=150)
-        #
-        #     self._populate_tree()
-        #
-        #     # Liaison des événements, remplaçant la logique de `wx.Bind`
-        #     # self.tree.bind("<Delete>", self.onDelete)
-        #     widget.bind("<Delete>", self.onDelete)
-        #     # self.tree.bind("<<TreeviewSelect>>", self.on_select)
-        #     widget.bind("<<TreeviewSelect>>", self.on_select)
-        #     # self.tree.bind("<Button-3>", self.show_context_menu)  # Ajout du menu contextuel
-        #     widget.bind("<Button-3>", self.show_context_menu)  # Ajout du menu contextuel
-        #
-        #     # Ajout de la gestion du glisser-déposer (Drag and Drop)
-        #     # self.tree.bind("<ButtonPress-1>", self.on_drag_start)
-        #     widget.bind("<ButtonPress-1>", self.on_drag_start)
-        #     # self.tree.bind("<B1-Motion>", self.on_drag_motion)
-        #     widget.bind("<B1-Motion>", self.on_drag_motion)
-        #     # self.tree.bind("<ButtonRelease-1>", self.on_drop)
-        #     widget.bind("<ButtonRelease-1>", self.on_drop)
-        # Créer le Treeview avec les colonnes
-        # columns = self._get_task_columns()
-        # self._columns = self._createColumns()
-        # widget = self.__tree = ttk.Treeview(
-        #     frame,
-        #     columns=columns,
-        #     show="tree headings",
-        #     height=20
-        # )
-        self.widget = widgetstk.treectrltk.TreeListCtrl(
-            parent,
-            # # adapter=self,  # Vous devez vous assurer que l'adapter est correct
-            # self.__task_file.tasks(),  # L'adaptateur (Taskviewer)
-            self,  # Taskviewer fournit l'adaptateur attendu par TreeListCtrl
-            # columns=columns,  # Les colonnes à afficher
-            # columns=self._get_task_columns(),  # Les colonnes à afficher
-            # columns=[f"#{i+1}" for i in range(len(self._columns))],  # Les identifiants des colonnes
-            # columns=list_of_columns,  # Liste des identifiants des colonnes
-            columns=self._columns,
-            selectCommand=self.onSelect,
-            editCommand=uicommand.Edit(viewer=self),
-            dragAndDropCommand=uicommand.TaskDragAndDrop(
-                taskList=self.presentation(), viewer=self
-            ),
-            # itemPopupMenu=itemPopupMenu,
-            # columnPopupMenu=columnPopupMenu,
-            # Ces deux lignes ci-dessous sont maintenant gérées correctement par le pop() ajouté dans treectrltk
-            resizeableColumn=1 if self.hasOrderingColumn() else 0,
-            validateDrag=self.validateDrag,
-            # show="tree headings",  # Afficher l'arborescence et les en-têtes de colonnes
-            show_children=self.isTreeViewer,
-            height=20,  # Hauteur en nombre de lignes visibles
-            **kwargs,
-        )
-        # Debugging
-        log.debug(
-            f"Taskviewer.createWidget : self.widget={self.widget}, type={type(self.widget)}"
-        )
-        log.debug(
-            f"Taskviewer.createWidget : self.widget.winfo_exists()={self.widget.winfo_exists() if hasattr(self.widget, 'winfo_exists') else 'N/A'}"
-        )
-
-        # # --- CORRECTION 2 : Assigner le widget à self.tree ---
-        # # C'est la référence que les méthodes Taskviewer s'attendent à trouver.
-        # # TODO : à remodifier pour retrouver self.widget !
-        # self.tree = widget
-        #
-        # # La classe Viewer dans basetk.py s'attend à ce que l'objet soit retourné ou
-        # # stocké dans self.widget.
-        # self.widget = widget
-
-        # # Dans createWidget, après la création du Treeview
-        # # 1. Déclarer les colonnes
-        # # self.__tree["columns"] = ["#0"] + [f"#{i+1}" for i in range(len(self._columns))]
-        # self.__tree["columns"] = [f"#{i+1}" for i in range(len(self._columns))]
-        # log.debug(f"Taskviewer.createWidget : Configuration des colonnes : {self.widget["columns"]}.")
-        # # AttributeError: 'TreeListCtrl' object has no attribute 'tk'
-        log.debug(
-            f"Taskviewer.createWidget : Configuration des colonnes : {self.widget.cget('columns')}."
-        )
-
-        # # Configurer les en-têtes et largeurs des colonnes
-        # self.__tree.heading("#0", text="Tâche")
-        # self.__tree.column("#0", width=200)
-
-        # for col in self._columns:
-        #     log.debug(f"Taskviewer.createWidget : Configuration de la colonne '{col}'.")
-        #     # self.__tree.heading(col, text=col.capitalize())
-        #     # AttributeError: 'Column' object has no attribute 'capitalize'
-        #     # _tkinter.TclError: Invalid column index <taskcoachlib.widgetstk.itemctrltk.Column object at 0x7f786b85dbd0>
-        #     col_header = col.header() if callable(col.header) else col.header
-        #     self.__tree.heading(col.name(), text=col_header.capitalize())
-        #     # _tkinter.TclError: Invalid column index ordering
-        #     self.__tree.column(col, width=100)
-
-        # # Dans createWidget, après la création du Treeview
-        # # 1. Déclarer les colonnes
-        # self.__tree["columns"] = [f"#{i+1}" for i in range(len(self._columns))]
-        # log.debug(f"Taskviewer.createWidget : Configuration des colonnes : {self.__tree["columns"]}.")
-
-        # # 2. Configurer chaque colonne
-        # for idx, col in enumerate(self._columns):
-        #     col_id = f"#{idx+1}"  # Identifiant de colonne valide pour Tkinter
-        #     col_header = col.header() if callable(col.header) else col.header
-        #     log.debug(f"Configuration de la colonne {col_id} avec l'en-tête : {col_header}")
-        #     self.__tree.heading(col_id, text=col_header.capitalize())
-        #     # self.__tree.heading(self.__tree["columns"][idx+1], text=col_header.capitalize())
-        #     self.__tree.column(col_id, width=100)
-
-        # # Barre de défilement
-        # scrollbar = ttk.Scrollbar(
-        #     self, orient="vertical", command=self.widget.yview
-        # )
-        # self.widget.configure(yscroll=scrollbar.set)
-        #
-        # # Placer le Treeview et la barre de défilement
-        # # self.widget.pack(side="left", fill="both", expand=True)
-        # self.widget.grid(row=0, column=0, sticky="news")
-        # # scrollbar.pack(side="right", fill="y")
-        # scrollbar.grid(row=0, column=1, sticky="ns")
-        log.debug(
-            f"Taskviewer.createWidget : Configuration des colonnes : {self.widget['columns']}."
-        )
-        # Configurer la liste d'images
-        self.widget.AssignImageList(imageList)
-        if self.hasOrderingColumn():
-            log.debug(
-                "Taskviewer.createWidget : Configuration de la colonne d'ordre manuel."
-            )
-            # TODO : Configurer la colonne d'ordre manuel si nécessaire
-            self.widget.SetMainColumn(
-                1
-            )  # Hypothétique, à adapter selon l'implémentation
-
-        # # Lier les événements
-        # self.widget.bind("<Button-1>", self._on_tree_click)
-        # # TreeListCtrl a déjà lié le même événement à son gestionnaire de sélection dans treectrltk.py.
-
-        # ✅ FIX:  Charger les tâches APRÈS la création du widget
-        self._refresh_tasks()
-
-        log.debug(
-            "Taskviewer.createWidget : Le widget de l'arborescence des tâches est sensé être affiché !"
-        )
-        log.info("Taskviewer.createWidget : Widget Taskviewer créé !")
-        return self.widget  # Retourner le TreeListCtrl
+        """Construit le contrôle métier unique ; la base gère son placement."""
+        return self._createTaskControl(parent, treectrltk.TreeListCtrl)
         # return frame
 
     def _widget_is_alive(self):
@@ -2823,22 +1984,13 @@ class Taskviewer(
             return False
 
     def _createPopupMenus(self):
-        """
-        Crée et enregistre tous les menus contextuels du Taskviewer.
-
-        Cette méthode doit être appelée uniquement après
-        l'initialisation complète du widget principal.
-        """
-        # Menu contextuel des tâches
-        itemPopupMenu = self.createTaskPopupMenu()
-        self.item_popup_menu = itemPopupMenu
-
-        # Menu contextuel des colonnes
-        columnPopupMenu = self.createColumnPopupMenu()
-        self.column_popup_menu = columnPopupMenu
-
-        # Enregistrement centralisé
-        self._popupMenus.extend([itemPopupMenu, columnPopupMenu])
+        """Raccorde les deux menus au dispatch unique de TreeListCtrl."""
+        self.item_popup_menu = self.createTaskPopupMenu()
+        self.column_popup_menu = self.createColumnPopupMenu()
+        self._popupMenus.extend([self.item_popup_menu, self.column_popup_menu])
+        self.widget.itemPopupMenu = self.item_popup_menu
+        self.widget.columnPopupMenu = self.column_popup_menu
+        self.widget._bind_popup_dispatch()
 
     def _get_task_columns(self) -> List[str]:
         """Retourne la liste des colonnes à afficher pour les tâches.
@@ -2860,216 +2012,15 @@ class Taskviewer(
         return list_of_columns
 
     def _refresh_tasks(self):
-        """Rafraîchit l'affichage des tâches.
+        """Alias historique ; le rafraîchissement est géré par la base."""
+        return self.refresh()
 
-        Reconstruit l'affichage à partir de la présentation.
-
-        Respecte le tri, les filtres et le mode arbre/liste.
-        Chaque tâche est insérée au maximum une fois.
-        """
-        log.info("Taskviewer._refresh_tasks : Rafraîchissement des tâches.")
-
-        if not self._widget_is_alive():
-            log.debug(
-                "Taskviewer._refresh_tasks : widget absent ou déjà détruit."
-            )
-            return
-
-        if self.widget is None:
-            log.warning("Taskviewer._refresh_tasks : Treeview non initialisé.")
-            return
-
-        presentation = self.presentation()
-        tasks = list(presentation)
-        tree_mode = self.isTreeViewer()
-
-        log.debug(
-            "Taskviewer._refresh_tasks : %d tâches, treeMode=%s",
-            len(tasks),
-            tree_mode,
-        )
-
-        try:
-            # Effacer les éléments des anciennes lignes existants
-            items = self.widget.get_children()
-            # for item in items:
-            #     self.widget.delete(item)
-            if items:
-                self.widget.delete(*items)
-
-            # Efface le dictionnaire des éléments de l'arbre
-            self.__tree_items.clear()
-            # Bien penser à vider l'autre dictionnaire
-            self.__items_to_tasks.clear()
-
-            # # Obtenir les tâches du fichier de tâches
-            # # try:
-            # tasks = self.__task_file.tasks()  # Utiliser self.presentation() plutôt !
-            # # La présentation est justement chargée de gérer les tris
-            # # et les filtres de Task Coach, que ton implémentation actuelle contourne.
-            # log.debug(
-            #     f"Taskviewer._refresh_tasks : {len(tasks)} tâches trouvées."
-            # )
-
-            # En mode liste, toutes les tâches sont au premier niveau.
-            if not tree_mode:
-                for task in tasks:
-                    self._add_task_to_tree(
-                        task,
-                        children_by_parent={},
-                    )
-                return
-
-            # Afficher les tâches
-            # Construire la hiérarchie en un seul parcours.
-            task_ids = {task.id() for task in tasks}
-            children_by_parent = {}
-            roots = []
-            for task in tasks:
-                # self._add_task_to_tree(task)
-                parent = task.parent()
-                if parent is None or parent.id() not in task_ids:
-                    roots.append(task)
-                else:
-                    children_by_parent.setdefault(
-                        parent.id(), []
-                    ).append(task)
-            # except Exception as e:
-            #     log.error(
-            #         f"Taskviewer._refresh_tasks : Erreur lors de la récupération des tâches: {e}"
-            #     )
-            # Insérer uniquement les racines.
-            for task in roots:
-                self._add_task_to_tree(
-                    task,
-                    children_by_parent=children_by_parent,
-                )
-
-            log.debug(
-                "Taskviewer._refresh_tasks : %d tâches affichées.",
-                len(self.__tree_items),
-            )
-        except tk.TclError as error:
-            log.exception(
-                "Taskviewer._refresh_tasks : widget détruit pendant "
-                "le rafraîchissement : %s",
-                error,
-            )
-
-    def _refresh_task_details(self, task_id):
-        try:
-            task = self.taskFile.get_task_by_id(task_id)
-            if task:
-                log.debug(f"Taskviewer._refresh_task_details: Refreshing details for task ID {task_id}")
-                # Update the GUI with new task details
-                self.update_task_view(task)
-            else:
-                log.warning(f"Taskviewer._refresh_task_details: Task with ID {task_id} not found")
-        except Exception as e:
-            log.error(
-                f"Taskviewer._refresh_task_details ERROR: Unable to refresh task details for ID {task_id}: {e}"
-            )
 
     def update_task_view(self, task):
-        # Implement the logic to update the GUI based on the new task data
-        pass  # Placeholder for actual implementation
+        """Actualise une ligne métier, sans reconstruire l'arbre."""
+        self.refreshItems(task)
 
     # def _add_task_to_tree(self, task, parent=""):
-    def _add_task_to_tree(self, task, parent="", children_by_parent=None):
-        """
-        Ajoute une tâche au Treeview.
-
-        Insère une tâche et ses enfants dans le Treeview.
-
-        Args:
-            task: L'objet Task à ajouter
-            parent: L'ID du parent (pour les sous-tâches)
-            children_by_parent: Un dictionnaire des enfants visibles par parent
-
-        Returns:
-            str: Identifiant Tkinter de la tâche insérée.
-        """
-        # TODO : n'y a-t-il pas doublon avec _insert_tasks() ?
-        try:
-            task_id = task.id()
-
-            # Protection contre les doublons et les cycles accessibles.
-            if task_id in self.__tree_items:
-                return self.__tree_items[task_id]
-
-            # # Obtenir le texte et les valeurs de la tâche
-            # task_text = (
-            #     task.subject() if hasattr(task, "subject") else str(task)
-            # )
-
-            # Préparer les valeurs des colonnes
-            # values = [
-            #     self._get_task_status(task),
-            #     self._get_task_priority(task),
-            #     self._get_task_due_date(task),
-            #     self._get_task_effort(task),
-            # ]
-            # ttk.Treeview maps values to the declared data columns in order;
-            # render each logical column rather than using an unrelated fixed list.
-            values = [
-                column.render(task)
-                for column in self._columns
-                if column.name() != "#0"
-            ]
-
-            # Ajouter l'élément au Treeview
-            # item_id = self.widget.tree.insert(
-            #     parent, "end", text=task_text, values=values
-            # )
-            item_id = self.widget.insert(
-                parent,
-                "end",
-                text="",
-                values=values,
-                open=task.isExpanded(
-                    context=self.settingsSection()
-                ),
-            )
-
-            # Enregistrer les deux correspondances.
-            # Stocker le mappage task -> item_id
-            if hasattr(task, "id"):
-                self.__tree_items[task.id()] = item_id
-                # et inverse item_id -> task
-                self.__items_to_tasks[item_id] = task
-
-            # Ajouter les sous-tâches récursivement
-            # Insérer uniquement les enfants de la présentation.
-            # if hasattr(task, "children"):
-            if children_by_parent is not None:
-                # # # # if hasattr(task, 'the_children'):
-                # # # # for subtask in task.children():
-                # # # for subtask in task.get_tree_children():
-                # # #     self._add_task_to_tree(subtask, parent=item_id)
-                # # # Modification ici avec appel a get_tree_children
-                # # for subtask in self.__task_file.tasks().get_tree_children(
-                # #     task
-                # # ):
-                # for subtask in task.children():
-                for subtask in children_by_parent.get(task_id, ()):
-                    log.debug(
-                        f"Taskviewer._add_task_to_tree : Ajout de la sous-tâche "
-                        f"'{subtask.subject()}' à la tâche '{children_by_parent[task_id]}'."
-                    )
-                    self._add_task_to_tree(
-                        subtask,
-                        parent=item_id,
-                        children_by_parent=children_by_parent,
-                    )
-
-            log.debug(
-                f"Taskviewer._add_task_to_tree : Tâche '{task_id}' ajoutée."
-            )
-            return item_id
-        except Exception as e:
-            log.error(
-                f"Taskviewer._add_task_to_tree : Erreur lors de l'ajout de la tâche: {e}"
-            )
 
     # def _add_task_to_tree(self, task, parent="", visited=None):
     #     """
@@ -3140,48 +2091,10 @@ class Taskviewer(
     #     finally:
     #         visited.remove(task_key)
 
-    def _get_task_status(self, task) -> str:
-        """Retourne le statut de la tâche."""
-        if hasattr(task, "isCompleted") and task.isCompleted():
-            return "✓ Complétée"
-        elif hasattr(task, "isActive") and not task.isActive():
-            return "✗ Inactive"
-        else:
-            return "● Active"
 
-    def _get_task_priority(self, task) -> str:
-        """Retourne la priorité de la tâche."""
-        if hasattr(task, "priority"):
-            priority = task.priority()
-            return str(priority) if priority is not None else "Normal"
-        return "Normal"
 
-    def _get_task_due_date(self, task) -> str:
-        """Retourne la date d'échéance de la tâche."""
-        if hasattr(task, "dueDate"):
-            due_date = task.dueDate()
-            if due_date:
-                return (
-                    due_date.strftime("%Y-%m-%d")
-                    if hasattr(due_date, "strftime")
-                    else str(due_date)
-                )
-        return ""
 
-    def _get_task_effort(self, task) -> str:
-        """Retourne l'effort estimé de la tâche."""
-        if hasattr(task, "estimatedEffort"):
-            effort = task.estimatedEffort()
-            return str(effort) if effort is not None else ""
-        return ""
 
-    def _on_tree_click(self, event):
-        """Gère les clics sur le Treeview."""
-        item = self.widget.identify("item", event.x, event.y)
-        if item:
-            log.debug(
-                f"Taskviewer._on_tree_click : Élément '{item}' sélectionné dans le widget {self.widget} !"
-            )
         # Le clic atteint bien Taskviewer.on_tree_click
         # — le débogueur l’a arrêté dans cette méthode,
         # appelée depuis la boucle Tkinter —
@@ -3197,78 +2110,22 @@ class Taskviewer(
         # je ne peux pas confirmer davantage l’état runtime du frame.
 
     def onBeginEdit(self, event):
-        """Gère le début de l'édition d'un élément."""
-        if not self.isTreeViewer():
-            try:
-                treeItem = event.widget.focus()
-                if treeItem:
-                    editedTask = event.widget.item(treeItem, "values")[0]
-                    event.widget.item(treeItem, text=editedTask.subject())
-            except Exception as e:
-                log.warning(f"Erreur lors du début d'édition: {e}")
+        """Le contrôle de colonne utilise déjà la valeur brute de l'objet."""
+        return None
 
     def onEndEdit(self, event):
-        """Gère la fin de l'édition d'un élément."""
-        if not self.isTreeViewer():
-            try:
-                treeItem = event.widget.focus()
-                if treeItem:
-                    editedTask = event.widget.item(treeItem, "values")[0]
-                    event.widget.item(
-                        treeItem, text=editedTask.subject(recursive=True)
-                    )
-            except Exception as e:
-                log.warning(f"Erreur lors de la fin d'édition: {e}")
+        """Rafraîchit l'objet édité, sans lire les cellules comme des tâches."""
+        iid = self.widget.focus()
+        item = self.widget.GetItemPyData(iid) if iid else None
+        if item is not None:
+            self.refreshItems(item)
 
     def show_context_menu(self, event):
-        """Affiche un menu contextuel au clic droit."""
-        # Un exemple simple. Dans une vraie app, le menu serait plus complexe.
-        menu = tk.Menu(self.tree, tearoff=0)
-        menu.add_command(
-            label=_("Ajouter une tâche"), command=lambda: self.onAdd(None)
-        )
-        menu.add_command(
-            label=_("Supprimer la sélection"),
-            command=lambda: self.onDelete(None),
-        )
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
+        """Délègue au dispatcher du contrôle, y compris les en-têtes."""
+        return self.widget.show_context_menu(event)
 
-    def on_drag_start(self, event):
-        """Démarre le glisser-déposer."""
-        selected_item = self.tree.identify_row(event.y)
-        if selected_item:
-            self.drag_item = selected_item
-            self.drag_start_y = event.y
 
-    def on_drag_motion(self, event):
-        """Gère le déplacement de la souris lors du glisser."""
-        # On peut ici ajouter un visuel pour le glissement, comme un rectangle de sélection
-        pass
 
-    def on_drop(self, event):
-        """Gère l'action de lâcher la tâche."""
-        target_item = self.tree.identify_row(event.y)
-        if hasattr(self, "drag_item") and self.drag_item and target_item:
-            # Récupère l'ID de la tâche glissée
-            drag_item_id = self.drag_item
-            # Récupère le parent de la cible
-            target_parent_id = self.tree.parent(target_item)
-
-            if (
-                drag_item_id != target_item
-                and self.tree.is_ancestor(drag_item_id, target_item) is False
-            ):
-                # Déplace l'élément de la liste
-                self.tree.move(
-                    drag_item_id,
-                    target_parent_id,
-                    self.tree.index(target_item),
-                )
-                messagebox.showinfo("Action", "Tâche déplacée.")
-                self.drag_item = None
 
         # self.drag_item = None
 
@@ -3288,21 +2145,10 @@ class Taskviewer(
         # return self.__viewMode == "tree"
         return self.isTreeViewer()
 
-    def _on_column_click(self, column_name: str):
-        """Gère le clic sur l'en-tête d'une colonne."""
-        messagebox.showinfo("Tri", f"Tri par colonne: {column_name}")
+    def _on_column_click(self, column_name):
+        """Trie la présentation selon le nom logique de la colonne."""
+        self.sortBy(column_name)
 
-    def on_select(self, event):
-        selected_items = self.tree.selection()
-        # Logique pour gérer la sélection d'éléments
-        print(f"Taskviewer.on_select: Éléments sélectionnés : {selected_items}")
-        # Proposition de Ollama :
-        if selected_items:
-            for item in selected_items:
-                task_id = self.tree.item(item)["values"][0]  # Assuming the task ID is the first column value
-                log.debug(f"Taskviewer.on_select: Selected task with ID {task_id}")
-                # Handle selection here, e.g., fetch and display more details about the task
-                self._refresh_task_details(task_id)
 
     def _createColumns(self):
         """
@@ -3312,88 +2158,80 @@ class Taskviewer(
         kwargs = dict(resizeCallback=self.onResizeColumn)
         columns = []
 
-        try:
-            # Colonne d'ordre manuel
-            columns.append(
-                itemctrltk.Column(
-                    # "#1",  # Identifiant Tkinter
-                    # "#0",  # Problème de conception !
-                    "ordering"
-                    "",
-                    task.Task.orderingChangedEventType(),
-                    sortCallback=uicommand.ViewerSortByCommand(
-                        viewer=self,
-                        value="ordering",
-                    ),
-                    renderCallback=lambda task_: "",
-                    imageIndicesCallback=self.orderingImageIndices,
-                    width=self.getColumnWidth("ordering"),
-                    is_shown=False,
-                    **kwargs,
-                )
+        columns.append(
+            itemctrltk.Column(
+                # "#1",  # Identifiant Tkinter
+                # "#0",  # Problème de conception !
+                "ordering", "",
+                task.Task.orderingChangedEventType(),
+                sortCallback=uicommand.ViewerSortByCommand(
+                    viewer=self,
+                    value="ordering",
+                ),
+                renderCallback=lambda task_: "≡",
+                imageIndicesCallback=self.orderingImageIndices,
+                width=self.getColumnWidth("ordering"),
+                is_shown=False,
+                **kwargs,
             )
-            # #0 est une colonne structurelle de Tkinter,
-            # tandis que ordering est une fonctionnalité métier de Task Coach.
-            #
-            # D'ailleurs, basetk.py recherche explicitement
-            # une colonne appelée "ordering".
-            # Conserver #0 indépendamment pour les indicateurs d'arborescence,
-            # les icônes de lignes et les éventuelles cases à cocher simulées.
-            #
-            # Attention : les images dans la colonne ordering,
-            # désormais ordinaire, nécessiteront une solution graphique supplémentaire.
-            # Le Treeview natif ne les prend pas en charge.
-            # Colonne sujet
-            columns.append(
-                itemctrltk.Column(
-                    # "#2",  # Identifiant Tkinter
-                    "subject",
-                    _("Subject"),
-                    task.Task.subjectChangedEventType(),
-                    task.Task.completionDateTimeChangedEventType(),
-                    task.Task.actualStartDateTimeChangedEventType(),
-                    task.Task.dueDateTimeChangedEventType(),
-                    task.Task.plannedStartDateTimeChangedEventType(),
-                    task.Task.trackingChangedEventType(),
-                    sortCallback=uicommand.ViewerSortByCommand(
-                        viewer=self, value="subject"
-                    ),
-                    width=self.getColumnWidth("subject"),
-                    imageIndicesCallback=self.subjectImageIndices,
-                    renderCallback=self.renderSubject,
-                    editCallback=self.onEditSubject,
-                    editControl=inplace_editortk.SubjectCtrl,
-                    is_shown=True,
-                    **kwargs,
-                )
+        )
+        # #0 est une colonne structurelle de Tkinter,
+        # tandis que ordering est une fonctionnalité métier de Task Coach.
+        #
+        # D'ailleurs, basetk.py recherche explicitement
+        # une colonne appelée "ordering".
+        # Conserver #0 indépendamment pour les indicateurs d'arborescence,
+        # les icônes de lignes et les éventuelles cases à cocher simulées.
+        #
+        # Attention : les images dans la colonne ordering,
+        # désormais ordinaire, nécessiteront une solution graphique supplémentaire.
+        # Le Treeview natif ne les prend pas en charge.
+        # Colonne sujet
+        columns.append(
+            itemctrltk.Column(
+                # "#2",  # Identifiant Tkinter
+                "subject",
+                _("Subject"),
+                task.Task.subjectChangedEventType(),
+                task.Task.completionDateTimeChangedEventType(),
+                task.Task.actualStartDateTimeChangedEventType(),
+                task.Task.dueDateTimeChangedEventType(),
+                task.Task.plannedStartDateTimeChangedEventType(),
+                task.Task.trackingChangedEventType(),
+                sortCallback=uicommand.ViewerSortByCommand(
+                    viewer=self, value="subject"
+                ),
+                width=self.getColumnWidth("subject"),
+                imageIndicesCallback=self.subjectImageIndices,
+                renderCallback=self.renderSubject,
+                editCallback=self.onEditSubject,
+                editControl=inplace_editortk.SubjectCtrl,
+                is_shown=True,
+                **kwargs,
             )
+        )
 
-            # Colonne description
-            columns.append(
-                itemctrltk.Column(
-                    # "#3",  # Identifiant Tkinter
-                    "description",
-                    _("Description"),
-                    task.Task.descriptionChangedEventType(),
-                    sortCallback=uicommand.ViewerSortByCommand(
-                        viewer=self, value="description"
-                    ),
-                    renderCallback=lambda task_: task_.description(),
-                    width=self.getColumnWidth("description"),
-                    editCallback=self.onEditDescription,
-                    editControl=inplace_editortk.DescriptionCtrl,
-                    is_shown=False,
-                    **kwargs,
-                )
+        # Colonne description
+        columns.append(
+            itemctrltk.Column(
+                # "#3",  # Identifiant Tkinter
+                "description",
+                _("Description"),
+                task.Task.descriptionChangedEventType(),
+                sortCallback=uicommand.ViewerSortByCommand(
+                    viewer=self, value="description"
+                ),
+                renderCallback=lambda task_: task_.description(),
+                width=self.getColumnWidth("description"),
+                editCallback=self.onEditDescription,
+                editControl=inplace_editortk.DescriptionCtrl,
+                is_shown=False,
+                **kwargs,
             )
+        )
 
-            # Colonnes supplémentaires (attachments, notes, etc.)
-            columns.extend(self._createAdditionalColumns(kwargs))
-
-        except Exception as e:
-            log.error(
-                f"Erreur lors de la création des colonnes: {e}", exc_info=True
-            )
+        # Colonnes supplémentaires (attachments, notes, etc.)
+        columns.extend(self._createAdditionalColumns(kwargs))
 
         log.debug(
             f"TaskViewer._createColumns : {len(columns)} colonnes créées : {columns}."
@@ -3401,39 +2239,9 @@ class Taskviewer(
         return columns
 
     # def createColumns(self) -> List[uicommand.UICommand]:
-    def createColumns(self) -> List[UICommand]:
-        """Crée les colonnes pour la vue des tâches."""
-        columns_str = self.settings.get("taskviewer", "columns")
-        columns_list = columns_str.split(",")
-        log.debug(
-            f"Taskviewer.createColumns : Colonnes demandées : {columns_list}."
-        )
-
-        # # Simulation de la création de colonnes
-        # subject_column = uicommand.UICommand("subject", _("Sujet"), _("Sujet de la tâche"))
-        # duedate_column = uicommand.UICommand("duedate", _("Date d'échéance"), _("Date d'échéance de la tâche"))
-        # priority_column = uicommand.UICommand("priority", _("Priorité"), _("Priorité de la tâche"))
-        #
-        # all_columns = {
-        #     "subject": subject_column,
-        #     "duedate": duedate_column,
-        #     "priority": priority_column
-        # }
-        all_columns = {
-            "subject": UICommand(
-                "subject", _("Sujet"), _("Sujet de la tâche")
-            ),
-            "duedate": UICommand(
-                "duedate",
-                _("Date d'échéance"),
-                _("Date d'échéance de la tâche"),
-            ),
-            "priority": UICommand(
-                "priority", _("Priorité"), _("Priorité de la tâche")
-            ),
-        }
-
-        return [all_columns[c] for c in columns_list if c in all_columns]
+    def createColumns(self):
+        """Retourne les véritables Column du viewer et non des UICommand fictives."""
+        return list(self.columns()) if self._columns else self._createColumns()
 
     def _createAdditionalColumns(self, kwargs):
         """Crée les colonnes supplémentaires (méthode auxiliaire)."""
@@ -3450,7 +2258,7 @@ class Taskviewer(
                 alignment=tk.LEFT,
                 imageIndicesCallback=self.attachmentImageIndices,
                 headerImageIndex=self.imageIndex.get("paperclip_icon", -1),
-                renderCallback=lambda task_: "",
+                renderCallback=lambda task_: str(len(task_.attachments())) if task_.attachments() else "",
                 **kwargs,
             )
         )
@@ -3466,7 +2274,7 @@ class Taskviewer(
                 alignment=tk.LEFT,
                 imageIndicesCallback=self.noteImageIndices,
                 headerImageIndex=self.imageIndex.get("note_icon", -1),
-                renderCallback=lambda task_: "",
+                renderCallback=lambda task_: str(len(task_.notes())) if task_.notes() else "",
                 **kwargs,
             )
         )
@@ -3576,7 +2384,7 @@ class Taskviewer(
                     editControl=editCtrl,
                     editCallback=editCallback,
                     settings=self.settings,
-                    *eventTypes,
+                    *[getattr(task.Task, name + "ChangedEventType")(), *eventTypes],
                     **kwargs,
                 )
             )
@@ -3762,6 +2570,19 @@ class Taskviewer(
             )
         )
 
+
+        # ttk.Treeview ne sait pas dessiner d'icône dans une cellule ordinaire.
+        # Texte de statut lisible en remplacement, et métadonnées pour l'export.
+        for name, header in [('status', _('Status')), ('statusIcon', _('Status icon')),
+                             ('statusIconText', _('Status combo'))]:
+            additional_columns.append(itemctrltk.Column(name, header,
+                task.Task.statusChangedEventType(), width=self.getColumnWidth(name),
+                renderCallback=lambda item: item.statusText(),
+                imageIndicesCallback=self.statusImageIndices if name != 'status' else None,
+                sortCallback=uicommand.ViewerSortByCommand(viewer=self, value='status'), **kwargs))
+        additional_columns.append(itemctrltk.Column('id', _('ID'),
+            width=self.getColumnWidth('id'), renderCallback=lambda item: item.id(),
+            sortCallback=uicommand.ViewerSortByCommand(viewer=self, value='id'), **kwargs))
         return additional_columns
 
     def createColumnUICommands(self):
@@ -3953,6 +2774,10 @@ class Taskviewer(
                 viewer=self,
             ),
         ]
+        commands.extend(uicommand.ViewColumn(menuText=label,
+            helpText=label, setting=name, viewer=self)
+            for name, label in [('status', _('Status')), ('statusIcon', _('Status icon')),
+                                ('statusIconText', _('Status combo')), ('id', _('ID'))])
         return commands
 
     # L'erreur AttributeError: 'NoneType' object has no attribute 'lower' se produit dans configparser.py lorsqu'il essaie de lire une option de configuration.
@@ -4000,69 +2825,9 @@ class Taskviewer(
         ]
 
     def createColumnPopupMenu(self):
-        """Crée le menu contextuel pour les colonnes.
-
-        Crée le menu contextuel des colonnes du Treeviewer.
-
-        Ce menu apparaît lors d'un clic droit sur l'en-tête des colonnes
-        du ttk.Treeview et permet de gérer l'affichage, le tri ou
-        les options liées aux colonnes.
-
-        Règle fondamentale Tkinter :
-        - le menu popup est enfant du widget sur lequel on clique (Treeview)
-        - la fenêtre principale est transmise séparément pour les UICommand
-        """
-        # from taskcoachlib.guitk.menutk import ColumnPopupMenu
-        # Récupère la fenêtre principale (Tk ou TkinterDnD.Tk)
-        parent_window = self.winfo_toplevel()
-        # parent_window = self.mainWindow()  # Fenêtre principale utilisée par les UICommands
-
-        # Journalisation détaillée pour le débogage
-        log.debug(
-            "Taskviewer.createColumnPopupMenu : "
-            f"self={self}, "
-            f"self.widget={self.widget}, "
-            f"parent_window={parent_window}"
-        )
-
-        # --- Assertions de sécurité (détection précoce des erreurs) ---
-
-        # Vérifie que la fenêtre principale existe
-        assert parent_window is not None, (
-            "Taskviewer.createColumnPopupMenu : "
-            "parent_window (fenêtre principale) est None."
-        )
-
-        # Vérifie que le widget colonne existe
-        assert self.widget is not None, (
-            "Taskviewer.createColumnPopupMenu : "
-            "self.widget est None. Le ttk.Treeview n'est pas initialisé."
-        )
-
-        # Vérifie que le widget est bien un widget Tkinter
-        assert hasattr(self.widget, "tk"), (
-            "Taskviewer.createColumnPopupMenu : "
-            "self.widget n'est pas un widget Tkinter valide."
-        )
-
-        # try:
-        #     # return menutk.ColumnPopupMenu(self, self.parent)
-        #     # return menutk.ColumnPopupMenu(self, parent_window)
-        #     return menutk.ColumnPopupMenu(self.widget, parent_window)
-        #     return None  # TODO : ColumnPopupMenu à refaire
-        # except Exception as e:
-        #     log.warning(f"Taskviewer.createColumnPopupMenu : Impossible de créer le menu contextuel de colonnes: {e}")
-        #     return None
-        # try:
-        #     # # Création du menu contextuel des colonnes
-        #     # menu = menutk.ColumnPopupMenu(
-        #     #     parent=self.widget,          # Widget réel recevant le clic (Treeview)
-        #     #     parent_mainwindow=parent_window  # Fenêtre principale pour UICommand
-        #     # )
-        self.__columnPopupMenu = menutk.ColumnPopupMenu(
-            parent=self.widget,  # Widget cible réel recevant le clic (Treeview)
-            parent_mainwindow=parent_window,  # Fenêtre principale pour UICommand
-        )
+        """Le parent Tk est le contrôle, le propriétaire métier est le viewer."""
+        return menutk.ColumnPopupMenu(parent=self.widget,
+            parent_mainwindow=self.winfo_toplevel(), viewer=self)
 
         # # Retourne le menu créé avec succès
         # return menu
@@ -4082,11 +2847,9 @@ class Taskviewer(
         self.showSortOrder()
 
     def getSortOrderImage(self):
-        """Retourne l'image de l'ordre de tri."""
-        sortOrderImage = super().getSortOrderImage()
-        if self.isSortByTaskStatusFirst():
-            sortOrderImage = sortOrderImage.rstrip("icon") + "with_status_icon"
-        return sortOrderImage
+        """Retourne le nom d'image du tri avec ou sans priorité du statut."""
+        image = super().getSortOrderImage()
+        return image.removesuffix('_icon') + '_with_status_icon' if self.isSortByTaskStatusFirst() else image
 
     def setSearchFilter(self, searchString, *args, **kwargs):
         """Définit le filtre de recherche."""
@@ -4095,8 +2858,13 @@ class Taskviewer(
             self.expandAll()
 
     def onTreeListModeChanged(self, value):
-        """Gère le changement de mode arbre/liste."""
-        self.presentation().setTreeMode(value)
+        """Synchronise filtre/trieur et affichage, y compris si aucun tri ne change."""
+        if self._detached:
+            return
+        if isinstance(value, str):
+            value = value.strip().lower() in ('true', '1', 'yes', 'on')
+        self.presentation().setTreeMode(bool(value))
+        self.refresh()
 
     # Méthodes de rendu pour les colonnes
     def renderSubject(self, task_item):
@@ -4286,15 +3054,6 @@ class Taskviewer(
         """Gère l'édition des frais fixes."""
         command.EditFixedFeeCommand(items=[item], newValue=newValue).do()
 
-    def onEverySecond(self, event):
-        """Mise à jour chaque seconde (uniquement si colonnes concernées visibles)."""
-        if any(
-            [
-                self.isVisibleColumnByName(column)
-                for column in ("timeSpent", "budgetLeft", "revenue")
-            ]
-        ):
-            super().onEverySecond(event)
 
     def getRootItems(self):
         """Retourne les éléments racine selon le mode arbre/liste."""
@@ -4330,34 +3089,9 @@ class Taskviewer(
     # mais le code spécifique à la vue des tâches (_populate_tree dans tasktk.py)
     # s'attend à ce qu'il soit également accessible via self.tree.
     def _populate_tree(self):
-        """Charge les données des tâches dans le Treeview."""
-        # self.tree.delete(*self.tree.get_children())  # TODO : Comment régler le problème d'attribut ?
-        # self.widget.delete(*self.widget.get_children())
-        tasks = self.taskFile.tasks()
-        self._insert_tasks(tasks, parent_item="")
+        """Alias historique ; le rafraîchissement est géré par la base."""
+        return self.refresh()
 
-    def _insert_tasks(self, tasks: List[domain.task.Task], parent_item: str):
-        """Insère les tâches de manière récursive."""
-        # TODO : Ne fait-il pas doublons avec _add_task_to_tree() ?
-        for task in tasks:
-            item_id = self.widget.insert(
-                parent_item,
-                "end",
-                text=task.subject,
-                values=(str(task.dueDateTime), task.priority),
-            )
-
-            if hasattr(task, "id"):
-                task_id = task.id()
-                self.__tree_items[task_id] = item_id
-                self.__items_to_tasks[item_id] = task
-
-            # if task.children():
-            if task.get_tree_children():
-                # self._insert_tasks(task.children(), parent_item=item_id)
-                self._insert_tasks(
-                    task.get_tree_children(), parent_item=item_id
-                )
 
     # # def settingsSection(self):
     # @classmethod
@@ -4372,42 +3106,7 @@ class Taskviewer(
     #     # return "taskviewer"  # Non, utiliser la version de basetk.py reste la meilleure solution.
 
     # def refresh(self):
-    def refresh(self, *args, **kwargs):
-        """Rafraîchit la vue des tâches si le visualiseur est disponible.
 
-        Rafraîchit les tâches via le TreeListCtrl.
-        Override de refresh pour Tkinter - appelle _refresh_tasks.
-
-        Ignore les demandes reçues pendant les opérations
-        de lecture et d'écriture du fichier de tâches.
-        """
-        # TODO : à implémenter correctement !
-        # Surcharge la méthode de Viewer ! Qui perd donc la vérification __freezeCount !
-        log.debug(
-            "Taskviewer.refresh :  Rafraîchissement de la vue des tâches."
-        )
-        # if self.isRefreshSuspended():
-        #     return
-        # if not self._widget_is_alive():
-        #     return
-        if self.isRefreshSuspended() or not self._widget_is_alive():
-            return
-        if self.widget is None:
-            return
-        # self._populate_tree()  # Ne plus l'appeler dans la version tk !
-        # self._refresh_tasks()
-        try:
-            # self._refresh_tasks()
-            self.widget.RefreshAllItems()
-        except tk.TclError:
-            log.exception("Taskviewer.refresh : échec du rafraîchissement du TreeListCtrl !")
-        except Exception:
-            log.exception("Taskviewer.refresh : échec du rafraîchissement !")
-
-    def refreshItems(self, *items):
-        """Rafraîchit les éléments spécifiés."""
-        # Pour Tkinter Treeview, c'est plus simple de tout rafraîchir
-        self.refresh()
         # Cette méthode est notamment susceptible d'être appelée
         # par Viewer.onAttributeChanged() lorsqu'une tâche change d'attribut.
         #
@@ -4428,34 +3127,23 @@ class Taskviewer(
         # car certaines modifications peuvent également affecter le tri,
         # les filtres et les valeurs cumulées des parents.
 
-    def is_visible(self) -> bool:
-        """Détermine si le visualiseur est visible."""
-        return True  # À adapter si votre application gère la visibilité des onglets
+    def is_visible(self):
+        """Indique si le viewer Tk est actuellement affiché."""
+        return bool(self.winfo_exists() and self.winfo_ismapped())
 
     def is_deletable(self) -> bool:
         """Détermine si le visualiseur peut être supprimé."""
         return True  # À adapter si votre application gère la suppression des onglets
 
-    def onAdd(self, event: Any):
-        """Ajoute une nouvelle tâche."""
-        new_task = domain.task(_("Nouvelle tâche"), domain.date(""), 0)
-        self.taskFile.add_task(new_task)
-        self._populate_tree()
-        messagebox.showinfo("Action", _("Une nouvelle tâche a été ajoutée."))
+    def onAdd(self, event=None):
+        """Crée une tâche au moyen de la commande et de l'éditeur existants."""
+        return uicommand.TaskNew(taskList=self.presentation(),
+            settings=self.settings).doCommand(event)
 
-    def onDelete(self, event: Any):
-        """Supprime les tâches sélectionnées."""
-        selected_items = self.tree.selection()
-        if not selected_items:
-            messagebox.showwarning(
-                "Avertissement",
-                _("Veuillez sélectionner au moins une tâche à supprimer."),
-            )
-            return
-
-        for item in selected_items:
-            self.tree.delete(item)
-        messagebox.showinfo("Action", _("Tâches sélectionnées supprimées."))
+    def onDelete(self, event=None):
+        """Supprime les objets métier via la commande annulable."""
+        if self.curselection(forceUpdate=True):
+            self.deleteItemCommand().do()
 
     # curselection est sensé être dans Viewer !
     # def curselection(self) -> List[Any]:
@@ -4471,36 +3159,15 @@ class Taskviewer(
     #     return self.taskFile.tasks()
     #     # Presentation doit être dans basetk.Viewer !
 
-    def domainObjectsToView(self):
-        """Retourne les objets du domaine que cette visionneuse doit afficher."""
-        return self.taskFile.tasks()
 
     # Méthodes abstraites héritées de ViewerContainer
-    def currentViewer(self):
-        return self
 
-    def onViewerSelected(self, viewer):
-        pass
 
-    def addViewer(self, viewer):
-        pass
 
-    def removeViewer(self, viewer):
-        pass
 
-    def selectViewer(self, viewer):
-        pass
 
-    def selectViewerAndShow(self, viewer):
-        pass
 
-    def viewers(self):
-        return [self]
 
-    def findViewer(self, viewer_class: Type):
-        if isinstance(self, viewer_class):
-            return self
-        return None
 
     # Méthode dans basetk.ViewerWithColumns
     # # def visibleColumns(self):
@@ -4514,89 +3181,42 @@ class Taskviewer(
     #     return self.__visible_columns
     #     # return self.__get_task_columns()
 
-    def title(self):
-        """Returns the title of the viewer."""
-        return _("Tâches")
 
-    def curselection(self) -> List[Any]:
-        """Retourne les tâches (objets Task) sélectionnées par le TreeListCtrl."""
-        # Fait la conversion vers les objets de domaine.
-        # Faire attention à distinguer les deux types de sélection :
-        # widget.selection()
-        #     retourne les identifiants Treeview, par exemple I043
-        #
-        # curselection()
-        #     devrait normalement retourner les objets Task attendus par les commandes
-
-        # selected_items = self.widget.selection() if self.widget else []
-        # # return [item for item in selected_items]
-        widget = getattr(self, "widget", None)
-        log.debug("Taskviewer.curselection : utilisation du widget %s", widget)
-
-        if widget is None:
+    def curselection(self, forceUpdate=False):
+        """Lit des objets métier, jamais les valeurs textuelles des colonnes."""
+        if not self._widget_is_available(self.widget):
             return []
+        if forceUpdate:
+            self.updateSelection(sendViewerStatusEvent=False)
+        return list(self.widget.curselection())
 
-        try:
-            # # if not self.winfo_exists():
-            # if not widget.winfo_exists():
-            #     return []
-            # if (
-            #     hasattr(self.widget, "winfo_exists")
-            #     and not self.widget.winfo_exists()
-            # ):
-            #     log.warning(
-            #         "Taskviewer.curselection : self.widget n'existe plus !"
-            #     )
-            #     return []
-            # # except tk.TclError:
-            # #     return []
-            # #
-            # # try:
-            # # selected_items = widget.selection()
-            # # selected_iids = self.widget.selection()
-            # selected_iids = widget.selection()
-            # # selected_iids = self.widget.curselection()
-            # #
-            # # # # return [
-            # # # #     # # self._objectBelongingTo(item)
-            # # # #     # item
-            # # # #     self.__items_to_tasks[item_id]
-            # # # #     # # for item in self.selection()
-            # # # #     # for item in selected_items
-            # # # #     for item_id in selected_items
-            # # # #     if item_id in self.__items_to_tasks
-            # # # # ]
-            # # # return (
-            # # #     self.widget.curselection()
-            # # #     if hasattr(self.widget, "curselection")
-            # # #     else []
-            # # # )
-            # # selection = (
-            # #     self.widget.curselection()  # Sauf que TreeListCtrl n'utilise pas le même mapping !
-            # #     if hasattr(self.widget, "curselection")
-            # #     else []
-            # # )
-            # selection = [
-            #     self.__items_to_tasks[iid]
-            #     for iid in selected_iids
-            #     if iid in self.__items_to_tasks
-            # ]
-            # log.debug(
-            #     "Taskviewer.curselection : iids=%r, task_ids=%r, selection=%r",
-            #     selected_iids,
-            #     list(self.__items_to_tasks),
-            #     selection,
-            # )
-            # # return [item for item in selection if item is not None]
-            # return selection
-            log.debug("Taskviewer.curselection : retourne %r !", self.widget.curselection())
-            return self.widget.curselection()
-        except tk.TclError:
-            log.exception("Taskviewer.curselection : Erreur Tcl.")
-            return []
-        except Exception as e:
-            log.error(f"Taskviewer.curselection : Erreur - {e}")
-            return []
+    def _createTaskControl(self, parent, control_class, **extra):
+        """Construit le contrôle standard ou à cases avec le même contrat."""
+        images = self.createImageList()
+        self._columns = self._createColumns()
+        options = self.widgetCreationKeywordArguments()
+        options.update(extra)
+        widget = control_class(parent, adapter=self, columns=self._columns,
+            selectCommand=self.onSelect, editCommand=uicommand.Edit(viewer=self),
+            dragAndDropCommand=uicommand.TaskDragAndDrop(
+                taskList=self.presentation(), viewer=self),
+            validateDrag=self.validateDrag, show_children=self.isTreeViewer,
+            resizeableColumn=0, **options)
+        widget.AssignImageList(images)
+        return widget
+
+    def _updateMinuteRefresher(self):
+        """Active l'horloge seulement si une colonne dépend du temps courant."""
+        refresher = getattr(self, 'minuteRefresher', None)
+        if refresher is not None:
+            if self.isVisibleColumnByName('timeLeft'):
+                refresher.startClock()
+            else:
+                refresher.stopClock()
+
+    def statusImageIndices(self, item):
+        """Conserve les métadonnées historiques de l'icône de statut."""
+        return {0: self.imageIndex.get(item.statusIconName(), -1)}
 
 
     # # Overide de Viewer.updateSelection pour Tkinter
@@ -4685,49 +3305,14 @@ class CheckableTaskViewer(Taskviewer):
     """
 
     # def createWidget(self):  # utilise encore l'ancienne signature du constructeur wxPython.
-    def createWidget(self, parent):  # utilise encore l'ancienne signature du constructeur wxPython.
-        # imageList = self.createImageList()  # Has side-effects  # Pas d'équivalent simple en Tkinter. A voir.
-        self._columns = self._createColumns()
-        itemPopupMenu = self.createTaskPopupMenu()
-        columnPopupMenu = self.createColumnPopupMenu()
-        self._popupMenus.extend([itemPopupMenu, columnPopupMenu])
+    def createWidget(self, parent):
+        """Utilise le même contrôle métier avec le callback de cochage spécialisé."""
+        return self._createTaskControl(parent, treectrltk.CheckTreeCtrl,
+                                       checkCommand=self.onCheck)
 
-        # TODO: Implémenter un arbre avec des cases à cocher en Tkinter (Treeview avec Checkbuttons ?)
-        # # Pour l'instant, on utilise un simple Label pour placeholder
-        # widget = tk.Label(self, text="Arbre de tâches avec cases à cocher Tkinter à implémenter")
-
-        widget = widgetstk.treectrltk.CheckTreeCtrl(
-            parent,
-            # self,
-            adapter=self,
-            # self.columns(),
-            columns=self._columns,
-            # self.onSelect,
-            selectCommand=self.onSelect,
-            # self.onCheck,
-            checkCommand=self.onCheck,
-            # uicommand.Edit(viewer=self),
-            editCommand=uicommand.Edit(viewer=self),
-            # uicommand.TaskDragAndDrop(
-            dragAndDropCommand=uicommand.TaskDragAndDrop(
-                taskList=self.presentation(),
-                viewer=self,
-            ),
-            # itemPopupMenu,
-            itemPopupMenu=itemPopupMenu,
-            # columnPopupMenu,
-            columnPopupMenu=columnPopupMenu,
-            show_children=self.isTreeViewer,
-            **self.widgetCreationKeywordArguments(),
-        )
-        # widget.AssignImageList(imageList)  # pylint: disable=E1101  Parameter 'which' unfilled
-        # widget.AssignImageList(imageList, wx.IMAGE_LIST_NORMAL)  # pylint: disable=E1101
-        self.widget = widget
-        # return widget
-        return self.widget
-
-    def onCheck(self, event, final):
-        pass
+    def onCheck(self, event, final=True):
+        """Point d'extension métier, implémenté par le viewer des prérequis."""
+        return None
 
     def getIsItemChecked(self, task):  # pylint: disable=W0613,W0621
         return False
@@ -4740,63 +3325,35 @@ class CheckableTaskViewer(Taskviewer):
         return False
 
 
-class TaskStatsViewer(BaseTaskViewer):  # pylint: disable=W0223
-    # class TaskStatsViewer(basetk.ViewerWithColumns):
-    """
-    Visualiseur de statistiques sur les tâches.
+TaskViewer = Taskviewer  # API historique wx, même classe et mêmes réglages
 
-    Ce visualiseur affiche des statistiques sous forme de diagrammes circulaires
-    et autres graphiques, basées sur le statut des tâches (en retard, complétées, etc.).
 
-    Méthodes :
-        __init__(self, *args, **kwargs) : Initialise le visualiseur de statistiques avec les paramètres par défaut.
-        createWidget(self) : Crée le widget de diagramme circulaire pour afficher les statistiques.
-        initLegend(self, widget) : Initialise la légende du diagramme.
-        refresh(self) : Rafraîchit l'affichage du diagramme circulaire en fonction des paramètres actuels.
-    """
-    defaultTitle = _("Task statistics")
-    defaultBitmap = "charts_icon"
+class TaskStatsViewer(BaseTaskViewer):
+    """Statistiques de la présentation filtrée, affichées sur un Canvas Tk."""
 
-    # def __init__(self, parent, *args, **kwargs):
+    defaultTitle = _('Task statistics')
+    defaultBitmap = 'charts_icon'
+
     def __init__(self, parent, task_file, settings, **kwargs):
-        log.debug("TaskStatsViewer.__init__ : Initialisation.")
-        self.__task_file = task_file
-        self.__settings = settings
-        kwargs.setdefault("settingsSection", "taskstatsviewer")
-        # super().__init__(parent, *args, **kwargs)
+        kwargs.setdefault('settingsSection', 'taskstatsviewer')
         super().__init__(parent, task_file, settings, **kwargs)
-        pub.subscribe(
-            self.onPieChartAngleChanged,
-            "settings.%s.piechartangle" % self.settingsSection(),
-        )
-        log.debug("TaskStatsViewer.__init__ : Initialisé.")
+        self._subscribe(self.onPieChartAngleChanged,
+                        f'settings.{self.settingsSection()}.piechartangle')
+        self._subscribe(self.onAttributeChanged, task.Task.statusChangedEventType())
 
     def createWidget(self, parent):
-        """Crée le widget pour afficher les statistiques."""
-        log.debug("TaskStatsViewer.createWidget : Création du widget.")
-        # TODO: Implémenter un diagramme circulaire avec Tkinter (Canvas ou une librairie externe)
-        # frame = ttk.Frame(self._widget_parent)
-        # frame = ttk.Frame(self.__parent)
-        frame = ttk.Frame(parent)
-        frame.pack(fill="both", expand=True, padx=5, pady=5)
-
-        # Pour l'instant, on utilise un simple Label pour placeholder
-        # widget = tk.Label(self, text="Diagramme circulaire Tkinter à implémenter")  # TODO : à remplacer par la suite !
-        widget = tk.Label(
-            frame, text="Diagramme circulaire Tkinter à implémenter"
-        )  # TODO : à remplacer par la suite !
-        # widget = wx.lib.agw.piectrl.PieCtrl(self)  # A remplacer
-        # widget.SetShowEdges(False) # A remplacer
-        # widget.SetHeight(20) # A remplacer
-        # self.initLegend(widget)
-        widget.pack(pady=20)
-        # for dummy in task.Task.possibleStatuses():  # A remplacer
-        #     widget._series.append(
-        #         wx.lib.agw.piectrl.PiePart(1)
-        #     )  # pylint: disable=W0212
-        self.widget = widget  # Met à jour la référence
-        # return widget
-        return self.widget
+        """Retourne un contrôle qui satisfait le contrat RefreshAllItems/RefreshItems."""
+        viewer = self
+        class Chart(tk.Canvas):
+            def RefreshAllItems(self, count=0):
+                viewer.refreshParts()
+            def RefreshItems(self, *items):
+                viewer.refreshParts()
+            def curselection(self):
+                return []
+        widget = Chart(parent, highlightthickness=0, width=360, height=300)
+        widget.bind('<Configure>', lambda event: self.refresh(), add='+')
+        return widget
 
     def createClipboardToolBarUICommands(self):
         return ()
@@ -4805,116 +3362,86 @@ class TaskStatsViewer(BaseTaskViewer):  # pylint: disable=W0223
         return ()
 
     def createCreationToolBarUICommands(self):
-        return (
-            uicommand.TaskNew(
-                taskList=self.presentation(), settings=self.settings
-            ),
-            uicommand.TaskNewFromTemplateButton(
-                taskList=self.presentation(),
-                settings=self.settings,
-                bitmap="newtmpl",
-            ),
-        )
+        return (uicommand.TaskNew(taskList=self.presentation(), settings=self.settings),
+                uicommand.TaskNewFromTemplateButton(taskList=self.presentation(),
+                    settings=self.settings, bitmap='newtmpl'))
 
     def createActionToolBarUICommands(self):
-        return tuple(
-            [
-                uicommand.ViewerHideTasks(
-                    taskStatus=status, settings=self.settings, viewer=self
-                )
-                for status in task.Task.possibleStatuses()
-            ]
-        ) + (
-            uicommand.ViewerPieChartAngle(viewer=self, settings=self.settings),
-        )
+        return tuple(uicommand.ViewerHideTasks(taskStatus=status,
+            settings=self.settings, viewer=self) for status in task.Task.possibleStatuses()) + (
+            uicommand.ViewerPieChartAngle(viewer=self, settings=self.settings),)
 
-        # @staticmethod
+    def createModeToolBarUICommands(self):
+        """Aucune commande d'expansion pour le graphique."""
+        return ()
 
     def initLegend(self, widget):
-        # legend = widget.GetLegend() # A remplacer
-        # legend.SetTransparent(False) # A remplacer
-        # legend.SetBackColour(wx.WHITE) # A remplacer
-        # legend.SetLabelFont(wx.SystemSettings.GetFont(wx.SYS_SYSTEM_FONT)) # A remplacer
-        # legend.Show() # A remplacer
-        pass
-
-    def refresh(self):
-        # self.widget.SetAngle( # A remplacer
-        #     self.settings.getint(self.settingsSection(), "piechartangle")
-        #     / 180.0
-        #     * math.pi
-        # )
-        # self.refreshParts() # A remplacer
-        # self.widget.Refresh() # A remplacer
-        pass
+        """La légende est dessinée avec les secteurs du graphique."""
+        self.refreshParts()
 
     def refreshParts(self):
-        # series = self.widget._series  # pylint: disable=W0212 # A remplacer
-        tasks = self.presentation()
-        total = len(tasks)
-        counts = tasks.nrOfTasksPerStatus()
-        # for part, status in zip(series, task.Task.possibleStatuses()): # A remplacer
-        #     nrTasks = counts[status]
-        #     percentage = round(100.0 * nrTasks // total) if total else 0
-        #     part.SetLabel(status.countLabel % (nrTasks, percentage))
-        #     part.SetValue(nrTasks)
-        #     part.SetColour(self.getFgColor(status))
-        # PietCtrl can't handle empty pie charts:
-        # if total == 0: # A remplacer
-        #     series[0].SetValue(1)
-        pass
+        """Redessine le diagramme et sa légende depuis le modèle courant."""
+        if self._detached or not self._widget_is_available(self.widget):
+            return
+        canvas = self.widget
+        canvas.delete('all')
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        if width <= 1 or height <= 1:
+            return
+        statuses = list(task.Task.possibleStatuses())
+        counts = self.presentation().nrOfTasksPerStatus()
+        values = [counts.get(status, 0) for status in statuses]
+        total = sum(values)
+        legend_height = 22 * len(statuses)
+        diameter = max(20, min(width - 24, height - legend_height - 24))
+        x = (width - diameter) / 2
+        y = 8
+        angle = self.settings.getint(self.settingsSection(), 'piechartangle')
+        if total:
+            for status, value in zip(statuses, values):
+                if not value:
+                    continue
+                sweep = 360 * value / total
+                color = self.getFgColor(status)
+                if value == total:
+                    canvas.create_oval(x, y, x+diameter, y+diameter, fill=color, outline='')
+                else:
+                    canvas.create_arc(x, y, x+diameter, y+diameter,
+                                      start=angle, extent=sweep, fill=color, outline='')
+                angle += sweep
+        else:
+            canvas.create_oval(x, y, x+diameter, y+diameter, outline='#808080')
+            canvas.create_text(width/2, y+diameter/2, text=_('No tasks'))
+        for index, (status, value) in enumerate(zip(statuses, values)):
+            top = y+diameter+8+22*index
+            canvas.create_rectangle(10, top+3, 24, top+17,
+                                    fill=self.getFgColor(status), outline='')
+            percentage = int(100 * value / total) if total else 0
+            canvas.create_text(31, top+10, anchor='w',
+                               text=status.countLabel % (value, percentage))
 
     def getFgColor(self, status):
-        # color = wx.Colour(*eval(self.settings.get("fgcolor", "%stasks" % status))) # A remplacer
-        color = None
-        # if status == task.status.active and color == wx.BLACK: # A remplacer
-        #     color = wx.BLUE # A remplacer
-        return color
+        """Lit la couleur configurée et conserve une couleur de secours valide."""
+        section = 'fgcolor_dark' if self.settings.get('window', 'theme') == 'dark' else 'fgcolor'
+        try:
+            rgb = ast.literal_eval(self.settings.get(section, f'{status}tasks'))
+            color = self.to_tk_color(rgb)
+            if status == task.status.active and color == '#000000':
+                return '#3366cc'
+            self.winfo_rgb(color)
+            return color
+        except (ValueError, SyntaxError, TypeError, tk.TclError):
+            return '#808080'
 
-    def refreshItems(self, *args, **kwargs):  # pylint: disable=W0613
-        self.refresh()
-
-    def select(self, *args):
-        pass
-
-    def updateSelection(self, *args, **kwargs):
-        pass
+    def select(self, items):
+        """Un diagramme agrégé ne sélectionne aucun objet individuel."""
+        return None
 
     def isTreeViewer(self):
         return False
 
-    def onPieChartAngleChanged(self, value):  # pylint: disable=W0613
+    def onPieChartAngleChanged(self, value):
         self.refresh()
-
-    def bitmap(self):
-        return "info"
-
-    def isShowingAttachments(self) -> bool:
-        return False
-
-    def isShowingCategories(self) -> bool:
-        return False
-
-    def isShowingEffort(self) -> bool:
-        return False
-
-    def isShowingNotes(self) -> bool:
-        return False
-
-    def isShowingTasks(self) -> bool:
-        return True
-
-    def isTreeViewer(self) -> bool:
-        return False
-
-    def isViewerContainer(self) -> bool:
-        return False
-
-    def visibleColumns(self) -> List[str]:
-        return []
-
-    def curselection(self) -> List[Any]:
-        return []
 
 
 try:
@@ -4924,387 +3451,127 @@ except ImportError:
 else:
 
     class TaskInterdepsViewer(BaseTaskViewer):
-        # defaultTitle = _("Tasks Interdependencies")
-        defaultTitle = "Tasks Interdependencies"
-        # defaultBitmap = _("graph_icon")
-        defaultBitmap = "graph_icon"
-
-        graphFile = tempfile.NamedTemporaryFile(suffix=".png")
+        """Graphe des prérequis, calculé par igraph et dessiné par Tkinter."""
+        defaultTitle = _('Tasks Interdependencies')
+        defaultBitmap = 'graph_icon'
 
         def __init__(self, *args, **kwargs):
-            kwargs.setdefault("settingsSection", "taskinterdepsviewer")
-            self._needsUpdate = False  # refresh called from parent constructor
-            self._updating = False
+            kwargs.setdefault('settingsSection', 'taskinterdepsviewer')
             super().__init__(*args, **kwargs)
+            for topic in (task.Task.dependenciesChangedEventType(),
+                          task.Task.prerequisitesChangedEventType(),
+                          task.Task.subjectChangedEventType(),
+                          task.Task.budgetChangedEventType(),
+                          task.Task.priorityChangedEventType()):
+                if topic.startswith('pubsub'):
+                    self._subscribe(self.onAttributeChanged, topic)
+                else:
+                    self.registerObserver(self.onAttributeChanged_Deprecated, eventType=topic)
 
-            pub.subscribe(
-                self.onAttributeChanged,
-                task.Task.dependenciesChangedEventType(),
-            )
-            pub.subscribe(
-                self.onAttributeChanged,
-                task.Task.prerequisitesChangedEventType(),
-            )
-
-        def createWidget(self):
-            # self.scrolled_panel = wx.lib.scrolledpanel.ScrolledPanel(self, -1) # A remplacer
-            # self.scrolled_panel = ScrolledPanel(self, -1) # A remplacer
-            # self.scrolled_panel = tk.Frame(
-            scrolled_panel = tk.Frame(
-                self
-            )  # Frame Tkinter pour remplacer ScrolledPanel
-
-            # self.vbox = wx.BoxSizer(wx.VERTICAL) # A remplacer
-            # self.hbox = wx.BoxSizer(wx.HORIZONTAL) # A remplacer
-            self.vbox = tk.Frame(
-                # self.scrolled_panel
-                scrolled_panel
-            )  # Frame Tkinter pour remplacer BoxSizer
-            self.hbox = tk.Frame(
-                self.vbox
-            )  # Frame Tkinter pour remplacer BoxSizer
-            # self.vbox.Add(self.hbox, 0, wx.ALIGN_CENTRE) # A remplacer
-            # self.scrolled_panel.SetSizer(self.vbox) # A remplacer
-            self.vbox.pack()  # Pack layout pour Tkinter
-            self.hbox.pack()  # Pack layout pour Tkinter
-            # self.scrolled_panel.SetupScrolling() # A remplacer
-
-            graph, visual_style = self.form_depend_graph()
-            if graph.get_edgelist():
-                igraph.plot(graph, self.graphFile.name, **visual_style)
-                # bitmap = wx.Image( # A remplacer
-                #     self.graphFile.name, wx.BITMAP_TYPE_ANY
-                # ).ConvertToBitmap()
-                try:
-                    from PIL import Image, ImageTk
-
-                    pil_image = Image.open(self.graphFile.name)
-                    bitmap = ImageTk.PhotoImage(pil_image)
-                except ImportError:
-                    bitmap = None  # Gestion d'erreur si PIL n'est pas installé
-            else:
-                bitmap = None
-                # graph_png_bm = wx.StaticBitmap(self.scrolled_panel, wx.ID_ANY, bitmap) # A remplacer
-            if bitmap:
-                graph_png_bm = tk.Label(
-                    # self.scrolled_panel, image=bitmap
-                    scrolled_panel,
-                    image=bitmap,
-                )  # Label Tkinter pour afficher l'image
-                graph_png_bm.image = bitmap  # Garder une référence pour éviter que l'image soit garbage collected
-            else:
-                graph_png_bm = tk.Label(
-                    # self.scrolled_panel, text="igraph ou PIL non installé"
-                    scrolled_panel,
-                    text="igraph ou PIL non installé",
-                )
-                # self.hbox.Add(graph_png_bm, 1, wx.ALL, 3) # A remplacer
-            graph_png_bm.pack()  # Pack layout pour Tkinter
-            # self.scrolled_panel.SetupScrolling() # A remplacer
-            self.widget = scrolled_panel
-
-            # return self.scrolled_panel
-            return scrolled_panel
+        def createWidget(self, parent):
+            """Construit un Canvas unique, sans image temporaire partagée."""
+            viewer = self
+            class GraphCanvas(tk.Canvas):
+                def RefreshAllItems(self, count=0):
+                    viewer._refresh()
+                def RefreshItems(self, *items):
+                    viewer._refresh()
+                def curselection(self):
+                    return []
+            widget = GraphCanvas(parent, highlightthickness=0, width=500, height=350)
+            widget.bind('<Configure>', lambda event: self.refresh(), add='+')
+            return widget
 
         def createClipboardToolBarUICommands(self):
             return ()
-
         def createEditToolBarUICommands(self):
             return ()
-
         def createCreationToolBarUICommands(self):
             return ()
-
+        def createModeToolBarUICommands(self):
+            return ()
         def createActionToolBarUICommands(self):
-            return tuple(
-                [
-                    uicommand.ViewerHideTasks(
-                        taskStatus=status, settings=self.settings, viewer=self
-                    )
-                    for status in task.Task.possibleStatuses()
-                ]
-            )
-
-            # @staticmethod
-
-        def initLegend(self, widget):
-            # legend = widget.GetLegend() # A remplacer
-            # legend.Show() # A remplacer
-            pass
-
-        @staticmethod
-        def determine_vertex_weight(budget, priority):
-            budg_h = budget.total_seconds() // 3600
-            return (budg_h + priority * (budg_h + 1) + 10) % 200
-
-        @staticmethod
-        def convert_rgba_to_rgb(rgba):
-            rgb = (rgba[0], rgba[1], rgba[2])
-            return "#" + struct.pack("BBB", *rgb).decode(
-                "hex"
-            )  # unresolved attribute reference encode for class bytes
-
-        def form_depend_graph(self):
-            vertices = dict()  # task => (weight, color)
-            edges = set()  # of 2-tuples (task, task)
-
-            def addVertex(tsk):
-                if tsk not in vertices:
-                    vertices[tsk] = (
-                        self.determine_vertex_weight(
-                            tsk.budget(), tsk.priority()
-                        ),
-                        self.convert_rgba_to_rgb(
-                            task.foregroundColor(recursive=True)
-                        ),
-                    )
-
-            for task in self.presentation():
-                if task.prerequisites():
-                    addVertex(task)
-                    for prereq in task.prerequisites():
-                        addVertex(prereq)
-                        edges.add((prereq, task))
-
-            vertices = list(sorted(vertices.items()))
-            vertices_w = [weight for task, (weight, color) in vertices]
-            vertices_col = [color for task, (weight, color) in vertices]
-            vertices = [task for task, (weight, color) in vertices]
-            edges = sorted(
-                [
-                    (vertices.index(task0), vertices.index(task1))
-                    for (task0, task1) in edges
-                ]
-            )
-            vertices = [task.subject() for task in vertices]
-
-            graph = igraph.Graph(
-                vertex_attrs={"label": vertices}, edges=edges, directed=True
-            )
-            graph.topological_sorting(mode=igraph.OUT)
-            visual_style = {}
-            visual_style["vertex_color"] = vertices_col
-            visual_style["edge_width"] = [3 for x in graph.es]
-            visual_style["margin"] = 70
-            visual_style["edge_curved"] = True
-            graph.vs["label_dist"] = 1
-
-            # weighted vertex
-            indegree = graph.degree(type="in")
-            if indegree:
-                max_i_degree = max(indegree)
-                # visual_style["vertex_size"] = [(i_deg/max_i_degree) * 20 + vert_w
-                # visual_style["vertex_size"] = [(i_deg//max_i_degree) * 20 + vert_w
-                visual_style["vertex_size"] = [
-                    (i_deg // max_i_degree) * 20 + vert_w
-                    for i_deg, vert_w in zip(indegree, vertices_w)
-                ]
-
-            return graph, visual_style
-
-        def getFgColor(self, status):
-            # color = wx.Colour(*eval(self.settings.get("fgcolor", "%stasks" % status))) # A remplacer
-            color = None
-            # if status == task.status.active and color == wx.BLACK: # A remplacer
-            #     color = wx.BLUE # A remplacer
-            return color
-
-        def select(self, *args):
-            pass
-
-        def updateSelection(self, *args, **kwargs):
-            pass
+            return tuple(uicommand.ViewerHideTasks(taskStatus=status,
+                settings=self.settings, viewer=self) for status in task.Task.possibleStatuses())
 
         def isTreeViewer(self):
             return False
 
-        def refreshItems(self, *items):
-            self.refresh()
+        def select(self, items):
+            """La vue du graphe est informative et ne modifie pas les dépendances."""
+            return None
 
-        def refresh(self):
-            if not self._needsUpdate:
-                self._needsUpdate = True
-                if not self._updating:
-                    self._refresh()
+        @staticmethod
+        def determine_vertex_weight(budget, priority):
+            """Borne la taille des sommets, même pour une priorité négative."""
+            return max(8, min(30, 10 + math.sqrt(max(0, budget.total_seconds()/3600)) + priority))
 
-        @inlineCallbacks
+        @staticmethod
+        def convert_rgba_to_rgb(rgba):
+            """Convertit les couleurs sans l'ancien bytes.decode('hex') de Python 2."""
+            return BaseTaskViewer.to_tk_color(rgba) or '#64748b'
+
+        def form_depend_graph(self):
+            """Construit les arêtes orientées prérequis -> tâche, sans dupliquer les sommets."""
+            vertices, edges = [], set()
+            index = {}
+            def add(item):
+                key = item.id()
+                if key not in index:
+                    index[key] = len(vertices)
+                    vertices.append(item)
+                return index[key]
+            for item in self.presentation():
+                for prerequisite in item.prerequisites():
+                    edges.add((add(prerequisite), add(item)))
+            graph = igraph.Graph(n=len(vertices), edges=sorted(edges), directed=True)
+            graph.vs['label'] = [item.subject() for item in vertices]
+            visual_style = dict(vertex_color=[self.convert_rgba_to_rgb(item.foregroundColor(recursive=True))
+                                              for item in vertices],
+                                vertex_size=[self.determine_vertex_weight(item.budget(), item.priority())
+                                             for item in vertices])
+            return graph, visual_style
+
         def _refresh(self):
-            bitmap = None
-            while self._needsUpdate:
-                # Compute this in main thread because of concurrent access issues
-                graph, visual_style = self.form_depend_graph()
-                self._needsUpdate = False  # Any new refresh starting here should trigger a new iteration
-
-                if graph.get_edgelist():
-                    self._updating = True
-                    try:
-                        yield deferToThread(
-                            igraph.plot,
-                            graph,
-                            self.graphFile.name,
-                            **visual_style,
-                        )
-                    finally:
-                        self._updating = False
-                        # bitmap = wx.Image( # A remplacer
-                    #     self.graphFile.name, wx.BITMAP_TYPE_ANY
-                    # ).ConvertToBitmap()
-                    try:
-                        from PIL import Image, ImageTk
-
-                        pil_image = Image.open(self.graphFile.name)
-                        bitmap = ImageTk.PhotoImage(pil_image)
-                    except ImportError:
-                        bitmap = (
-                            None  # Gestion d'erreur si PIL n'est pas installé
-                        )
-                else:
-                    bitmap = None
-
-                    # Only update graphics once all refreshes have been "collapsed"
-            # graph_png_bm = wx.StaticBitmap(self.scrolled_panel, wx.ID_ANY, bitmap) # A remplacer
-            if bitmap:
-                graph_png_bm = tk.Label(
-                    self.scrolled_panel, image=bitmap
-                )  # Label Tkinter pour afficher l'image
-                graph_png_bm.image = bitmap  # Garder une référence pour éviter que l'image soit garbage collected
-            else:
-                graph_png_bm = tk.Label(
-                    self.scrolled_panel, text="igraph ou PIL non installé"
-                )
-
-                # self.hbox.Clear(True) # A remplacer
-            # self.hbox.Add(graph_png_bm, 1, wx.ALL, 3) # A remplacer
-            for (
-                widget
-            ) in self.hbox.winfo_children():  # Suppression des anciens widgets
-                log.debug(
-                    f"TaskInterdepsViewer._refresh : suppression de l'ancien widget {widget}."
-                )
-                widget.destroy()
-            graph_png_bm.pack()  # Pack layout pour Tkinter
-            # wx.CallAfter(self.scrolled_panel.SendSizeEvent) # A remplacer
-            self.after(
-                0,
-                self.scrolled_panel.event_generate,
-                "<Configure>",
-                when="tail",
-            )  # Force un événement de configuration pour redimensionner
+            """Dessine les relations dans le thread Tk, sans Cairo/Pillow ni fichier temporaire."""
+            if self._detached or not self._widget_is_available(self.widget):
+                return
+            canvas = self.widget
+            canvas.delete('all')
+            width, height = canvas.winfo_width(), canvas.winfo_height()
+            if width <= 1 or height <= 1:
+                return
+            graph, style = self.form_depend_graph()
+            if not graph.vcount():
+                canvas.create_text(width/2, height/2, text=_('No task dependencies'))
+                return
+            # Layout déterministe, y compris si un ancien fichier contient un cycle.
+            layout = graph.layout_circle()
+            points = list(layout)
+            xs, ys = zip(*points)
+            x_span, y_span = max(xs)-min(xs), max(ys)-min(ys)
+            pad = min(60, width/4, height/4)
+            points = [(pad+(x-min(xs))/x_span*(width-2*pad) if x_span else width/2,
+                       pad+(y-min(ys))/y_span*(height-2*pad) if y_span else height/2)
+                      for x, y in points]
+            for a, b in graph.get_edgelist():
+                x1, y1 = points[a]
+                x2, y2 = points[b]
+                length = math.hypot(x2-x1, y2-y1)
+                if length:
+                    ra, rb = style['vertex_size'][a], style['vertex_size'][b]
+                    ux, uy = (x2-x1)/length, (y2-y1)/length
+                    canvas.create_line(x1+ux*ra, y1+uy*ra, x2-ux*rb, y2-uy*rb,
+                                       arrow='last', fill='#64748b', width=2)
+            for i, (x, y) in enumerate(points):
+                radius = style['vertex_size'][i]
+                canvas.create_oval(x-radius, y-radius, x+radius, y+radius,
+                                   fill=style['vertex_color'][i], outline='')
+                canvas.create_text(x, y+radius+2, anchor='n', width=120,
+                                   text=graph.vs[i]['label'])
 
 
 # ============================================================================
 # Code de démonstration
 # ============================================================================
 
-if __name__ == "__main__":
-    root = tk.Tk()
-    root.title(_("Task Viewer Demo"))
-    root.geometry("1024x768")
-
-    # Création d'un fichier de tâches simulé
-    class MockTaskFile:
-        def __init__(self):
-            self._tasks = [
-                domain.task.Task(
-                    "Acheter du lait",
-                    dueDateTime=domain.date.Date(2023, 8, 30),
-                    priority=1,
-                ),
-                domain.task.Task(
-                    "Préparer la présentation",
-                    dueDateTime=domain.date.Date(2023, 9, 5),
-                    priority=2,
-                    children=[
-                        domain.task.Task(
-                            "Rechercher des données",
-                            dueDateTime=domain.date.Date(2023, 9, 2),
-                            priority=2,
-                        ),
-                        domain.task.Task(
-                            "Créer les diapositives",
-                            dueDateTime=domain.date.Date(2023, 9, 4),
-                            priority=3,
-                        ),
-                    ],
-                ),
-                domain.task.Task(
-                    "Envoyer le rapport",
-                    dueDateTime=domain.date.Date(2023, 9, 1),
-                    priority=1,
-                ),
-            ]
-            self._categories = MockCategories()
-            self._efforts = []
-
-        def tasks(self) -> List[domain.task.Task]:
-            return self._tasks
-
-        def categories(self):
-            return self._categories
-
-        def efforts(self):
-            return self._efforts
-
-        def add_task(self, the_task: domain.task.Task):
-            self._tasks.append(the_task)
-
-    class MockCategories:
-        def filteredCategories(self):
-            return []
-
-        def resetAllFilteredCategories(self):
-            pass
-
-    # Création des paramètres simulés
-    from taskcoachlib.config import settings as Settings
-
-    # app_settings = settings()
-    app_settings = Settings.Settings(load=False)
-    # app_settings.add_section("taskviewer")
-    app_settings.set("taskviewer", "columns", "subject,dueDateTime,priority")
-    app_settings.set("taskviewer", "treemode", "True")
-    app_settings.set("taskviewer", "columnwidths", "{}")
-    app_settings.set("taskviewer", "columnsalwaysvisible", "subject")
-
-    # Création du fichier de tâches
-    task_file = MockTaskFile()
-
-    # Création du visualiseur
-    # viewer = Taskviewer(root, app_settings, task_file)
-    try:
-        # Création du visualiseur
-        viewer = Taskviewer(
-            root,
-            task_file,
-            app_settings,
-            settingsSection="taskviewer",
-            instanceNumber=0,
-        )
-        viewer.pack(fill="both", expand=True)
-
-        # Barre de boutons pour la démonstration
-        button_frame = ttk.Frame(root)
-        button_frame.pack(side="bottom", fill="x", pady=5)
-
-        # add_button = ttk.Button(button_frame, text=_("Ajouter une tâche"), command=lambda: viewer.onAdd(None))
-        # add_button.pack(side="left", padx=5)
-        #
-        # delete_button = ttk.Button(button_frame, text=_("Supprimer la sélection"), command=lambda: viewer.onDelete(None))
-        # delete_button.pack(side="left", padx=5)
-
-        ttk.Label(button_frame, text=_("Démonstration du TaskViewer")).pack(
-            side="left", padx=5
-        )
-
-        log.info("TaskViewer initialisé avec succès")
-
-    except Exception as e:
-        log.error(
-            f"Erreur lors de l'initialisation du TaskViewer: {e}",
-            exc_info=True,
-        )
-        messagebox.showerror(
-            _("Erreur"), f"Impossible d'initialiser le visualiseur:\n{e}"
-        )
-
-    root.mainloop()

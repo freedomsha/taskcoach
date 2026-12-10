@@ -3422,7 +3422,9 @@ class ColumnPopupMenuMixin(object):
         self.__columnIndex = columnIndex  # pylint: disable=W0201
 
     def __getColumn(self):
-        return self.__columnIndex
+        """Aucun en-tête n'a encore été sélectionné à la construction."""
+        # return self.__columnIndex
+        return getattr(self, '_ColumnPopupMenuMixin__columnIndex', None)
 
     columnIndex = property(__getColumn, __setColumn)
 
@@ -3471,7 +3473,7 @@ class ColumnPopupMenu(
     Menu contextuel pour les colonnes.
     """
 
-    def __init__(self, parent, parent_mainwindow):
+    def __init__(self, parent, parent_mainwindow, viewer=None):
         # def __init__(self, parent, parent_window, viewer):
         log.info(
             f"ColumnPopupMenu : Création du menu Popup Colonne dans la fenêtre parente {parent}."
@@ -3486,7 +3488,8 @@ class ColumnPopupMenu(
         )  # Initialise tk.Menu et UICommandContainerMixin
         # self.__window = parent  # Needed for getUICommands. Stocke la référence à la fenêtre.
         self.__window = parent_mainwindow  # Needed for getUICommands. Stocke la référence à la fenêtre.
-        self._viewer = parent
+        adapter = getattr(parent, 'getAdapter', None)
+        self._viewer = viewer if viewer is not None else (adapter() if callable(adapter) else parent)
         ColumnPopupMenuMixin.__init__(self)  # Initialise ColumnPopupMenuMixin
         # Cette ligne stocke la référence à la fenêtre dans un attribut privé __window.
         # C'est important car ColumnPopupMenuMixin a besoin d'accéder à cette fenêtre

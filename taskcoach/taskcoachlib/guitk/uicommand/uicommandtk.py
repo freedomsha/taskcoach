@@ -2763,26 +2763,24 @@ class HideCurrentColumn(ViewerCommand):
         )
 
     def _column_index(self, event):
-        """Utilise en priorité la colonne mémorisée par le menu contextuel."""
+        """Résout la colonne mémorisée, sans confondre indice Tcl et indice métier."""
         for target in (self._column_menu, event):
-            for name in ("columnIndex", "column_index"):
+            for name in ('columnIndex', 'column_index'):
                 index = getattr(target, name, None)
-                if isinstance(index, int) and index >= 0:
+                if isinstance(index, int) and not isinstance(index, bool) and index >= 0:
                     return index
-
         widget = self.viewer.getWidget()
-        if not hasattr(widget, "identify_column"):
-            return None
-        try:
-            x = widget.winfo_pointerx() - widget.winfo_rootx()
-            column = widget.identify_column(x)
-            if column:
-                index = int(column.removeprefix("#")) - 1
-                if index >= 0:
-                    return index
-        except (tk.TclError, ValueError):
-            return None
-        return None
+        popup = getattr(widget, 'popupColumn', None)
+        name = popup() if callable(popup) else None
+        if name is None and self._column_menu is None:
+            lookup = getattr(widget, 'columnNameAt', None)
+            if callable(lookup):
+                try:
+                    name = lookup(widget.winfo_pointerx()-widget.winfo_rootx())
+                except tk.TclError:
+                    return None
+        return next((i for i, col in enumerate(self.viewer.visibleColumns())
+                     if (col.name() if callable(getattr(col, 'name', None)) else col) == name), None)
         # Points clés de la conversion :
         #
         #     Coordonnées de la souris :
@@ -3712,23 +3710,23 @@ class TaskNew(TaskListCommand, settings_uicommandtk.SettingsCommand):
         kwargs = self.taskKeywords.copy()
         # Vérifie si des paramètres par défaut doivent être appliqués pour les dates et rappels en fonction des paramètres de configuration :
         if self.__shouldPresetPlannedStartDateTime():
-            kwargs["plannedStartDateTime"] = (
+            kwargs.setdefault("plannedStartDateTime", (
                 task.Task.suggestedPlannedStartDateTime()
-            )
+            ))
         if self.__shouldPresetDueDateTime():
-            kwargs["dueDateTime"] = task.Task.suggestedDueDateTime()
+            kwargs.setdefault("dueDateTime", task.Task.suggestedDueDateTime())
         if self.__shouldPresetActualStartDateTime():
-            kwargs["actualStartDateTime"] = (
+            kwargs.setdefault("actualStartDateTime", (
                 task.Task.suggestedActualStartDateTime()
-            )
+            ))
         if self.__shouldPresetCompletionDateTime():
-            kwargs["completionDateTime"] = (
+            kwargs.setdefault("completionDateTime", (
                 task.Task.suggestedCompletionDateTime()
-            )
+            ))
         if self.__shouldPresetReminderDateTime():
-            kwargs["reminder"] = (
+            kwargs.setdefault("reminder", (
                 task.Task.suggestedReminderDateTime()
-            )
+            ))
         #  Création de la commande NewTaskCommand :
         #             Utilise la classe command.NewTaskCommand pour créer une nouvelle tâche en tenant compte des mots-clés préparés.
         #             Inclut les catégories, prérequis et dépendances définies par les méthodes categoriesForTheNewTask, prerequisitesForTheNewTask et dependenciesForTheNewTask.
@@ -3758,7 +3756,10 @@ class TaskNew(TaskListCommand, settings_uicommandtk.SettingsCommand):
             items_are_new=True,
         )
         # Affiche le dialogue d'édition de tâche (Show) avec l'option de contrôle de l'affichage (show).
-        newTaskDialog.show()
+        if show:
+            newTaskDialog.show()
+        else:
+            newTaskDialog.withdraw()
         return newTaskDialog  # for testing purposes
 
     def categoriesForTheNewTask(self):

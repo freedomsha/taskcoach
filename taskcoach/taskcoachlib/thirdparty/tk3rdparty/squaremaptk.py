@@ -94,7 +94,7 @@ class SquareMap(tk.Frame):
                  padding=2, margin=0, labels=True, highlight=True):
         """Initialisation du SquareMap."""
         super().__init__(parent)  # Initialisation Frame
-        self.pack(fill="both", expand=True)  # Remplissage
+        # self.pack(fill="both", expand=True)  # Remplissage
 
         self.model = model  # Modèle de données
         self.adapter = adapter or DefaultAdapter()  # Adaptateur
@@ -225,7 +225,9 @@ class SquareMap(tk.Frame):
                 fill="white"
             )
 
-        children = self.adapter.children(node)
+        get_children = getattr(self.adapter, 'get_tree_children', None)
+        children = get_children(node) if callable(get_children) else self.adapter.children(node)
+        children = [child for child in children if self.adapter.value(child, node) > 0]
         if not children:
             return
 

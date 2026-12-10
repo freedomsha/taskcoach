@@ -190,90 +190,38 @@ class TimelineTk(tooltip.ToolTipMixin, TimeLineCanvas):
     de compatibilité avec l’ancienne version wxPython.
     """
 
-    def __init__(self, parent: tk.Widget, rootNode: Node,
-                 onSelect: Any, onEdit: Any, popupMenu: Menu):
-        """
-        Initialise le widget TimelineTk.
-
-        Args:
-            parent : Le widget parent Tkinter.
-            rootNode : Le nœud racine contenant les enfants parallèles.
-            onSelect : Callback exécuté lorsqu’un nœud est sélectionné.
-            onEdit : Callback exécuté lorsqu’un nœud est activé (double-clic).
-            popupMenu : Menu contextuel Tkinter à afficher.
-        """
-
+    def __init__(self, parent, rootNode, onSelect, onEdit, popupMenu, *, adapter=None):
+        """Construit le Canvas et injecte l'adaptateur métier si fourni."""
         # Stocke le nœud racine
-        self.rootNode = rootNode                        # Mémorise le nœud racine
-
+        self.rootNode = rootNode
         # Stocke les callbacks
-        self.selectCommand = onSelect                   # Callback sélection
-        self.editCommand = onEdit                       # Callback activation
-        self.popupMenu = popupMenu                      # Menu contextuel
-
+        self.selectCommand, self.editCommand, self.popupMenu = onSelect, onEdit, popupMenu
         # Initialise la sélection interne
-        self.__selection: List[Node] = []               # Liste des nœuds sélectionnés
-
+        self.__selection = []
         # Récupérer les enfants de niveau supérieur de manière sûre
-        nodes_arg = None
-        try:
-            nodes_arg = getattr(self.rootNode, "parallel_children")
-        except Exception:
-            nodes_arg = getattr(self.rootNode, "children", self.rootNode)
-
+        children = getattr(rootNode, 'parallel_children', None)
+        nodes = list(children() if callable(children) else children or [])
         # Initialise l'héritage : on passe directement nodes=…
-        super().__init__(
-            parent,                                     # Parent Tkinter
-            # nodes=self.rootNode.parallel_children,      # Liste des enfants racines
-            nodes=nodes_arg,      # Liste des enfants racines
-            on_select=self.on_select,                   # Callback sélection
-            on_activate=self.on_edit,                   # Callback activation
-            width=800,                                  # Largeur par défaut
-            height=400                                  # Hauteur par défaut
+        TimeLineCanvas.__init__(
+            self, parent,
+            nodes=nodes,
+            on_select=self.on_select,
+            on_activate=self.on_edit,
+            width=800,
+            height=400
         )
-        # # Crée une instance de TimeLineCanvas en acceptant des signatures variées
-        # try:
-        #     # Essayer d'appeler le constructeur avec les noms de paramètres attendus
-        #     self.canvas = TimeLineCanvas(
-        #         parent,
-        #         nodes=nodes_arg,
-        #         on_select=self.on_select,
-        #         on_activate=self.on_edit,
-        #         width=width,
-        #         height=height
-        #     )
-        # except TypeError:
-        #     # Fallback : essayer sans noms de paramètres (positionnels)
-        #     try:
-        #         self.canvas = TimeLineCanvas(parent, nodes_arg)
-        #         # tenter d'attacher callbacks si l'objet expose des attributs
-        #         if hasattr(self.canvas, "on_select"):
-        #             try:
-        #                 setattr(self.canvas, "on_select", self.on_select)
-        #             except Exception:
-        #                 pass
-        #         if hasattr(self.canvas, "on_activate"):
-        #             try:
-        #                 setattr(self.canvas, "on_activate", self.on_edit)
-        #             except Exception:
-        #                 pass
-        #     except Exception as e:
-        #         tb = traceback.format_exc()
-        #         raise RuntimeError(f"Impossible de créer TimeLineCanvas: {e}\n{tb}")
+        if adapter is not None:
+            self.adapter = adapter
+            self.getItemTooltipData = adapter.getItemTooltipData
+        else:
+            self.getItemTooltipData = lambda item: [(None, [str(item)])]
         # Initialisation du mixin tooltip et de SimpleToolTip
-        tooltip.ToolTipMixin.__init__(self)
+        tooltip.ToolTipMixin.__init__(self, tooltipWidget=self)
         # Tooltip simple
         self.__tip = tooltip.SimpleToolTip(self)  # Instance tooltip
-
-        # Lie le clic droit pour afficher le menu contextuel
-        # self.bind("<Button-3>", self.on_popup)          # Associe on_popup au clic droit
-        # Lier le clic droit (Button-3) et, sur certaines plateformes, Button-2 (mac)
-        try:
-            self.canvas.bind("<Button-3>", self.on_popup)
-            self.canvas.bind("<Button-2>", self.on_popup)
-        except Exception:
-            # Certains wrappers peuvent ne pas exposer bind ; ignorer gracieusement
-            pass
+        # Lier le clic droit pour afficher le menu contextuel
+        self.bind('<Button-3>', self.on_popup, add='+')
+        self.bind('<Button-2>', self.on_popup, add='+')  # Button-2 (mac)
         # bind de la sélection ?
         # bind de l'activation ?
 
@@ -285,106 +233,28 @@ class TimelineTk(tooltip.ToolTipMixin, TimeLineCanvas):
     #     return self.canvas
 
     # def on_select(self, node: Node):
-    def on_select(self, node: Any):
-        """
-        Gestionnaire appelé lorsqu’un nœud est sélectionné.
-
-        Gère l'événement de sélection du nœud.
-
-        Args:
-            node : Le nœud sélectionné.
-        """
-        if node == self.rootNode:                       # Si clic sur la racine → aucune sélection
-            self.__selection = []                       # Vide la sélection
-        else:
-            self.__selection = [node]                   # Stocke la sélection
-        if self.selectCommand:                          # Si callback fourni
-            # self.selectCommand()                        # Lancer l’événement utilisateur
-            # Essayer d'appeler selectCommand(node) ; si la signature n'accepte pas d'argument, appeler sans argument
-            try:
-                self.selectCommand(node)
-            except TypeError:
-                try:
-                    self.selectCommand()
-                except Exception:
-                    print("Erreur lors d'un appel à selectCommand :", file=sys.stderr)
-                    traceback.print_exc()
+    def on_select(self, node):
+        """Ne renvoie jamais None ou la racine synthétique dans la sélection."""
+        self.__selection = [node] if node is not None and node is not self.rootNode else []
+        if self.selectCommand:
+            self.selectCommand(node)
 
     # def on_edit(self, node: Node):
-    def on_edit(self, node: Any):
-        """
-        Gestionnaire appelé lorsqu’un nœud est activé (double-clic).
+    def on_edit(self, node):
+        """Transmet le nœud activé, sans masquer les TypeError métier."""
+        if node is not None and node is not self.rootNode and self.editCommand:
+            self.editCommand(node)
 
-        Args:
-            node : Le nœud activé.
-        """
-        if self.editCommand:                            # Si callback fourni
-            # self.editCommand(node)                      # Lancer le callback utilisateur
+    def on_popup(self, event):
+        """Met à jour la sélection avant d'afficher le menu."""
+        node = self.find_node_at(event.x, event.y)
+        self.set_selected(node)
+        self.on_select(node)
+        if node is not None and node is not self.rootNode and self.popupMenu is not None:
             try:
-                self.editCommand(node)
-            except TypeError:
-                try:
-                    self.editCommand()
-                except Exception:
-                    print("Erreur lors d'un appel à editCommand :", file=sys.stderr)
-                    traceback.print_exc()
-
-    def on_popup(self, event: tk.Event):
-        """
-        Affichage du menu contextuel sur clic droit.
-
-        Gère l'affichage du menu contextuel.
-
-        Sélectionne d'abord le nœud sous le curseur (si find_node_at existe),
-        met à jour l'affichage, puis poste le menu contextuel.
-
-        Args:
-            event : Informations sur le clic.
-        """
-        if not self.popupMenu:
-            return
-
-        # Trouve le nœud situé sous le clic
-        # node = self.find_node_at(event.x, event.y)       # Détection zone chaude
-        node = None
-        try:
-            # if hasattr(self.canvas, "find_node_at"):
-            if hasattr(self, "find_node_at"):
-                # node = self.canvas.find_node_at(event.x, event.y)
-                node = self.find_node_at(event.x, event.y)
-            # elif hasattr(self.canvas, "find_closest_node"):
-            elif hasattr(self, "find_closest_node"):
-                # node = self.canvas.find_closest_node(event.x, event.y)
-                node = self.find_closest_node(event.x, event.y)
-        except Exception:
-            traceback.print_exc()
-
-        # if node:                                         # Si un nœud a été trouvé
-        #     self.selected_node = node                    # Met à jour la sélection interne
-        #     self.draw_timeline()                         # Redessin pour surbrillance
-        if node:
-            try:
-                # self.canvas.selected_node = node
-                self.selected_node = node
-            except Exception:
-                pass
-            try:
-                # if hasattr(self.canvas, "draw_timeline"):
-                if hasattr(self, "draw_timeline"):
-                    # self.canvas.draw_timeline()
-                    self.draw_timeline()
-            except Exception:
-                pass
-
-        try:
-            # Affiche le menu à la position du curseur
-            self.popupMenu.tk_popup(event.x_root, event.y_root)
-        finally:
-            # self.popupMenu.grab_release()                # Libère le menu proprement
-            try:
+                self.popupMenu.tk_popup(event.x_root, event.y_root)
+            finally:
                 self.popupMenu.grab_release()
-            except Exception:
-                pass
 
     # ---------------------------------------------------------------------
     #  Méthodes de compatibilité (similaires à wx version)
@@ -400,14 +270,9 @@ class TimelineTk(tooltip.ToolTipMixin, TimeLineCanvas):
         # return self.__selection                         # Renvoie la sélection interne
         return list(self.__selection)
 
-    def GetItemCount(self) -> int:
-        """
-        Retourne le nombre d’éléments (nœuds principaux).
-
-        Returns:
-            int : nombre de nœuds au premier niveau.
-        """
-        return len(self.rootNode.parallel_children)     # Compte les enfants parallèles
+    def GetItemCount(self):
+        """Nombre de nœuds de premier niveau réellement affichés."""
+        return len(self.nodes)
         # try:
         #     return len(getattr(self.rootNode, "parallel_children", getattr(self.rootNode, "children", [])))
         # except Exception:
@@ -452,49 +317,32 @@ class TimelineTk(tooltip.ToolTipMixin, TimeLineCanvas):
         #         pass
 
     # Les méthodes suivantes sont des stubs pour la compatibilité
-    def RefreshItems(self):
-        """
-
-        Returns:
-
-        """
-        self.Refresh()
+    def RefreshItems(self, *items):
+        """Une date modifiée peut changer l'échelle de tout le graphique."""
+        self.RefreshAllItems()
         # try:
         #     if hasattr(self.canvas, "draw_timeline"):
         #         self.canvas.draw_timeline()
         # except Exception:
         #     pass
 
-    def RefreshAllItems(self, count):
-        """
-
-        Returns:
-
-        """
+    def RefreshAllItems(self, count=0):
+        """Réévalue les racines filtrées et les dates avant chaque dessin."""
+        getter = getattr(self.rootNode, 'parallel_children', None)
+        nodes = list(getter() if callable(getter) else getter or [])
+        self.nodes = [node for node in nodes if self.adapter.bounds(node)]
         self.Refresh()
 
-    def OnBeforeShowToolTip(self, x: int, y: int) -> Any:
-        """
-        Compatibilité wx : dans Tkinter, la gestion des tooltips
-        se fait dans TimeLineCanvas.
-        """
-        # pass                                            # Ne fait rien pour le moment
-        # # L'info-bulle est généralement gérée dans le widget TimeLineCanvas lui-même.
-        # return None
-        item = self.hot_map.findNodeAtPosition((x, y))
-        if item is None or item == self.model:
+    def OnBeforeShowToolTip(self, x, y):
+        """Utilise les coordonnées locales et le hit-test réel de TimeLineCanvas."""
+        item = self.find_node_at(x, y)
+        if item is None or item is self.rootNode:
             return None
-        tooltipData = self.getItemTooltipData(item)
-        doShow = reduce(
-            operator.__or__,
-            list(map(bool, [data[1] for data in tooltipData])),
-            False,
-        )
-        if doShow:
-            self.__tip.SetData(tooltipData)
+        data = self.getItemTooltipData(item)
+        if any(lines for _, lines in data):
+            self.__tip.SetData(data)
             return self.__tip
-        else:
-            return None
+        return None
 
     def isAnyItemExpandable(self) -> bool:
         """
