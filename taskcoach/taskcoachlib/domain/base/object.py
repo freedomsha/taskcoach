@@ -2261,6 +2261,11 @@ class Object(SynchronizedObject):
 
     # Id:
 
+    @staticmethod
+    def idSortFunction(**kwargs):
+        """Retourne une clé de tri stable par identifiant."""
+        return lambda item: item.id()
+
     def id(self):
         """
         Obtenez l'ID de l'objet.

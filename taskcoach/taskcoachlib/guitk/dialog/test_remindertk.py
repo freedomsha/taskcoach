@@ -361,6 +361,18 @@ class ReminderTests(unittest.TestCase):
         self.assertFalse(self.observers)
         self.assertEqual([], self.task.snoozes)
 
+    def test_controller_accepts_main_window_wrapper(self):
+        main_window = types.SimpleNamespace(root=self.root)
+        self.controller = self.controller_module.ReminderControllerTk(
+            main_window, self.tasks, self.tasks, self.settings
+        )
+        self.assertIsNotNone(self.controller._timer)
+        self.assertIsNotNone(self.controller._destroy_binding)
+        self.controller._onWindowDestroyed(types.SimpleNamespace(widget=self.root))
+
+        self.assertTrue(self.controller._closed)
+        self.assertIsNone(self.controller._timer)
+
 
 if __name__ == '__main__':
     unittest.main()

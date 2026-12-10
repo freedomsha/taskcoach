@@ -39,6 +39,7 @@ class ReminderControllerTk(patterns.Observer):
         """Register model listeners and start a Tk-owned polling loop."""
         super().__init__()
         self.__mainWindow = mainWindow
+        self.__tkWindow = mainWindow if isinstance(mainWindow, tk.Misc) else mainWindow.root
         self.settings = settings
         self.taskList = taskList
         self.effortList = effortList
@@ -54,8 +55,10 @@ class ReminderControllerTk(patterns.Observer):
             pub.subscribe(self.onSetReminder, task.Task.reminderChangedEventType())
             pub.subscribe(self.onCompletionChanged, task.Task.completionDateTimeChangedEventType())
             self.__registerRemindersForTasks(taskList)
-            self._destroy_binding = mainWindow.bind('<Destroy>', self._onWindowDestroyed, add='+')
-            self._timer = mainWindow.after(1000, self._tick)
+            self._destroy_binding = self.__tkWindow.bind(
+                '<Destroy>', self._onWindowDestroyed, add='+'
+            )
+            self._timer = self.__tkWindow.after(1000, self._tick)
         except Exception:
             self.shutdown()
             raise
@@ -69,11 +72,11 @@ class ReminderControllerTk(patterns.Observer):
             self.onReminder()
         finally:
             if not self._closed:
-                self._timer = self.__mainWindow.after(1000, self._tick)
+                self._timer = self.__tkWindow.after(1000, self._tick)
 
     def _onWindowDestroyed(self, event):
         """Stop polling when the application window itself is destroyed."""
-        if event.widget is self.__mainWindow:
+        if event.widget is self.__tkWindow:
             self.shutdown()
 
     def onAddTask(self, event):
@@ -165,7 +168,7 @@ class ReminderControllerTk(patterns.Observer):
 
     def __showReminderDialog(self, item, ReminderDialog):
         """Retain the window until its result has been consumed."""
-        dialog = ReminderDialog(self.__mainWindow, item, self.taskList,
+        dialog = ReminderDialog(self.__tkWindow, item, self.taskList,
                                 self.effortList, self.settings,
                                 on_close=self.onCloseReminderDialog)
         if not dialog._closed:
@@ -178,7 +181,7 @@ class ReminderControllerTk(patterns.Observer):
         notifier = notify.AbstractNotifier.get(self.settings.get('feature', 'notifier'))
         notifier.notify(_('%s Reminder') % meta.name, item.subject(),
                         artprovidertk.getIcon('taskcoach', desired_size=(32, 32)),
-                        windowId=self.__mainWindow.winfo_id())
+                        windowId=self.__tkWindow.winfo_id())
 
     def __snooze(self, item):
         """Apply the default delay for external notifications only."""
@@ -237,7 +240,7 @@ class ReminderControllerTk(patterns.Observer):
     def openTaskEditor(self, taskWithReminder, show=True):
         """Construct the editor using its current Tk constructor signature."""
         from .dialog.editor import TaskEditor
-        editor = TaskEditor(self.__mainWindow, [taskWithReminder], self.settings,
+        editor = TaskEditor(self.__tkWindow, [taskWithReminder], self.settings,
                             self.taskList, self.__mainWindow.taskFile, bitmap='edit')
         if show:
             editor.show()
@@ -252,13 +255,13 @@ class ReminderControllerTk(patterns.Observer):
         self._closed = True
         if self._timer is not None:
             try:
-                self.__mainWindow.after_cancel(self._timer)
+                self.__tkWindow.after_cancel(self._timer)
             except tk.TclError:
                 pass
             self._timer = None
         if self._destroy_binding is not None:
             try:
-                self.__mainWindow.unbind('<Destroy>', self._destroy_binding)
+                self.__tkWindow.unbind('<Destroy>', self._destroy_binding)
             except tk.TclError:
                 pass
             self._destroy_binding = None

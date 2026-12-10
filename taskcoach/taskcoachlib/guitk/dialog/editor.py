@@ -2074,6 +2074,13 @@ class Editor(tk.Toplevel):
         self.deiconify()
         self.lift()
 
+    def Show(self, show=True):
+        """Compatibilité des UICommands historiques avec l'éditeur Tk."""
+        if show:
+            self.show()
+        else:
+            self.withdraw()
+
     def destroy(self):
         """Libère les callbacks et observations même en cas d’échec de construction."""
         if self._closed:

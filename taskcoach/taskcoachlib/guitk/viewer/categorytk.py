@@ -14,106 +14,66 @@ of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Pub
 You should have received a copy of the GNU General Public License along with this program.  If not, see
 <http://www.gnu.org/licenses/>.
 
-Ce fichier contient deux classes principales : BaseCategoryViewer et CategoryViewer, qui définissent les vues arborescentes des catégories dans Task Coach.
+Viewer arborescent des catégories pour Tkinter.
 
-**Pour créer les commandes pour la barre d'outils** :
-Les commandes sont instanciées dynamiquement via des appels dans les méthodes create*ToolBarUICommands, en injectant le viewer courant.
-Elles sont ensuite collectées et utilisées dans la création de la barre d’outils dans MainWindow, toolbar.py ou des conteneurs de type UICommandContainer.
-
-**Méthodes impliquées** : (Chacune retourne un ou plusieurs objets issus du module uicommand.)
-createCreationToolBarUICommands()
-createColumnUICommands()
-createModeToolBarUICommands() (dans CategoryViewer)
-
-**Fonctionnement général**
-1-Création via uicommand
-Les commandes sont instanciées comme objets de classes uicommand.XYZCommand, par exemple :
-uicommand.CategoryNew(...)
-uicommand.NewSubItem(...)
-uicommand.ViewColumn(...)
-2-Association avec viewer=self
-Chaque commande reçoit un paramètre viewer=self, ce qui lui donne un accès direct à la vue courante (BaseCategoryViewer ou CategoryViewer).
-Cela permet d'exécuter des actions ciblées sur les données affichées.
-3-Résultat
-Ces méthodes renvoient :
-- des tuples (comme (cmd1, cmd2))
-- ou des listes (dans createColumnUICommands)
-4-Intégration dans l’interface
-Ces commandes sont ensuite intégrées dans des menus ou barres d’outils via les composants de l’interface (probablement dans mainwindow, toolbar ou des panel spécifiques).
-
-Exemple d’utilisation concrète dans CategoryViewer:
-self.filterUICommand = uicommand.CategoryViewerFilterChoice(settings=self.settings)
-return super().createModeToolBarUICommands() + (self.filterUICommand,)
-Ici :
-CategoryViewerFilterChoice est une commande spécialisée pour filtrer les catégories.
-Elle est ajoutée à l’ensemble des commandes de la barre d’outils « mode ».
+Le modèle reste la collection observable de Task Coach. Le contrôle gère
+les gestes Tk, la vue traduit les notifications en opérations métier et
+les mixins communs gèrent recherche, tri, colonnes et pièces jointes.
 """
-# Voici le plan général de la conversion, suivi du code converti:
-# Plan de conversion :
-#
-# Mise à jour des imports : Remplacer les anciens imports wxPython par les nouveaux imports Tkinter que vous avez spécifiés.
-# Adaptation des classes :
-#
-# BaseCategoryViewer: Adapter cette classe pour utiliser les composants Tkinter
-#                     au lieu de wxPython. Cela inclut le remplacement de
-#                     wx.CheckTreeCtrl par un équivalent Tkinter
-#                     (possiblement un arbre créé avec tkinter.ttk.Treeview et des cases à cocher).
-# CategoryViewer: Mettre à jour l'initialisation et toute méthode utilisant des éléments spécifiques à wxPython.
-#
-#
-# Remplacement des composants UI : wxPython utilise des contrôles spécifiques (ex: wx.LIST_FORMAT_LEFT). Il faudra trouver les équivalents en Tkinter.
-# Gestion des événements : Adapter la gestion des événements (self.onSelect, self.onCheck, etc.) pour qu'elle fonctionne avec le système d'événements de Tkinter.
-# UICommands : S'assurer que les UICommands utilisés sont compatibles avec Tkinter. Cela peut nécessiter des adaptations dans la façon dont les commandes sont appelées et exécutées.
-# Suppression des éléments obsolètes : Retirer ou commenter les éléments de code obsolètes ou spécifiques à wxPython qui ne sont plus nécessaires.
 
-# Points importants :
-#
-# ttk.Treeview : J'ai remplacé wx.CheckTreeCtrl par ttk.Treeview.
-# Vous devrez implémenter la logique des cases à cocher vous-même,
-# car Treeview n'a pas cette fonctionnalité nativement.
-# Vous pouvez le faire en ajoutant une colonne avec des images représentant
-# l'état coché/décoché et en gérant les clics sur cette colonne.
-# Adaptation des événements : Les événements comme onSelect et onCheck
-# devront être adaptés pour fonctionner avec le système d'événements de Tkinter.
-# Cela implique de lier des fonctions aux événements du Treeview (ex: <Button-1> pour les clics).
-# wx.LIST_FORMAT_LEFT : J'ai remplacé wx.LIST_FORMAT_LEFT par tk.LEFT.
-# RefreshItems : La méthode RefreshItems n'a pas d'équivalent direct dans Tkinter.
-# Vous devrez trouver une autre façon de rafraîchir l'affichage des éléments dans l'arbre.
-# Une solution pourrait être de reconfigurer les éléments modifiés.
-# Images : La gestion des images devra être revue pour utiliser les objets PhotoImage de Tkinter.
-# Méthodes à implémenter : Les méthodes commentées avec "À adapter pour Tkinter"
-# nécessitent une implémentation spécifique à Tkinter.
-
-# from future import standard_library
-# standard_library.install_aliases()
-import logging
-import tkinter as tk
-from tkinter import ttk  # Pour l'arbre (Treeview)
-from taskcoachlib import command, widgetstk
-from taskcoachlib.widgetstk import itemctrltk, treectrltk
+from taskcoachlib import command, patterns
 from taskcoachlib.domain import category
 from taskcoachlib.i18n import _
-
-# from taskcoachlib.gui import uicommand, dialog, menu
+from taskcoachlib.widgetstk import itemctrltk, treectrltk
+from taskcoachlib.guitk import menutk
 from taskcoachlib.guitk.uicommand import uicommandtk as uicommand
-from taskcoachlib.guitk import dialog
-# from taskcoachlib.guitk.dialog import editor  # itemEditorClass l'importera en local
+from taskcoachlib.guitk.viewer import basetk, mixintk, inplace_editortk
 
-# from taskcoachlib.gui.dialog.editor import CategoryEditor  # circular import
-import taskcoachlib.guitk.menutk
 
-# from taskcoachlib.gui.menu import *
-from taskcoachlib.guitk.viewer import basetk
-from taskcoachlib.guitk.viewer import mixintk
+@patterns.eventSource
+def setCategoryFilter(item, checked, *, force=False, event=None):
+    """Applique un filtre, y compris aux branches exclues de la recherche.
 
-# from taskcoachlib.guitk.viewer.mixintk import AttachmentDropTargetMixin
-from taskcoachlib.guitk.viewer import inplace_editortk
+    Reproduit les règles de CheckTreeCtrl sur le domaine complet : un radio
+    exclut ses frères et leurs descendants ; une case parente réinitialise
+    ses enfants radio. Ne modifie pas les associations tâche/catégorie.
+    """
+    checked = bool(checked)
+    if item.isFiltered() == checked and not force:
+        return False
 
-log = logging.getLogger(__name__)
+    def clear_branch(root):
+        """Retire le filtre sur une branche complète, visible ou non."""
+        root.setFiltered(False, event=event)
+        for child in root.children(recursive=True):
+            child.setFiltered(False, event=event)
+
+    parent = item.parent()
+    radio = parent is not None and parent.hasExclusiveSubcategories()
+    # Refuser une activation sous un ancêtre radio inactif, comme le widget.
+    ancestor = parent
+    while checked and ancestor is not None:
+        grandparent = ancestor.parent()
+        if (grandparent is not None and grandparent.hasExclusiveSubcategories()
+                and not ancestor.isFiltered()):
+            return False
+        ancestor = grandparent
+    if item.hasExclusiveSubcategories() or (radio and not checked):
+        for child in item.children():
+            clear_branch(child)
+    if radio and checked:
+        for sibling in parent.children():
+            if sibling is not item:
+                clear_branch(sibling)
+        grandparent = parent.parent()
+        if grandparent is None or not grandparent.hasExclusiveSubcategories():
+            parent.setFiltered(False, event=event)
+    item.setFiltered(checked, event=event)
+    return True
 
 
 class BaseCategoryViewer(
-    mixintk.AttachmentDropTargetMixin,  # pylint: disable=W0223
+    mixintk.AttachmentDropTargetMixin,
     mixintk.FilterableViewerMixin,
     mixintk.SortableViewerForCategoriesMixin,
     mixintk.SearchableViewerMixin,
@@ -121,560 +81,324 @@ class BaseCategoryViewer(
     mixintk.NoteColumnMixin,
     mixintk.AttachmentColumnMixin,
     basetk.SortableViewerWithColumns,
-    basetk.TreeViewer
+    basetk.TreeViewer,
 ):
-    """
-    Classe de base pour la vue des catégories.
-    Cette classe gère l'affichage et l'interaction avec les catégories dans une vue arborescente,
-    y compris la gestion des pièces jointes, des filtres, et du tri.
+    """Affiche une hiérarchie de catégories avec colonnes et états cochables.
+
+    Le viewer global pilote le filtre. Les viewers locaux de l'éditeur
+    redéfinissent getIsItemChecked et onCheck pour gérer les associations.
     """
 
     SorterClass = category.CategorySorter
     defaultTitle = _("Categories")
     defaultBitmap = "folder_blue_arrow_icon"
+    coreObjectType = "categories"
 
     def __init__(self, *args, **kwargs):
-        """
-        Initialise la classe BaseCategoryViewer.
-        Args:
-            *args: Arguments positionnels.
-            **kwargs: Arguments nommés.
-        """
-        # kwargs.setdefault('settingsSection', 'category_viewer')
-        # il ne trouvait pas de category_viewer
-        kwargs.setdefault("settingsSection", "categoryviewer")
+        """Construit la vue et observe les états indépendants des colonnes."""
+        if "settingsSection" not in kwargs and "settingssection" not in kwargs:
+            kwargs["settingsSection"] = "categoryviewer"
         super().__init__(*args, **kwargs)
-        for eventType in [
-            category.Category.subjectChangedEventType(),
+        for event_type in (
             category.Category.appearanceChangedEventType(),
             category.Category.exclusiveSubcategoriesChangedEventType(),
             category.Category.filterChangedEventType(),
-        ]:
-            self.registerObserver(self.onAttributeChanged_Deprecated, eventType)
+        ):
+            # Callback distinct : masquer une colonne ne doit pas supprimer
+            # les abonnements nécessaires aux cases et à l'apparence.
+            self.registerObserver(self._onCategoryStateChanged, eventType=event_type)
+
+    def detach(self):
+        """Libère les observateurs propres au viewer avant le nettoyage commun."""
+        if not self._detached:
+            self.removeObserver(self._onCategoryStateChanged)
+        super().detach()
 
     def domainObjectsToView(self):
-        """
-        Retourne les objets de domaine à afficher dans la vue.
-
-        Returns :
-            (list) : Liste des catégories à afficher.
-        """
-        # return self.taskFile.categories()
-        categories = self.taskFile.categories()
-
-        log.debug(
-            "BaseCategoryviewer.doaminObjectsToView : taskFile=%r, categories=%r, count=%d",
-            self.taskFile,
-            categories,
-            len(categories),
-        )
-
-        return categories
+        """Retourne la collection observable complète, sans copie ni filtre."""
+        return self.taskFile.categories()
 
     def curselectionIsInstanceOf(self, class_):
-        """
-        Vérifie si la sélection actuelle est une instance de la classe spécifiée.
-        Args :
-            class_ (type) : La classe à vérifier.
-        Returns :
-            (bool) : True si la sélection est une instance de la classe spécifiée.
-        """
-        return class_ == category.Category
+        """Indique le type métier de cette vue, même sans sélection."""
+        return class_ is category.Category
 
-    # Explications des modifications :
-    #
-    # Remplacement du widget : Au lieu de créer un ttk.Treeview directement, on instancie maintenant treectrltk.TreeListCtrl.
-    # Passage des paramètres : Tous les paramètres nécessaires pour initialiser le TreeListCtrl sont passés lors de sa création :
-    #
-    # parent : Le viewer lui-même (self).
-    # columns : La liste des colonnes créées par self.createColumns().
-    # selectCommand, editCommand, dragAndDropCommand, itemPopupMenu, columnPopupMenu : Les callbacks et menus nécessaires pour la gestion des événements et des interactions.
-    # validateDrag: la validation du drag and drop
-    #
-    #
-    # Suppression de la configuration de l'ImageList : La ligne widget.AssignImageList(imageList) est commentée car la gestion des images est différente avec TreeListCtrl (elle est gérée au niveau des colonnes, si nécessaire).
-    # Suppression de setmaincolumn : La ligne widget.SetMainColumn(1) est supprimée.
-    #
-    # Points importants :
-    #
-    # Cette version suppose que les méthodes onSelect et onEdit existent déjà dans votre classe BaseCategoryViewer ou une de ses classes parentes et qu'elles sont adaptées pour fonctionner avec les événements de TreeListCtrl (Tkinter).
-    # J'ai inclus le dragAndDropCommand. Il faudra vérifier si elle est conforme.
-    # Assurez-vous que la classe Column dans itemctrltk.py a bien une méthode name() et is_shown() [[29, 30]].
-    # Il faut vérifier que l'ArtProvider est opérationnel.
-    # Il faut vérifier la gestion des événements, des cases à cocher, et des enfants exclusifs.
-    #
-    # Prochaines étapes :
-    #
-    # Implémenter onSelect et onEdit : Assurez-vous que ces méthodes sont définies et qu'elles gèrent correctement les événements de sélection et d'édition du TreeListCtrl.
-    # Tester la gestion des colonnes : Vérifiez que l'affichage et le masquage des colonnes fonctionnent correctement.
-    # Adapter la gestion des événements : Liez les événements nécessaires du TreeListCtrl (clics, double-clics, etc.) aux fonctions correspondantes dans votre classe.
-
-    # D'après le message d'erreur, il semble qu'il y ait un problème lors de la création du TreeListCtrl avec Tkinter. L'erreur spécifique est _tkinter.TclError: unknown option "-selectCommand". Cela indique que l'option selectCommand n'est pas une option valide pour le widget ttk.Treeview de Tkinter.
-    # Dans le code wxPython, il était possible de passer des arguments comme selectCommand directement au constructeur du TreeCtrl. Cependant, Tkinter a une approche différente. Les gestionnaires d'événements (comme la sélection) doivent être liés au widget via la méthode bind.
-    # Voici comment je pense qu'on peut résoudre ce problème :
-    #
-    # 1-Supprimer selectCommand et editCommand des arguments de TreeListCtrl :
-    # Dans taskcoachlib/widgetstk/treectrltk.py,
-    # supprimez selectCommand et editCommand de la liste des arguments
-    # passés à la classe parente (CtrlWithItemsMixin).
-    #
-    # 2-Lier les événements de sélection et d'édition
-    # après la création du TreeListCtrl :
-    # Après avoir créé l'instance de TreeListCtrl
-    # dans taskcoachlib/guitk/viewer/categorytk.py,
-    # utilisez la méthode bind pour lier les événements de sélection et d'édition
-    # aux fonctions onSelect et Edit.
-    # def createWidget(self):
     def createWidget(self, parent):
-        """
-        Crée et retourne le widget utilisé pour afficher les catégories.
-        Returns :
-            widget (ttk.Treeview) : (treectrltk.CheckTreeCtrl) Le widget CheckTreeCtrl utilisé pour afficher les catégories.
-        """
-        log.debug(f"BaseCategoryViewer.createWidget : Création du widget BaseCategoryViewer dans self={self.__class__.__name__} avec parent={parent}.")
-        # imageList = self.createImageList()  # À adapter pour Tkinter
+        """Crée le contrôle avec son adaptateur, sans bindings ni géométrie doublés."""
+        images = self.createImageList()
         self._columns = self.createColumns()
-        log.debug(f"BaseCategoryViewer.createWidget : colonnes créées = {self._columns}.")
-        itemPopupMenu = self.createCategoryPopupMenu()
-        columnPopupMenu = taskcoachlib.guitk.menutk.ColumnPopupMenu(
-            self,
-            # parent,
-            self.winfo_toplevel()  # La méthode createWidget reçoit bien un parent,
-            # mais ce parent est utilisé pour créer le widget visuel,
-            # pas pour représenter la fenêtre principale.
-            # Le fichier utilise actuellement ce même argument
-            # comme parent_mainwindow, ce qui est incorrect.
-        )
-        self._popupMenus.extend([itemPopupMenu, columnPopupMenu])
+        item_menu = self.createCategoryPopupMenu()
+        column_menu = menutk.ColumnPopupMenu(self, self._mainWindowForMenus())
+        self._popupMenus.extend((item_menu, column_menu))
+        edit_command = uicommand.Edit(viewer=self)
 
-        # # Création du Treeview avec des colonnes
-        # widget = ttk.Treeview(self, columns=[col.name for col in self._columns], show="tree headings")
+        def edit_from_tree(event=None):
+            """Synchronise la sélection et conserve le nom de la colonne éditée."""
+            self.curselection(forceUpdate=True)
+            if edit_command.enabled(event):
+                return edit_command.doCommand(event)
 
-        categories = self.presentation()
-
-        log.debug(
-            "Categoryviewer.createWidget : presentation=%r, count=%d",
-            categories,
-            len(categories),
-        )
-        # Création du TreeListCtrl
-        # Le premier argument doit être le parent Tkinter du widget.
-        # Le deuxième doit être l’adaptateur métier.
-        # # widget = widgetstk.treectrltk.CheckTreeCtrl(
-        # widget = widgetstk.treectrltk.TreeListCtrl(  # Sauf que ce n'est pas un TreeListCtrl qu'il faut !? Si ?NON.
-        widget = widgetstk.treectrltk.CheckTreeCtrl(
-            # self,  # self ou parent ?
-            parent,
-            self,  # adapter ?
-            # self.adapter, # passer l'adapter ici'
-            # parent=self,
-            # adapter= ,
-            columns=self._columns,  # Les colonnes
-            selectCommand=self.onSelect,  # Enlever ça, les commandes utilisent bind !
+        widget = treectrltk.CheckTreeCtrl(
+            parent, self, columns=self._columns,
+            selectCommand=self.onSelect,
             checkCommand=self.onCheck,
-            # editCommand=self.onEdit,
-            editCommand=uicommand.Edit(viewer=self),
+            editCommand=edit_from_tree,
             dragAndDropCommand=uicommand.CategoryDragAndDrop(
-                viewer=self,
-                categories=self.presentation(),
-            ),
-            itemPopupMenu=itemPopupMenu,
-            columnPopupMenu=columnPopupMenu,
-            # resizeableColumn=1 if self.hasOrderingColumn() else 0, #pas utilisé
-            # validateDrag=self.validateDrag,
-            **self.widgetCreationKeywordArguments()  # Problèmes ?  taskcoachlib.gui.viewer.mixin.AttachmentDropTargetMixin
+                viewer=self, categories=self.presentation()),
+            itemPopupMenu=item_menu,
+            columnPopupMenu=column_menu,
+            resizeableColumn="subject",
+            validateDrag=self.validateDrag,
+            **self.widgetCreationKeywordArguments(),
         )
-
-        # # Configuration des colonnes
-        # for col in self._columns:
-        #     widget.heading(col.name, text=col.name)  # Définir les en-têtes
-        #     # TODO: Ajouter les commandes de tri et redimensionnement ici
-        #
-        # # if self.hasOrderingColumn():
-        # #     widget.SetMainColumn(1) # À adapter pour Tkinter
-
-        # Configuration de l'ImageList si nécessaire
-        # widget.AssignImageList(imageList)  # À adapter pour Tkinter
-        # pylint: disable=E1101
-        # self.widget.pack(expand=True, fill="both")
-        # widget.pack(expand=True, fill="both")
-        # Le widget est placé par Viewer.initLayout() avec grid().
-        # Ne pas utiliser pack() ici.
-        # Le fichier basetk.py crée le widget avec self._sizer comme parent,
-        # puis utilise grid pour le placer dans ce parent.
-
-        widget.bind("<ButtonRelease-1>", self.onSelect)  # Binding pour la selection (clic gauche)
-        widget.bind("<Double-Button-1>", uicommand.Edit(viewer=self))  # Binding pour l'édition (double clic)
-
-        # return self.widget
-        log.debug(f"BaseCategoryViewer.createWidget : widget TreeListCtrl créé ={widget.__class__.__name__}{widget}.")
+        widget.AssignImageList(images)
         return widget
 
-    def createCategoryPopupMenu(self, localOnly=False):
-        """
-        Crée et retourne le menu contextuel pour les catégories.
+    def _mainWindowForMenus(self):
+        """Retrouve la fenêtre métier, même dans un éditeur Toplevel local."""
+        window = self.winfo_toplevel()
+        # Un Toplevel d'éditeur n'est pas nécessairement la fenêtre principale.
+        while not hasattr(window, "taskFile") and getattr(window, "master", None) is not None:
+            parent = window.master.winfo_toplevel()
+            if parent is window:
+                break
+            window = parent
+        return window
 
-        Args :
-            localOnly (bool) : (optional) Indique si le menu est local seulement. Par défaut à False.
-        Returns :
-            (tk.Menu) : Le menu contextuel pour les catégories.
-        """
-        # # # return taskcoachlib.guitk.menutk.CategoryPopupMenu(
-        # # #     self.parent, self.settings, self.taskFile, self, localOnly
-        # # # )  # il manque self, self.parent à la place de parent mais quoi mettre ?
-        # # return taskcoachlib.guitk.menutk.CategoryPopupMenu(
-        # #     self.parent, self, self.settings, self.taskFile,  localOnly
-        # # )  # En modifiant l'appel à CategoryPopupMenu,
-        # # # on s'assure que l'objet de type CategoryViewer est bien passé à CategoryPopupMenu.
-        # return taskcoachlib.guitk.menutk.CategoryPopupMenu(
-        #     self, self.parent, self.settings, self.taskFile, self, localOnly
-        # )
-        # # return taskcoachlib.guitk.menutk.CategoryPopupMenu(
-        # #     parent=self.parent, parent_window=self, settings=self.settings, taskFile=self.taskFile, categoryViewer=self, localOnly=localOnly
-        # # )
-        return taskcoachlib.guitk.menutk.CategoryPopupMenu(
-            self,  # reste le parent direct du menu contextuel
-            self.winfo_toplevel(),  # fournit la vraie fenêtre Tkinter principale, ViewerContainer n'est plus utilisé comme parent_window.
-            self.settings,
-            self.taskFile,
-            self,
-            localOnly,
+    def createCategoryPopupMenu(self, localOnly=False):
+        """Construit le menu global ou le menu restreint de l'éditeur."""
+        return menutk.CategoryPopupMenu(
+            self, self._mainWindowForMenus(), self.settings, self.taskFile,
+            self, localOnly,
         )
 
     def createColumns(self):
-        """
-        Crée et retourne les colonnes pour l'affichage des catégories.
+        """Déclare les huit colonnes historiques, leur rendu et leurs callbacks.
 
-        Returns:
-            (list) : Liste des colonnes créées.
+        Tk ne dessine des images que dans #0 (réservé au cochage). Les
+        colonnes d'indicateurs utilisent donc aussi un texte court.
         """
-        # pylint: disable=W0142,E1101
-        kwargs = dict(resizeCallback=self.onResizeColumn)
-        columns = [
-            widgetstk.itemctrltk.Column(
-                # self.widget.column(
-                "ordering",
-                "",
-                category.Category.orderingChangedEventType(),
-                sortCallback=uicommand.ViewerSortByCommand(
-                    viewer=self, value="ordering"
-                ),
-                imageIndicesCallback=self.orderingImageIndices,
-                renderCallback=lambda category: "",
-                width=self.getColumnWidth("ordering"),
-            ),
-            widgetstk.itemctrltk.Column(
-                "subject",
-                _("Subject"),
-                category.Category.subjectChangedEventType(),
-                sortCallback=uicommand.ViewerSortByCommand(
-                    viewer=self, value="subject"
-                ),
-                imageIndicesCallback=self.subjectImageIndices,
-                width=self.getColumnWidth("subject"),
-                editCallback=self.onEditSubject,
-                editControl=inplace_editortk.SubjectCtrl,
-                **kwargs
-            ),
-            widgetstk.itemctrltk.Column(
-                "description",
-                _("Description"),
-                category.Category.descriptionChangedEventType(),
-                sortCallback=uicommand.ViewerSortByCommand(
-                    viewer=self, value="description"
-                ),
-                renderCallback=lambda category: category.description(),
-                width=self.getColumnWidth("description"),
-                editCallback=self.onEditDescription,
-                editControl=inplace_editortk.DescriptionCtrl,
-                **kwargs
-            ),
-            widgetstk.itemctrltk.Column(
-                "attachments",
-                "",
-                category.Category.attachmentsChangedEventType(),
-                # pylint: disable=E1101
-                width=self.getColumnWidth("attachments"),
-                alignment=tk.LEFT,  # Remplacer wx.LIST_FORMAT_LEFT
-                imageIndicesCallback=self.attachmentImageIndices,
-                # headerImageIndex=self.imageIndex["paperclip_icon"],  # imageIndex ne fonctionne pas pour l'instant, la liste semble vide !
-                renderCallback=lambda category: "",
-                **kwargs
-            ),
-            widgetstk.itemctrltk.Column(
-                "notes",
-                "",
-                category.Category.notesChangedEventType(),
-                # pylint: disable=E1101
-                width=self.getColumnWidth("notes"),
-                alignment=tk.LEFT,  # Remplacer wx.LIST_FORMAT_LEFT
-                imageIndicesCallback=self.noteImageIndices,
-                # headerImageIndex=self.imageIndex["note_icon"],
-                renderCallback=lambda category: "",
-                **kwargs
-            ),
-            widgetstk.itemctrltk.Column(
-                "creationDateTime",
-                _("Creation date"),
-                width=self.getColumnWidth("creationDateTime"),
-                renderCallback=self.renderCreationDateTime,
-                sortCallback=uicommand.ViewerSortByCommand(
-                    viewer=self, value="creationDateTime"
-                ),
-                **kwargs
-            ),
-            widgetstk.itemctrltk.Column(
-                "modificationDateTime",
-                _("Modification date"),
-                width=self.getColumnWidth("modificationDateTime"),
-                renderCallback=self.renderModificationDateTime,
-                sortCallback=uicommand.ViewerSortByCommand(
-                    viewer=self, value="modificationDateTime"
-                ),
-                *category.Category.modificationEventTypes(),
-                **kwargs
-            ),
+        cls = category.Category
+        Column = itemctrltk.Column
+
+        def make(name, header, *events, **kwargs):
+            """Applique la largeur persistée et le callback de redimensionnement."""
+            return Column(name, header, *events, width=self.getColumnWidth(name),
+                          resizeCallback=self.onResizeColumn, **kwargs)
+
+        def sort_by(name):
+            """Construit la commande de tri du modèle pour cette colonne."""
+            return uicommand.ViewerSortByCommand(viewer=self, value=name)
+
+        return [
+            make("ordering", "", cls.orderingChangedEventType(),
+                 sortCallback=sort_by("ordering"),
+                 imageIndicesCallback=self.orderingImageIndices,
+                 renderCallback=lambda item: "↕", alignment="center"),
+            make("subject", _("Subject"), cls.subjectChangedEventType(),
+                 sortCallback=sort_by("subject"),
+                 renderCallback=lambda item: item.subject(),
+                 imageIndicesCallback=self.subjectImageIndices,
+                 editCallback=self.onEditSubject, editControl=inplace_editortk.SubjectCtrl),
+            make("description", _("Description"), cls.descriptionChangedEventType(),
+                 sortCallback=sort_by("description"),
+                 renderCallback=lambda item: item.description(),
+                 editCallback=self.onEditDescription, editControl=inplace_editortk.DescriptionCtrl),
+            make("attachments", _("Attachments"), cls.attachmentsChangedEventType(),
+                 imageIndicesCallback=self.attachmentImageIndices,
+                 renderCallback=lambda item: str(len(item.attachments())) if item.attachments() else "",
+                 alignment="center"),
+            make("notes", _("Notes"), cls.notesChangedEventType(),
+                 imageIndicesCallback=self.noteImageIndices,
+                 renderCallback=lambda item: str(len(item.notes())) if item.notes() else "",
+                 alignment="center"),
+            make("creationDateTime", _("Creation date"),
+                 renderCallback=self.renderCreationDateTime,
+                 sortCallback=sort_by("creationDateTime")),
+            make("modificationDateTime", _("Modification date"), *cls.modificationEventTypes(),
+                 renderCallback=self.renderModificationDateTime,
+                 sortCallback=sort_by("modificationDateTime")),
+            make("id", _("ID"), renderCallback=lambda item: item.id(),
+                 sortCallback=sort_by("id")),
         ]
-        # columns.pack(expand=True, fill="both")
-        return columns
+
+    def _createColumns(self):
+        """Alias historique wx, utile aux consommateurs de l'ancienne API."""
+        return self.createColumns()
 
     def createCreationToolBarUICommands(self):
-        """
-        Crée et retourne les commandes de la barre d'outils pour la création de catégories.
-        Returns :
-            (tuple) : Les commandes de création.
-        """
+        """Fournit les commandes de création d'une catégorie ou sous-catégorie."""
         return (
-            uicommand.CategoryNew(
-                categories=self.presentation(), settings=self.settings
-            ),
+            uicommand.CategoryNew(categories=self.presentation(), settings=self.settings),
             uicommand.NewSubItem(viewer=self),
         )
 
     def createColumnUICommands(self):
-        """
-        Crée et retourne les commandes pour la gestion des colonnes.
-        Returns :
-            (list) : Liste des commandes pour les colonnes.
-        """
-        commands = [
-            uicommand.ToggleAutoColumnResizing(viewer=self, settings=self.settings),
-            None,
-            uicommand.ViewColumn(
-                menuText=_("&Manual ordering"),
-                helpText=_("Show/hide the manual ordering column"),
-                setting="ordering",
-                viewer=self,
-            ),
-            uicommand.ViewColumn(
-                menuText=_("&Description"),
-                helpText=_("Show/hide description column"),
-                setting="description",
-                viewer=self,
-            ),
-            uicommand.ViewColumn(
-                menuText=_("&Attachments"),
-                helpText=_("Show/hide attachments column"),
-                setting="attachments",
-                viewer=self,
-            ),
+        """Fournit les commandes de visibilité des colonnes facultatives."""
+        return [
+            uicommand.ToggleAutoColumnResizing(viewer=self, settings=self.settings), None,
+            *[uicommand.ViewColumn(menuText=label, helpText=help_text, setting=name, viewer=self)
+              for name, label, help_text in (
+                  ("ordering", _("&Manual ordering"), _("Show/hide the manual ordering column")),
+                  ("description", _("&Description"), _("Show/hide description column")),
+                  ("attachments", _("&Attachments"), _("Show/hide attachments column")),
+                  ("notes", _("&Notes"), _("Show/hide notes column")),
+                  ("creationDateTime", _("&Creation date"), _("Show/hide creation date column")),
+                  ("modificationDateTime", _("&Modification date"), _("Show/hide last modification date column")),
+                  ("id", _("&ID"), _("Show/hide ID column")),
+              )],
         ]
-        commands.append(
-            uicommand.ViewColumn(
-                menuText=_("&Notes"),
-                helpText=_("Show/hide notes column"),
-                setting="notes",
-                viewer=self,
-            )
-        )
-        commands.append(
-            uicommand.ViewColumn(
-                menuText=_("&Creation date"),
-                helpText=_("Show/hide creation date column"),
-                setting="creationDateTime",
-                viewer=self,
-            )
-        )
-        commands.append(
-            uicommand.ViewColumn(
-                menuText=_("&Modification date"),
-                helpText=_("Show/hide last modification date column"),
-                setting="modificationDateTime",
-                viewer=self,
-            )
-        )
-        return commands
 
-    def onAttributeChanged(self, newValue, sender):
-        """
-        Gère les événements de changement d'attribut.
-
-        Args :
-            newValue : La nouvelle valeur de l'attribut.
-            sender : L'objet qui a envoyé l'événement.
-        """
-        super().onAttributeChanged(newValue, sender)
+    def createSortByUICommands(self):
+        """Ajoute le tri par identifiant aux critères communs des catégories."""
+        return super().createSortByUICommands() + [uicommand.ViewerSortByCommand(
+            viewer=self, value="id", menuText=_("&ID"), helpText=_("Sort categories by ID"))]
 
     def onAttributeChanged_Deprecated(self, event):
-        """
-        Gère les événements de changement d'attributs obsolètes.
-        Args :
-            event : L'événement.
-        """
-        if category.Category.exclusiveSubcategoriesChangedEventType() in event.types():
-            # We need to refresh the get_domain_children of the changed item as well
-            # because they have to use radio buttons instead of checkboxes, or
-            # vice versa:
-            # Nous devons également actualiser les enfants de l'élément modifié
-            # car ils doivent utiliser des boutons radio au lieu de cases à cocher, ou vice versa:
-            items = event.sources()
-            for item in items.copy():
-                items |= set(item.children())
-                # self.widget.RefreshItems(*items)  # À adapter pour Tkinter
-            pass  # Remplacer par l'équivalent Tkinter
-            # pylint: disable=W0142
-        else:
-            super().onAttributeChanged_Deprecated(event)
+        """Conserve le mécanisme historique d'observation des colonnes."""
+        super().onAttributeChanged_Deprecated(event)
 
-    def onCheck(self, event, final):
-        """
-        Met à jour le filtrage de la catégorie cochée."
+    def _onCategoryStateChanged(self, event):
+        """Actualise apparence, états radio et statut même sans colonne visible."""
+        if self._detached:
+            return
+        # Les notifications d'apparence peuvent également contenir des tâches.
+        current = self.taskFile.categories()
+        items = {item for item in event.sources()
+                 if isinstance(item, category.Category) and item in current}
+        if not items:
+            return
+        types = event.types()
+        if (category.Category.exclusiveSubcategoriesChangedEventType() in types
+                or category.Category.appearanceChangedEventType() in types):
+            for item in tuple(items):
+                items.update(item.children(recursive=True))
+        self.refreshItems(*items)
+        if category.Category.filterChangedEventType() in types:
+            self.sendViewerStatusEvent()
 
-        Gère les événements de sélection des cases à cocher.
+    def onCheck(self, event, final=True):
+        """Applique une seule transaction métier, complète même hors recherche.
 
-        Args :
-            event : L'événement de sélection.
-            final : Indique si c'est la sélection finale.
+        Le contrôle signale les effets induits avant le geste final. Le modèle
+        global recalcule ces effets sur la collection complète en un événement.
         """
-        # # categoryToFilter = self.widget.GetItemPyData(event.GetItem()) # À adapter pour Tkinter
-        # categoryToFilter = self.widget._item_to_object[event.GetItem()]  # Reste à convertir event.GetItem() en item Tkinter
-        categoryToFilter = event.domain_object
-        # categoryToFilter.setFiltered(event.GetItem().IsChecked())  # À adapter pour Tkinter
-        categoryToFilter.setFiltered(event.IsChecked())  # À adapter pour Tkinter
-        if final:
-            self.sendViewerStatusEvent()  # Notify status observers like the status bar
+        item = event.domain_object
+        if not final or self._detached or not self.getIsItemCheckable(item):
+            return
+        if not setCategoryFilter(item, event.IsChecked()):
+            # Un état refusé (ancêtre radio masqué) doit être remis à jour.
+            self.refreshItems(item)
+
+    def getIsItemCheckable(self, item):
+        """Seuls les objets métier Category possèdent une case."""
+        return isinstance(item, category.Category)
 
     def getIsItemChecked(self, item):
-        """
-        Vérifie si un élément est coché.
-        Args :
-            item : L'élément à vérifier.
-        Returns :
-            (bool) : True si l'élément est coché.
-        """
-        if isinstance(item, category.Category):
-            return item.isFiltered()
-        return False
-
-        # @staticmethod
+        """Lit le filtre du modèle ; les viewers locaux redéfinissent cette méthode."""
+        return bool(self.getIsItemCheckable(item) and item.isFiltered())
 
     def getItemParentHasExclusiveChildren(self, item):
-        """
-        Vérifie si le parent de l'élément a des sous-catégories exclusives.
-        Args :
-            item : L'élément à vérifier.
-        Returns :
-            (bool) : True si le parent a des sous-catégories exclusives.
-        """
+        """Indique si l'élément appartient à une fratrie exclusive."""
+        if not self.getIsItemCheckable(item):
+            return False
         parent = item.parent()
-        return parent and parent.hasExclusiveSubcategories()
+        return parent is not None and bool(parent.hasExclusiveSubcategories())
+
+    def checkAllCategories(self):
+        """Active les catégories présentées en respectant les fratries exclusives.
+
+        Lorsque plusieurs radios sont proposés, le premier dans l'ordre de
+        présentation est choisi. Les descendants d'un radio inactif sont ignorés.
+        """
+        self.freeze()
+        try:
+            self._checkAllCategories()
+            self.refresh()
+        finally:
+            self.thaw()
+
+    @patterns.eventSource
+    def _checkAllCategories(self, event=None):
+        """Agrège les modifications des filtres dans un seul événement domaine."""
+        items = list(self.presentation())
+        # Parcourir les parents avant les descendants, sans perdre l'ordre du tri.
+        def depth(item):
+            """Calcule la profondeur métier."""
+            count, parent = 0, item.parent()
+            while parent is not None:
+                count += 1
+                parent = parent.parent()
+            return count
+
+        chosen = set()
+        exclusive_parents = {item.parent() for item in items
+                             if self.getItemParentHasExclusiveChildren(item)}
+        for item in sorted(items, key=depth):
+            parent = item.parent()
+            if parent in exclusive_parents:
+                if parent in chosen:
+                    continue
+                chosen.add(parent)
+            # Une case parente d'un groupe radio est remplacée par son radio.
+            if item in exclusive_parents and not self.getItemParentHasExclusiveChildren(item):
+                continue
+            setCategoryFilter(item, True, force=True, event=event)
+
+    def uncheckAllCategories(self):
+        """Retire tous les filtres du fichier, même hors recherche courante."""
+        self.freeze()
+        try:
+            self.taskFile.categories().resetAllFilteredCategories()
+            self.refresh()
+        finally:
+            self.thaw()
 
     def isShowingCategories(self):
-        """
-        Vérifie si la vue affiche des catégories.
-        Returns :
-            (bool) : True si la vue affiche des catégories.
-        """
+        """Identifie la vue pour les commandes et les menus de Task Coach."""
         return True
 
     def statusMessages(self):
-        """
-        Retourne les messages de statut à afficher.
-        Returns :
-            (tuple) : Messages de statut.
-        """
-        status1 = _("Categories: %d selected, %d total") % (
-            len(self.curselection()),
-            len(self.presentation()),
+        """Compte la sélection affichée et les filtres du fichier complet."""
+        return (
+            _("Categories: %d selected, %d total") % (len(self.curselection()), len(self.presentation())),
+            _("Status: %d filtered") % len(self.taskFile.categories().filteredCategories()),
         )
-        filteredCategories = self.presentation().filteredCategories()
-        status2 = _("Status: %d filtered") % len(filteredCategories)
-        return status1, status2
 
     def itemEditorClass(self):
-        """
-        Retourne la classe de l'éditeur d'éléments.
-
-        Returns :
-            (type) : Classe de l'éditeur d'éléments.
-        """
+        """Charge tardivement l'éditeur afin d'éviter l'import circulaire."""
         from taskcoachlib.guitk.dialog.editor import CategoryEditor
         return CategoryEditor
 
     def newItemCommandClass(self):
-        """
-        Retourne la classe de commande pour créer un nouvel élément.
-        Returns :
-            (type) : Classe de commande pour créer un nouvel élément.
-        """
+        """Retourne la commande métier de création de catégorie."""
         return command.NewCategoryCommand
 
     def newSubItemCommandClass(self):
-        """
-        Retourne la classe de commande pour créer un nouvel sous-élément.
-        Returns :
-            (type) : Classe de commande pour créer un nouvel sous-élément.
-        """
+        """Retourne la commande métier de création de sous-catégorie."""
         return command.NewSubCategoryCommand
 
     def deleteItemCommandClass(self):
-        """
-        Retourne la classe de commande pour supprimer un élément.
-        Returns :
-            (type) : Classe de commande pour supprimer un élément.
-        """
+        """Retourne la commande métier de suppression annulable."""
         return command.DeleteCategoryCommand
 
 
-class Categoryviewer(BaseCategoryViewer):  # pylint: disable=W0223
-    """
-    Vue des catégories, héritant de BaseCategoryViewer.
-    """
+class CategoryViewer(BaseCategoryViewer):
+    """Viewer global, avec choix du mode de combinaison des filtres."""
 
     def __init__(self, *args, **kwargs):
-        """
-        Initialise la classe CategoryViewer.
-        Args :
-            *args: Arguments positionnels.
-            **kwargs: Arguments nommés.
-        """
-        # nouvelle ligne pour compter les instances
-        # print('taskcoachlib.gui.viewer.category.CategoryViewer')
-        # CategoryViewer._instance_count = 0
+        """Prépare la commande avant la construction coopérative de la toolbar."""
+        self.filterUICommand = None
         super().__init__(*args, **kwargs)
-        self.filterUICommand.setChoice(
-            self.settings.getboolean("view", "categoryfiltermatchall")
-        )
+        if self.filterUICommand is not None:
+            self.filterUICommand.setChoice(self.settings.getboolean("view", "categoryfiltermatchall"))
 
     def createModeToolBarUICommands(self):
-        """
-        Crée et retourne les commandes pour la barre d'outils du mode.
-        Returns :
-            (tuple) : Les commandes de la barre d'outils du mode.
-        """
-        # pylint: disable=W0201
-        self.filterUICommand = uicommand.CategoryViewerFilterChoice(
-            settings=self.settings
-        )
-        # return super().createModeToolBarUICommands() + self.filterUICommand
-        # TypeError: can only concatenate tuple (not "CategoryViewerFilterChoice") to tuple
-        # Exception ignored in atexit callback: <built-in function _wxPyCleanup>
-        return super().createModeToolBarUICommands() + (self.filterUICommand,)
+        """Ajoute un choix réutilisable aux commandes d'expansion et réduction."""
+        if self.filterUICommand is None:
+            self.filterUICommand = uicommand.CategoryViewerFilterChoice(settings=self.settings)
+        return (*super().createModeToolBarUICommands(), self.filterUICommand)
 
-    def refresh(self):
-        super().refresh()
-        log.debug(
-            "Categoryviewer.refresh : Après refresh CategoryViewer : presentation=%r, count=%d",
-            Categoryviewer.presentation(self),
-            len(Categoryviewer.presentation(self)),
-        )
+
+# Compatibilité avec factorytk.py et les anciens imports. Les deux noms
+# désignent exactement la même classe ; la section reste categoryviewer.
+Categoryviewer = CategoryViewer

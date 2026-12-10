@@ -2481,18 +2481,23 @@ class ResetCategoryFilter(
         self.categories.resetAllFilteredCategories()
 
 
-# class ToggleCategoryFilter(base_uicommandtk.UICommand):
-class ToggleCategoryFilter(settings_uicommandtk.UICheckCommand):
+class ToggleCategoryFilter(base_uicommandtk.UICommand):
+    # class ToggleCategoryFilter(settings_uicommandtk.UICheckCommand):
     """
+    Commande de filtre métier, sans préférence booléenne fictive.
+
     Action pour activer ou désactiver le filtrage sur une catégorie spécifique.
     """
 
-    def __init__(self, *args, **kwargs):
+    # def __init__(self, *args, **kwargs):
+    def __init__(self, category, *args, **kwargs):
         """
         Initialise la commande de filtrage par catégorie avec les options de menu appropriées.
         """
-        self.category = kwargs.pop("category")
-        subject = self.category.subject()
+        # self.category = kwargs.pop("category")
+        self.category = category
+        # subject = self.category.subject()
+        subject = category.subject()
         # Would like to use wx.ITEM_RADIO for mutually exclusive categories, but
         # a menu with radio items always has to have at least of the items
         # checked, while we allow none of the mutually exclusive categories to
@@ -2508,29 +2513,37 @@ class ToggleCategoryFilter(settings_uicommandtk.UICheckCommand):
             helpText=_("Show/hide items belonging to %s") % subject,
             # kind=kind,
             kind="checkbutton",
-            is_checked=False,  # ou True
+            # is_checked=False,  # ou True
+            is_checked=category.isFiltered(),
             *args,
             **kwargs,
         )
         # print("tclib.gui.uicommand.uicommand.ToggleCategoryFilter command initialized")  # Débogage
 
+    def addToMenu(self, menu, window, position=None):
+        self._variable.set(self.category.isFiltered())
+        return super().addToMenu(menu, window, position)
+
     def doCommand(self, event=None):
         """
         Exécute la commande pour activer ou désactiver le filtrage sur la catégorie spécifiée.
         """
+        from taskcoachlib.guitk.viewer.categorytk import setCategoryFilter
         # self.category.setFiltered(event.IsChecked())
-        # 1. On récupère l'état actuel de la case à cocher via la variable Tkinter
-        # On privilégie la variable interne qui est la source de vérité en Tkinte
-        # state = self._variable.get()  # _isMenuItemChecked est cette méthode get()
-        # # Utiliser _isMenuItemChecked pour récupérer l'état de la variable Tkinter
-        state = self._isMenuItemChecked(
-            event
-        )  # Passer event=None si _isMenuItemChecked ne l'utilise pas
-        # 2. On applique cet état au modèle de données (la catégorie)
-        self.category.setFiltered(state)
-        # self.category.setFiltered(self._variable.get())
-        # Log de débogage optionnel
-        # log.debug(f"Category {self.category} filtered: {state}")
+        setCategoryFilter(self.category, self._variable.get())
+        # # 1. On récupère l'état actuel de la case à cocher via la variable Tkinter
+        # # On privilégie la variable interne qui est la source de vérité en Tkinte
+        # # state = self._variable.get()  # _isMenuItemChecked est cette méthode get()
+        # # # Utiliser _isMenuItemChecked pour récupérer l'état de la variable Tkinter
+        # state = self._isMenuItemChecked(
+        #     event
+        # )  # Passer event=None si _isMenuItemChecked ne l'utilise pas
+        # # 2. On applique cet état au modèle de données (la catégorie)
+        # self.category.setFiltered(state)
+        # # self.category.setFiltered(self._variable.get())
+        self._variable.set(self.category.isFiltered())
+        # # Log de débogage optionnel
+        # # log.debug(f"Category {self.category} filtered: {state}")
 
 
 # --- Commands for View Menu ---
@@ -2810,6 +2823,17 @@ class ViewColumn(ViewerCommand, settings_uicommandtk.UICheckCommand):
 
     Cette commande contrôle la visibilité d'une colonne unique en fonction du nom de la colonne et de son état actuel (affiché ou masqué).
     """
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("kind", "checkbutton")
+        super().__init__(*args, **kwargs)
+
+    def _on_variable_changed(self, *args):
+        """La commande, non la trace Tk, persiste l'état du viewer."""
+        pass
+
+    def addToMenu(self, menu, window, position=None):
+        self._variable.set(self.isSettingChecked())
+        return super().addToMenu(menu, window, position)
 
     def isSettingChecked(self) -> bool:
         """
@@ -5434,6 +5458,7 @@ class CategoryNew(CategoriesCommand, settings_uicommandtk.SettingsCommand):
             taskFile.categories(),
             taskFile,
             bitmap=self.bitmap,
+            items_are_new=True,
         )
         newCategoryDialog.Show(show)
 
@@ -7320,6 +7345,8 @@ class CategoryViewerFilterChoice(
     ToolbarChoiceCommandMixin, settings_uicommandtk.UICheckCommand
 ):
     """
+    Sélectionne la combinaison ET/OU des filtres de catégories.
+
     Commande d'interface utilisateur pour choisir le mode de filtrage des catégories.
 
     Cette classe permet de choisir entre deux modes de filtrage des catégories :
@@ -7348,6 +7375,9 @@ class CategoryViewerFilterChoice(
     choiceData = [True, False]
 
     def __init__(self, *args, **kwargs):
+        kwargs.setdefault("section", "view")
+        kwargs.setdefault("setting", "categoryfiltermatchall")
+        kwargs.setdefault("kind", "checkbutton")
         super().__init__(
             menuText=self.choiceLabels[0],
             helpText=_(
@@ -7358,15 +7388,36 @@ class CategoryViewerFilterChoice(
             **kwargs,
         )
 
+    def getDefaultChoice(self):
+        return self.choiceLabels[self.choiceData.index(self.isSettingChecked())]
+
+    def isSettingChecked(self):
+        return self.settings.getboolean("view", "categoryfiltermatchall")
+
+    def _on_variable_changed(self, *args):
+        """Seules les actions utilisateur écrivent la préférence."""
+        pass
+
+    def addToMenu(self, menu, window, position=None):
+        self._variable.set(self.isSettingChecked())
+        return super().addToMenu(menu, window, position)
+
     def appendToToolBar(self, *args, **kwargs):
         """Ajoute le contrôle de choix à la barre d'outils
         et initialise la sélection en fonction du paramètre enregistré."""
         # super().appendToToolBar(*args, **kwargs)
         widget = super().appendToToolBar(*args, **kwargs)
+        self.setChoice(self.isSettingChecked())
         pub.subscribe(
             self.on_setting_changed, "settings.view.categoryfiltermatchall"
         )
+        widget.bind("<Destroy>", self._onChoiceDestroy, add="+")
         return widget
+
+    def _onChoiceDestroy(self, event):
+        if event.widget is getattr(self, "_widget", None):
+            pub.unsubscribe(self.on_setting_changed, "settings.view.categoryfiltermatchall")
+            self._widget = None
 
     def isSettingChecked(self):
         """Vérifie si le mode de filtrage "toutes les catégories" est sélectionné."""
@@ -7374,17 +7425,20 @@ class CategoryViewerFilterChoice(
 
     def doChoice(self, choice):
         """Enregistre le mode de filtrage dans les paramètres de l'application."""
-        self.settings.setboolean("view", "categoryfiltermatchall", choice)
+        # self.settings.setboolean("view", "categoryfiltermatchall", choice)
+        self.settings.setboolean("view", "categoryfiltermatchall", bool(choice))
 
     def doCommand(self, event=None):
         """Enregistre le mode de filtrage en fonction de l'état de la case à cocher."""
-        self.settings.setboolean(
-            "view", "categoryfiltermatchall", self._isMenuItemChecked(event)
-        )
+        # self.settings.setboolean(
+        #     "view", "categoryfiltermatchall", self._isMenuItemChecked(event)
+        # )
+        self.doChoice(self._isMenuItemChecked(event))
 
     def on_setting_changed(self, value):
         """Met à jour le choix dans le contrôle en fonction du paramètre enregistré."""
         self.setChoice(value)
+        self._variable.set(bool(value))
 
 
 class SquareTaskViewerOrderChoice(
@@ -7697,6 +7751,14 @@ class ToggleAutoColumnResizing(
         widget = self.viewer.getWidget()
         if hasattr(widget, "ToggleAutoResizing"):
             widget.ToggleAutoResizing(self.isSettingChecked())
+
+    def _on_variable_changed(self, *args):
+        """La commande, non la trace Tk, persiste l'état du viewer."""
+        pass
+
+    def addToMenu(self, menu, window, position=None):
+        self._variable.set(self.isSettingChecked())
+        return super().addToMenu(menu, window, position)
 
     def isSettingChecked(self):
         """Vérifie si le redimensionnement automatique est actuellement activé."""

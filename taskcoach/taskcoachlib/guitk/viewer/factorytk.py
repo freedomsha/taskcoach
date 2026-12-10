@@ -134,7 +134,7 @@ def supportedViewerClasses():
         tasktk.Taskviewer,
         efforttk.Effortviewer,
         efforttk.EffortViewerForSelectedTasks,
-        categorytk.Categoryviewer,
+        categorytk.CategoryViewer,
 
         # À activer après validation de leur conversion :
         notetk.Noteviewer,
@@ -238,7 +238,7 @@ class addViewers:
         )
         # # self._add_viewer(notetk.Noteviewer)  # Il échoue parce que ne fournit pas d'implémentations pour les méthodes abstraites requises, comme décrit dans l'erreur console.
         #
-        # # self._add_viewer(category.Categoryviewer)
+        # # self._add_viewer(category.CategoryViewer)
         # self._add_viewer(
         #     tasktk.Taskviewer
         # )  # 24/11/2025 échoue, passe le 03/12
@@ -255,10 +255,10 @@ class addViewers:
         # #     self._add_viewer(task.TaskInterdepsViewer)
         # self._add_viewer(efforttk.Effortviewer)
         # self._add_viewer(efforttk.EffortViewerForSelectedTasks)
-        # self._add_viewer(categorytk.Categoryviewer)
+        # self._add_viewer(categorytk.CategoryViewer)
         # self._add_viewer(notetk.Noteviewer)  # Il échoue parce que ne fournit pas d'implémentations pour les méthodes abstraites requises, comme décrit dans l'erreur console.
         #
-        # # viewer_classes: List[Type[Viewer]] = [task.Taskviewer, category.Categoryviewer, effort.Effortviewer, note.Noteviewer]
+        # # viewer_classes: List[Type[Viewer]] = [task.Taskviewer, category.CategoryViewer, effort.Effortviewer, note.Noteviewer]
         # #
         # # for viewer_class in viewer_classes:
         # #     if self.__settings.getboolean("view", viewer_class.settingsSection()):
