@@ -73,7 +73,7 @@ class Task:
     def subject(self, recursive=False):
         return 'Example task'
 
-    def reminder(self):
+    def reminder(self, recursive=False):
         return self.when
 
     def completed(self):

@@ -45,6 +45,7 @@ class ReminderControllerTk(patterns.Observer):
         self.effortList = effortList
         self.__tasksWithReminders = set()
         self._dialogs = {}
+        self._dialog_deadlines = {}
         self._presenting = set()
         self._closed = False
         self._timer = None
@@ -90,21 +91,14 @@ class ReminderControllerTk(patterns.Observer):
             self._discardDialog(item)
 
     def onSetReminder(self, newValue, sender):
-        """Replace a stale displayed reminder if its model date changes."""
-        # self._discardDialog(sender)
-        # TODO : Mémoriser l’échéance propre de la tâche à l’ouverture du dialogue
-        #  et la comparer à sender.reminder(recursive=False) avant de fermer celui-ci.
-        # timer = self._timer
-        # Si l’utilisateur reporte l’échéance depuis l’éditeur de tâche,
-        # le dialogue obsolète reste ouvert et sa validation peut remplacer la nouvelle date
-        item_reminder = sender.reminder(recursive=False)
-        # if timer == sender.reminder(recursive=False):
-        #     self._discardDialog(sender)
-        if item_reminder != newValue.reminder(recursive=False):
+        """Refresh pending reminders and dismiss a dialog only if its date changed."""
+        # newValue is a date (or None), and may belong to a descendant.
+        deadline = sender.reminder(recursive=False)
+        if sender in self._dialogs and self._dialog_deadlines[sender] != deadline:
             self._discardDialog(sender)
-            self.__removeReminder(sender)
-            if sender in self.taskList:
-                self.__registerRemindersForTasks([sender])
+        self.__removeReminder(sender)
+        if sender in self.taskList:
+            self.__registerRemindersForTasks([sender])
 
     def onCompletionChanged(self, newValue, sender):
         """Forget completed tasks and reconsider reopened tasks."""
@@ -168,11 +162,17 @@ class ReminderControllerTk(patterns.Observer):
 
     def __showReminderDialog(self, item, ReminderDialog):
         """Retain the window until its result has been consumed."""
+        deadline = item.reminder(recursive=False)
         dialog = ReminderDialog(self.__tkWindow, item, self.taskList,
                                 self.effortList, self.settings,
                                 on_close=self.onCloseReminderDialog)
         if not dialog._closed:
-            self._dialogs[item] = dialog
+            if self._closed or item.reminder(recursive=False) != deadline:
+                # The constructor can pump Tk events before returning.
+                dialog.destroy()
+            else:
+                self._dialogs[item] = dialog
+                self._dialog_deadlines[item] = deadline
         return dialog
 
     def __showReminderViaNotifier(self, item):
@@ -194,6 +194,7 @@ class ReminderControllerTk(patterns.Observer):
         if self._dialogs.get(item) is not dialog:
             return None
         self._dialogs.pop(item)
+        self._dialog_deadlines.pop(item, None)
         if self._closed or item not in self.taskList or item.completed():
             self.__removeReminder(item)
             return None
@@ -209,6 +210,7 @@ class ReminderControllerTk(patterns.Observer):
     def _discardDialog(self, item):
         """Destroy a stale window without applying any user action."""
         dialog = self._dialogs.pop(item, None)
+        self._dialog_deadlines.pop(item, None)
         if dialog is not None:
             dialog.destroy()
 

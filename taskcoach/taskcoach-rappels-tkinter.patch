@@ -1,0 +1,226 @@
+diff --git a/taskcoach/taskcoachlib/guitk/dialog/test_remindertk.py b/taskcoach/taskcoachlib/guitk/dialog/test_remindertk.py
+index a5437f3..33f2526 100644
+--- a/taskcoach/taskcoachlib/guitk/dialog/test_remindertk.py
++++ b/taskcoach/taskcoachlib/guitk/dialog/test_remindertk.py
+@@ -73,7 +73,7 @@ class Task:
+     def subject(self, recursive=False):
+         return 'Example task'
+ 
+-    def reminder(self):
++    def reminder(self, recursive=False):
+         return self.when
+ 
+     def completed(self):
+diff --git a/taskcoach/taskcoachlib/guitk/remindercontrollertk.py b/taskcoach/taskcoachlib/guitk/remindercontrollertk.py
+index 4b5c13d..d49b0ee 100644
+--- a/taskcoach/taskcoachlib/guitk/remindercontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/remindercontrollertk.py
+@@ -44,6 +44,7 @@ class ReminderControllerTk(patterns.Observer):
+         self.effortList = effortList
+         self.__tasksWithReminders = set()
+         self._dialogs = {}
++        self._dialog_deadlines = {}
+         self._presenting = set()
+         self._closed = False
+         self._timer = None
+@@ -87,21 +88,14 @@ class ReminderControllerTk(patterns.Observer):
+             self._discardDialog(item)
+ 
+     def onSetReminder(self, newValue, sender):
+-        """Replace a stale displayed reminder if its model date changes."""
+-        # self._discardDialog(sender)
+-        # TODO : Mémoriser l’échéance propre de la tâche à l’ouverture du dialogue
+-        #  et la comparer à sender.reminder(recursive=False) avant de fermer celui-ci.
+-        # timer = self._timer
+-        # Si l’utilisateur reporte l’échéance depuis l’éditeur de tâche,
+-        # le dialogue obsolète reste ouvert et sa validation peut remplacer la nouvelle date
+-        item_reminder = sender.reminder(recursive=False)
+-        # if timer == sender.reminder(recursive=False):
+-        #     self._discardDialog(sender)
+-        if item_reminder != newValue.reminder(recursive=False):
++        """Refresh pending reminders and dismiss a dialog only if its date changed."""
++        # newValue is a date (or None), and may belong to a descendant.
++        deadline = sender.reminder(recursive=False)
++        if sender in self._dialogs and self._dialog_deadlines[sender] != deadline:
+             self._discardDialog(sender)
+-            self.__removeReminder(sender)
+-            if sender in self.taskList:
+-                self.__registerRemindersForTasks([sender])
++        self.__removeReminder(sender)
++        if sender in self.taskList:
++            self.__registerRemindersForTasks([sender])
+ 
+     def onCompletionChanged(self, newValue, sender):
+         """Forget completed tasks and reconsider reopened tasks."""
+@@ -165,11 +159,17 @@ class ReminderControllerTk(patterns.Observer):
+ 
+     def __showReminderDialog(self, item, ReminderDialog):
+         """Retain the window until its result has been consumed."""
++        deadline = item.reminder(recursive=False)
+         dialog = ReminderDialog(self.__mainWindow, item, self.taskList,
+                                 self.effortList, self.settings,
+                                 on_close=self.onCloseReminderDialog)
+         if not dialog._closed:
+-            self._dialogs[item] = dialog
++            if self._closed or item.reminder(recursive=False) != deadline:
++                # The constructor can pump Tk events before returning.
++                dialog.destroy()
++            else:
++                self._dialogs[item] = dialog
++                self._dialog_deadlines[item] = deadline
+         return dialog
+ 
+     def __showReminderViaNotifier(self, item):
+@@ -191,6 +191,7 @@ class ReminderControllerTk(patterns.Observer):
+         if self._dialogs.get(item) is not dialog:
+             return None
+         self._dialogs.pop(item)
++        self._dialog_deadlines.pop(item, None)
+         if self._closed or item not in self.taskList or item.completed():
+             self.__removeReminder(item)
+             return None
+@@ -206,6 +207,7 @@ class ReminderControllerTk(patterns.Observer):
+     def _discardDialog(self, item):
+         """Destroy a stale window without applying any user action."""
+         dialog = self._dialogs.pop(item, None)
++        self._dialog_deadlines.pop(item, None)
+         if dialog is not None:
+             dialog.destroy()
+ 
+diff --git a/taskcoach/tests/unittests/widgetstkTests/test_reminder_controller_tk_integration.py b/taskcoach/tests/unittests/widgetstkTests/test_reminder_controller_tk_integration.py
+new file mode 100644
+index 0000000..41e0b7b
+--- /dev/null
++++ b/taskcoach/tests/unittests/widgetstkTests/test_reminder_controller_tk_integration.py
+@@ -0,0 +1,131 @@
++"""Use the live Task/PyPubSub/Tk path, not fake reminder events."""
++
++import tkinter as tk
++from types import SimpleNamespace
++
++import pytest
++
++from taskcoachlib import config
++from taskcoachlib.config import arguments
++
++
++@pytest.fixture
++def reminders(monkeypatch):
++    monkeypatch.setattr(arguments, "CURRENT_GUI", "tk")
++    from taskcoachlib.domain import date, effort, task
++    from taskcoachlib.guitk import remindercontrollertk
++
++    try:
++        root = tk.Tk()
++    except tk.TclError as exc:
++        if "display" not in str(exc).lower():
++            raise
++        pytest.skip(str(exc))
++    root.withdraw()
++    # The application's art provider uses Tk's default interpreter.
++    monkeypatch.setattr(tk, "_default_root", root)
++    controller = None
++    efforts = None
++    try:
++        monkeypatch.setattr(config.Settings, "migrateConfigurationFiles", lambda self: None)
++        settings = config.Settings(load=False)
++        settings.set("feature", "notifier", "Task Coach")
++        settings.setboolean("feature", "sayreminder", False)
++        monkeypatch.setattr(task.Task, "settings", settings, raising=False)
++
++        child = task.Task(subject="Sous-tâche")
++        parent = task.Task(subject="Tâche parente", children=[child])
++        tasks = task.TaskList()
++        tasks.append(parent)
++        assert parent in tasks and child in tasks
++        efforts = effort.EffortList(tasks)
++        controller = remindercontrollertk.ReminderControllerTk(
++            root, tasks, efforts, settings
++        )
++        yield SimpleNamespace(
++            controller=controller, parent=parent, child=child,
++            date=date, root=root, now=date.DateTime.now(),
++        )
++    finally:
++        if controller is not None:
++            controller.shutdown()
++        if efforts is not None:
++            efforts.removeInstance()
++        root.destroy()
++
++
++def test_schedule_change_and_clear_reminder_for_a_real_task(reminders):
++    c, item = reminders.controller, reminders.parent
++    due = reminders.now + reminders.date.TimeDelta(minutes=30)
++    moved = due + reminders.date.TimeDelta(minutes=30)
++    c.showReminderMessages(due)
++    assert not c._dialogs
++
++    item.setReminder(due)
++    c.showReminderMessages(due)
++    window = c._dialogs[item]
++    assert window.winfo_exists()
++
++    item.setReminder(moved)
++    assert not window.winfo_exists()
++    assert not c._dialogs
++    c.showReminderMessages(due)
++    assert not c._dialogs
++    c.showReminderMessages(moved)
++    window = c._dialogs[item]
++    assert window.winfo_exists()
++
++    item.setReminder()
++    assert not window.winfo_exists()
++    c.showReminderMessages(moved)
++    assert not c._dialogs
++    assert item.reminder() is None
++
++
++def test_child_update_preserves_parent_dialog_and_real_snooze_remains_pending(reminders):
++    c, parent, child = reminders.controller, reminders.parent, reminders.child
++    to = reminders.date.TimeDelta
++    due = reminders.now + to(minutes=10)
++    parent.setReminder(due)
++    c.showReminderMessages(due)
++    window = c._dialogs[parent]
++    selected_delay = next(
++        i for i in range(len(window.snoozeOptions._durations))
++        if window.snoozeOptions._durations[i] > to()
++    )
++    window.snoozeOptions.SetSelection(selected_delay)
++    delay = window.snoozeOptions.selectedDuration()
++
++    child.setReminder(due + to(hours=1))
++    assert c._dialogs[parent] is window
++    assert window.winfo_exists()
++    assert window.snoozeOptions.selectedDuration() == delay
++    assert parent.reminder(recursive=False) == due
++
++    before_snooze = reminders.date.DateTime.now()
++    window.okButton.invoke()
++    snoozed_until = parent.reminder(recursive=False)
++    assert before_snooze + delay <= snoozed_until
++    assert snoozed_until <= reminders.date.DateTime.now() + delay
++    assert not window.winfo_exists()
++    assert not c._dialogs
++    c.showReminderMessages(snoozed_until - to(seconds=10))
++    assert not c._dialogs
++    c.showReminderMessages(snoozed_until)
++    assert c._dialogs[parent].winfo_exists()
++
++
++def test_deadline_changed_while_tk_is_constructing_reminder_dialog(reminders):
++    c, item = reminders.controller, reminders.parent
++    due = reminders.now + reminders.date.TimeDelta(minutes=30)
++    moved = due + reminders.date.TimeDelta(minutes=30)
++    item.setReminder(due)
++    # ReminderDialog._center runs update_idletasks at construction.
++    reminders.root.after_idle(item.setReminder, moved)
++    c.showReminderMessages(due)
++    assert item.reminder() == moved
++    assert not c._dialogs
++    assert not any(isinstance(widget, tk.Toplevel) for widget in reminders.root.winfo_children())
++
++    c.showReminderMessages(moved)
++    assert c._dialogs[item].winfo_exists()
