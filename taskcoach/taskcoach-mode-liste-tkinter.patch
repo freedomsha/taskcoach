@@ -1,0 +1,155 @@
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/tasktk.py b/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
+index 5312ff8..7184c65 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
+@@ -2707,6 +2707,7 @@ class Taskviewer(
+             # Ces deux lignes ci-dessous sont maintenant gérées correctement par le pop() ajouté dans treectrltk
+             resizeableColumn=1 if self.hasOrderingColumn() else 0,
+             validateDrag=self.validateDrag,
++            show_children=self.isTreeViewer,
+             # show="tree headings",  # Afficher l'arborescence et les en-têtes de colonnes
+             height=20,  # Hauteur en nombre de lignes visibles
+             **kwargs,
+diff --git a/taskcoach/taskcoachlib/widgetstk/treectrltk.py b/taskcoach/taskcoachlib/widgetstk/treectrltk.py
+index dd1cc17..46c75dc 100644
+--- a/taskcoach/taskcoachlib/widgetstk/treectrltk.py
++++ b/taskcoach/taskcoachlib/widgetstk/treectrltk.py
+@@ -528,6 +528,7 @@ class TreeListCtrl(
+         itemPopupMenu: tk.Menu = None,
+         columnPopupMenu: tk.Menu = None,
+         *args,
++        show_children: Optional[Callable[[], bool]] = None,
+         **kwargs,
+     ):
+         # def __init__(self, parent: tk.Widget, adapter: Any, columns: List,
+@@ -545,6 +546,8 @@ class TreeListCtrl(
+             dragAndDropCommand : Fonction de rappel (Callback) pour le glisser-déposer (appelée après).
+             itemPopupMenu : Menu contextuel des éléments.
+             columnPopupMenu : Menu contextuel des en-têtes de colonne.
++            show_children : Fonction indiquant si les descendants doivent être
++                affichés. Sans fonction, le comportement arborescent est conservé.
+         """
+         self._columns_initialized = False
+         # Initialisation de la classe de base ttk.Treeview
+@@ -642,6 +645,7 @@ class TreeListCtrl(
+         # Mémoriser l'adapter
+         # Mémorisation de l'adapter et des callbacks
+         self.__adapter = adapter  # ou parent
++        self.__show_children = show_children
+         # Configuration des commandes et menus
+         self.selectCommand = selectCommand
+         self.editCommand = editCommand
+@@ -1925,6 +1929,11 @@ class TreeListCtrl(
+             log.info("TreeListCtrl._getChildrenOf : retourne %s !", list_to_return)
+             return list_to_return
+ 
++        # En mode liste, l'adaptateur fournit déjà les sous-tâches parmi
++        # les racines. Ne pas les insérer de nouveau sous leur parent.
++        if self.__show_children is not None and not self.__show_children():
++            return []
++
+         # if hasattr(self.__adapter, "get_domain_children"):
+         #     # return list(self.__adapter.get_domain_children(domain_object))
+         #     list_to_return = list(self.__adapter.get_domain_children(domain_object))
+diff --git a/tests/test_treelistctrl_modes.py b/tests/test_treelistctrl_modes.py
+new file mode 100644
+index 0000000..ecc6da8
+--- /dev/null
++++ b/tests/test_treelistctrl_modes.py
+@@ -0,0 +1,96 @@
++"""Regression coverage for rebuilding the Tk task tree in list and tree modes."""
++
++import tkinter as tk
++
++import pytest
++
++# Initialize the configuration before importing the Tk widgets, as at startup.
++from taskcoachlib import config
++from taskcoachlib.config import arguments
++
++
++@pytest.fixture
++def root():
++    try:
++        window = tk.Tk()
++    except tk.TclError as error:
++        if "display" not in str(error).lower():
++            raise
++        pytest.skip(f"Tk requires a display: {error}")
++    window.withdraw()
++    try:
++        yield window
++    finally:
++        window.destroy()
++
++
++@pytest.fixture
++def task_tree(monkeypatch):
++    monkeypatch.setattr(arguments, "CURRENT_GUI", "tk")
++    from taskcoachlib.domain.task import Task
++    from taskcoachlib.widgetstk.treectrltk import TreeListCtrl
++
++    # No settings reads or migrations outside the test.
++    monkeypatch.setattr(config.Settings, "migrateConfigurationFiles", lambda self: None)
++    monkeypatch.setattr(Task, "settings", config.Settings(load=False), raising=False)
++    visible_child = Task(subject="Sous-tâche visible")
++    hidden_child = Task(subject="Sous-tâche filtrée")
++    parent = Task(subject="Parent", children=[visible_child, hidden_child])
++    return TreeListCtrl, parent, visible_child
++
++
++class TaskAdapter:
++    """Supply the same root projection as the task viewer in each mode."""
++
++    def __init__(self, parent, child):
++        self.parent = parent
++        self.child = child
++        self.tree_mode = True
++
++    def isTreeViewer(self):
++        return self.tree_mode
++
++    def presentation(self):
++        return [self.parent, self.child]
++
++    def getRootItems(self):
++        return [self.parent] if self.tree_mode else self.presentation()
++
++
++def test_refresh_switches_between_list_and_tree_without_duplicates(root, task_tree):
++    tree_class, parent, child = task_tree
++    adapter = TaskAdapter(parent, child)
++    tree = tree_class(
++        root, adapter, columns=[], show_children=adapter.isTreeViewer
++    )
++
++    for index, tree_mode in enumerate((True, False, True)):
++        adapter.tree_mode = tree_mode
++        tree.RefreshAllItems()
++
++        roots = tree.get_children("")
++        if tree_mode:
++            (parent_id,) = roots
++            (child_id,) = tree.get_children(parent_id)
++            assert tree.parent(child_id) == parent_id
++        else:
++            parent_id, child_id = roots
++            assert tree.get_children(parent_id) == ()
++            assert tree.parent(child_id) == ""
++
++        assert tree.get_children(child_id) == ()
++        if index == 0:
++            tree.selection_set(child_id)
++        assert tree.selection() == (child_id,)
++        assert tree.curselection() == [child]
++
++
++def test_default_tree_still_filters_children_using_presentation(root, task_tree):
++    tree_class, parent, child = task_tree
++    tree = tree_class(root, TaskAdapter(parent, child), columns=[])
++    tree.RefreshAllItems()
++
++    (parent_id,) = tree.get_children("")
++    (child_id,) = tree.get_children(parent_id)
++    tree.selection_set(child_id)
++    assert tree.curselection() == [child]

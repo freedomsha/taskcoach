@@ -1,0 +1,519 @@
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/inplace_editortk.py b/taskcoach/taskcoachlib/guitk/viewer/inplace_editortk.py
+index ac12bcb..b240aae 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/inplace_editortk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/inplace_editortk.py
+@@ -64,11 +64,12 @@
+ # Teste le Code : Adapte les exemples d'utilisation pour tester le code.
+ # Continue la Conversion : Adapte les autres fichiers en suivant les mêmes principes.
+ import logging
++import re
+ import tkinter as tk
+ import tkinter.ttk as ttk
+ # from taskcoachlib.thirdparty.agw import hypertreelist # pas besoin car non utilisé directement
+ # from wx.lib.agw import hypertreelist # pas besoin car non utilisé directement
+-from taskcoachlib import widgetstk as widgets  # il faudra adapter widgets.SpinCtrl et widgets.masked
++from taskcoachlib.widgetstk import datectrltk, maskedtk
+ from taskcoachlib.domain import date
+ # from taskcoachlib.i18n import _ # Pas utilisé directement, peut être utile dans les classes adaptées
+ 
+@@ -185,13 +186,25 @@ class BudgetCtrl(ttk.Frame):
+         kwargs.pop("item", None)
+         super().__init__(parent, **kwargs)
+         hours, minutes, seconds = value.hoursMinutesSeconds()
+-        # Can't inherit from TimeDeltaCtrl because we need to override GetValue,
+-        # so we use composition instead
+-        self.__time_delta_ctrl = widgets.masked.TimeDeltaCtrl(self, hours, minutes, seconds) #Adapter widgets.masked.TimeDeltaCtrl
++        self.__time_delta_ctrl = maskedtk.TimeDeltaCtrl(
++            self, hours, minutes, seconds, negative_value=value < date.TimeDelta(),
++            sanitize_input=False,
++        )
+         self.__time_delta_ctrl.pack(expand=True, fill="both")
++        self.__original = value
++        self.__initial_text = self.__time_delta_ctrl.get()
+ 
+     def get_value(self):
+-        return date.parseTimeDelta(self.__time_delta_ctrl.get())
++        text = self.__time_delta_ctrl.get().strip()
++        if text == self.__initial_text:
++            return self.__original
++        match = re.fullmatch(r"(-?)([0-9]+):([0-5]?[0-9]):([0-5]?[0-9])", text)
++        if match is None:
++            raise ValueError(f"Durée invalide : {text!r} (HH:MM:SS attendu)")
++        sign, hours, minutes, seconds = match.groups()
++        factor = -1 if sign else 1
++        total = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
++        return date.TimeDelta(seconds=factor * total)
+ 
+ 
+ class AmountCtrl(ttk.Frame):
+@@ -200,10 +213,14 @@ class AmountCtrl(ttk.Frame):
+         kwargs.pop("settings", None)
+         kwargs.pop("item", None)
+         super().__init__(parent, **kwargs)
+-        self.__float_ctrl = widgets.masked.AmountCtrl(self, value) #Adapter widgets.masked.AmountCtrl
++        self.__float_ctrl = maskedtk.AmountCtrl(self, value, strict=True)
+         self.__float_ctrl.pack(expand=True, fill="both")
++        self.__original = value
++        self.__initial_text = self.__float_ctrl.get()
+ 
+     def get_value(self):
++        if self.__float_ctrl.get() == self.__initial_text:
++            return self.__original
+         return self.__float_ctrl.GetValue()
+ 
+ 
+@@ -217,15 +234,17 @@ class DateTimeCtrl(ttk.Frame):
+         starthour = settings.getint("view", "efforthourstart") if settings else 8
+         endhour = settings.getint("view", "efforthourend") if settings else 18
+         interval = settings.getint("view", "effortminuteinterval") if settings else 15
+-        self._date_time_ctrl = widgets.DateTimeCtrl( #Adapter widgets.DateTimeCtrl
++        self._date_time_ctrl = datectrltk.DateTimeCtrl(
+             self,
+             starthour=starthour,
+             endhour=endhour,
+             interval=interval,
+             showRelative=relative,
+         )
+-        if value is not None:
+-            self._date_time_ctrl.SetValue(value)
++        self._original_value = value if value is not None else date.DateTime()
++        if self._original_value != date.DateTime():
++            self._date_time_ctrl.SetValue(self._original_value)
++        self._initial_display_value = self._date_time_ctrl.read_input()
+         if relative:
+             set_relative_start = getattr(
+                 self._date_time_ctrl, "set_relative_choices_start", None)
+@@ -236,4 +255,9 @@ class DateTimeCtrl(ttk.Frame):
+         self._date_time_ctrl.pack(expand=True, fill="both")
+ 
+     def get_value(self):
+-        return self._date_time_ctrl.GetValue()
+\ No newline at end of file
++        current = self._date_time_ctrl.read_input()
++        if current == self._initial_display_value:
++            return self._original_value  # Conserver les secondes non affichées.
++        if current is None:
++            return date.DateTime()  # Date explicitement effacée.
++        return date.DateTime.fromDateTime(current)
+diff --git a/taskcoach/taskcoachlib/thirdparty/tk3rdparty/smartdatetimectrltk.py b/taskcoach/taskcoachlib/thirdparty/tk3rdparty/smartdatetimectrltk.py
+index a925764..c51e452 100644
+--- a/taskcoach/taskcoachlib/thirdparty/tk3rdparty/smartdatetimectrltk.py
++++ b/taskcoach/taskcoachlib/thirdparty/tk3rdparty/smartdatetimectrltk.py
+@@ -666,10 +666,9 @@ class Entry(ttk.Entry):
+         # self.current_focus_idx = -1
+         # self.format_spec = format_string
+         self.format_str = format_string
+-        self.format_regex = self._format_to_regex(format_string)
+         # self.popup_menu = None
+         # self.popup_field = None
+-        self.value_var = tk.StringVar()
++        self.value_var = tk.StringVar(master=master)
+ 
+         # We need a validation command for real-time validation
+         vcmd = (master.register(self.validate_input), '%P')
+@@ -709,48 +708,22 @@ class Entry(ttk.Entry):
+     # L'implémentation actuelle est un bon point de départ, mais elle ne valide pas le contenu de manière très stricte. Par exemple, un utilisateur pourrait taper "ABC" dans un champ de date, et tant que la longueur correspond, ce serait accepté.
+     #
+     # Pour une validation plus robuste, vous pouvez améliorer la méthode validate_input en utilisant des expressions régulières (regex). Une regex permet de vérifier si la chaîne de caractères correspond à un motif spécifique, comme \d{4} pour une année à quatre chiffres ou \d{2} pour un jour à deux chiffres.
+-    def _format_to_regex(self, format_string):
+-        # Converts a format string like "%Y-%m-%d" into a regex like "\d{4}-\d{2}-\d{2}"
+-        # This is a complex task and requires careful mapping of strftime codes.
+-        # For this example, let's assume a simple mapping.
+-        regex_pattern = format_string
+-        regex_pattern = regex_pattern.replace("YYYY", r"\d{4}")
+-        regex_pattern = regex_pattern.replace("MM", r"\d{2}")
+-        regex_pattern = regex_pattern.replace("DD", r"\d{2}")
+-        regex_pattern = regex_pattern.replace("hh", r"\d{2}")
+-        regex_pattern = regex_pattern.replace("mm", r"\d{2}")
+-        regex_pattern = regex_pattern.replace("ss", r"\d{2}")
+-        # Add more mappings as needed
+-        return "^" + regex_pattern + "$"
++    def _parse_input(self, text):
++        """Lit le format actuel ; seul un champ vide signifie aucune valeur."""
++        text = text.strip()
++        return datetime.datetime.strptime(text, self.format_str) if text else None
+ 
+     def validate_input(self, new_value):
+-        # try:
+-        #     # First, check if the format matches
+-        #     # We will use a simplified check here. A more advanced version might
+-        #     # use a regular expression for a more precise format.
+-        #     if len(new_value) > len(self.format_str):
+-        #         return False
+-        #
+-        #     # If the user is deleting characters, the validation should pass
+-        #     if new_value == "":
+-        #         return True
+-        #
+-        #     # Attempt to parse the date/time. If it fails, it's not valid yet.
+-        #     # We'll use a simplified check that allows partial input.
+-        #     # This part is a simplification. A full implementation would need
+-        #     # to check the input against a regex derived from the format_string.
+-        #     # For now, we'll allow any input that is a valid prefix.
+-        #     return True
+-        #
+-        # except ValueError:
+-        #     return False
+-        if new_value == "":
+-            return True
+-        # Check if the new value is a valid prefix of the full format
+-        # This is a basic example; a more complex one would be needed for a full solution
+-        if new_value and self.format_regex.startswith(new_value):
+-            return True
+-        return False
++        """Valide la date complète lorsque le contrôle perd le focus."""
++        try:
++            self._parse_input(new_value)
++        except ValueError:
++            return False
++        return True
++
++    def read_value(self):
++        """Retourne la saisie actuelle et lève ValueError si elle est invalide."""
++        return self._parse_input(self.value_var.get())
+ 
+     # def construct_fields(self, format_spec, kwargs):
+     #     self._fields = []
+@@ -950,20 +923,9 @@ class Entry(ttk.Entry):
+     #     return tuple(value_list)
+ 
+     def GetValue(self):
+-        # try:
+-        #     # We assume a fixed order for now
+-        #     day = int(self._fields[0].GetValue())
+-        #     month = int(self._fields[1].GetValue())
+-        #     year = int(self._fields[2].GetValue())
+-        #     hour = int(self._fields[3].GetValue()) if len(self._fields) > 3 else 0
+-        #     minute = int(self._fields[4].GetValue()) if len(self._fields) > 4 else 0
+-        #     second = int(self._fields[5].GetValue()) if len(self._fields) > 5 else 0
+-        #
+-        #     return datetime.datetime(year, month, day, hour, minute, second)
+-        # except (ValueError, IndexError):
+-        #     return None
++        """Compatibilité : renvoie aussi None sur une saisie invalide."""
+         try:
+-            return datetime.datetime.strptime(self.value_var.get(), self.format_str)
++            return self.read_value()
+         except ValueError:
+             return None
+ 
+diff --git a/taskcoach/taskcoachlib/widgetstk/datectrltk.py b/taskcoach/taskcoachlib/widgetstk/datectrltk.py
+index 90840b3..f697990 100644
+--- a/taskcoach/taskcoachlib/widgetstk/datectrltk.py
++++ b/taskcoach/taskcoachlib/widgetstk/datectrltk.py
+@@ -97,7 +97,7 @@ class DateTimeCtrl(ttk.Frame):
+         time_format = "%H:%M"
+         if showSeconds:
+             # time_format += ":ss"
+-            time_format += ":$S"
++            time_format += ":%S"
+ 
+         # Le format est "MM/DD/YYYY" pour être compatible avec l'implémentation actuelle de SmartDateTimeCtrl
+         # date_format = "DD/MM/YYYY"
+@@ -129,6 +129,10 @@ class DateTimeCtrl(ttk.Frame):
+         # Le code d'ajustement de fin de journée n'est pas implémenté
+         return self.__value
+ 
++    def read_input(self):
++        """Lit le champ en direct, sans confondre texte invalide et champ vide."""
++        return self.__ctrl.read_value()
++
+     def SetValue(self, dateTime):
+         """
+         Définit la valeur du contrôle.
+diff --git a/taskcoach/taskcoachlib/widgetstk/itemctrltk.py b/taskcoach/taskcoachlib/widgetstk/itemctrltk.py
+index 53d6d3f..7df567a 100644
+--- a/taskcoach/taskcoachlib/widgetstk/itemctrltk.py
++++ b/taskcoach/taskcoachlib/widgetstk/itemctrltk.py
+@@ -354,7 +354,7 @@ class _CtrlWithItemsMixin:
+             else:
+                 child.bind('<Return>', self._commit_edit_event, add='+')
+         focus_target = editor
+-        while not focus_target.winfo_viewable() and focus_target.winfo_children():
++        while isinstance(focus_target, (tk.Frame, ttk.Frame)) and focus_target.winfo_children():
+             focus_target = focus_target.winfo_children()[0]
+         try:
+             focus_target.focus_set()
+diff --git a/taskcoach/taskcoachlib/widgetstk/maskedtk.py b/taskcoach/taskcoachlib/widgetstk/maskedtk.py
+index bea5887..7c19f95 100644
+--- a/taskcoach/taskcoachlib/widgetstk/maskedtk.py
++++ b/taskcoach/taskcoachlib/widgetstk/maskedtk.py
+@@ -39,6 +39,7 @@ Classes principales :
+ import tkinter as tk
+ from tkinter import ttk
+ import locale
++import math
+ import re
+ 
+ 
+@@ -47,13 +48,14 @@ class AmountCtrl(ttk.Entry):
+     Contrôle pour saisir des montants numériques avec support des séparateurs
+     décimaux et des milliers.
+     """
+-    def __init__(self, parent, value=0, locale_conventions=None, **kwargs):
++    def __init__(self, parent, value=0, locale_conventions=None, *, strict=False, **kwargs):
+         """
+         Initialise un contrôle de montant avec les paramètres régionaux.
+ 
+         :param parent: Le widget parent.
+         :param value: La valeur initiale.
+         :param locale_conventions: Conventions locales pour les séparateurs.
++        :param strict: Garde la saisie brute et rejette un montant invalide.
+         """
+         self.locale_conventions = locale_conventions or locale.localeconv()
+         self.decimal_char = self.locale_conventions["decimal_point"] or "."
+@@ -63,12 +65,15 @@ class AmountCtrl(ttk.Entry):
+         if self.group_char == self.decimal_char:
+             self.group_char = "," if self.decimal_char == "." else "."
+ 
+-        self._value_var = tk.StringVar(parent, value=f"{value:,.2f}")
++        self._strict = strict
++        self._value_var = tk.StringVar(parent)
+         super().__init__(parent, textvariable=self._value_var, **kwargs)
++        self.SetValue(value)
+ 
+-        self.bind("<KeyRelease>", self._on_key_release)
+         self.bind("<FocusIn>", self._on_focus_in)
+-        self.bind("<FocusOut>", self._on_focus_out)
++        if not strict:
++            self.bind("<KeyRelease>", self._on_key_release)
++            self.bind("<FocusOut>", self._on_focus_out)
+ 
+     def _on_key_release(self, event):
+         """
+@@ -119,6 +124,30 @@ class AmountCtrl(ttk.Entry):
+         """
+         Retourne la valeur float du contrôle.
+         """
++        if self._strict:
++            text = self.get().strip()
++            integer, separator, fraction = text.partition(self.decimal_char)
++            sign = "-" if integer.startswith("-") else ""
++            integer = integer[len(sign):]
++            group = self.group_char
++            if group.isspace():
++                group = " "
++                integer = integer.replace("\u00a0", group).replace("\u202f", group)
++            if group and group in integer:
++                groups = integer.split(group)
++                if not (1 <= len(groups[0]) <= 3 and
++                        all(len(part) == 3 for part in groups[1:]) and
++                        all(part.isdecimal() for part in groups)):
++                    raise ValueError(f"Groupement de chiffres invalide : {text!r}")
++                integer = "".join(groups)
++            if ((not integer and not fraction)
++                    or (integer and not integer.isdecimal())
++                    or (fraction and not fraction.isdecimal())):
++                raise ValueError(f"Montant invalide : {text!r}")
++            value = float(sign + (integer or "0") + ("." + fraction if separator else ""))
++            if not math.isfinite(value):
++                raise ValueError(f"Montant hors limites : {text!r}")
++            return value
+         try:
+             text = self.get().replace(self.group_char, "")
+             text = text.replace(self.decimal_char, ".")
+@@ -138,7 +167,7 @@ class TimeDeltaCtrl(ttk.Entry):
+     Contrôle masqué pour la saisie ou l'affichage de durées au format
+     <heure>:<minute>:<seconde>.
+     """
+-    def __init__(self, parent, hours, minutes, seconds, readonly=False, negative_value=False, **kwargs):
++    def __init__(self, parent, hours, minutes, seconds, readonly=False, negative_value=False, *, sanitize_input=True, **kwargs):
+         """
+         Initialise un contrôle pour une durée.
+ 
+@@ -151,7 +180,8 @@ class TimeDeltaCtrl(ttk.Entry):
+         self._value_var = tk.StringVar(parent)
+         super().__init__(parent, textvariable=self._value_var, **kwargs)
+ 
+-        self.bind("<KeyRelease>", self._on_key_release)
++        if sanitize_input:
++            self.bind("<KeyRelease>", self._on_key_release)
+         self.bind("<FocusIn>", self._on_focus_in)
+         self.set_value(hours, minutes, seconds, negative_value)
+ 
+diff --git a/taskcoach/tests/unittests/widgetstkTests/test_inline_task_edit_tk.py b/taskcoach/tests/unittests/widgetstkTests/test_inline_task_edit_tk.py
+new file mode 100644
+index 0000000..2cba68c
+--- /dev/null
++++ b/taskcoach/tests/unittests/widgetstkTests/test_inline_task_edit_tk.py
+@@ -0,0 +1,180 @@
++"""Regression tests for editing real Task objects through a Tk tree cell."""
++
++import tkinter as tk
++from types import SimpleNamespace
++
++import pytest
++
++from taskcoachlib import config
++from taskcoachlib.config import arguments
++
++
++@pytest.fixture
++def editor_tree(monkeypatch):
++    monkeypatch.setattr(arguments, "CURRENT_GUI", "tk")
++    try:
++        root = tk.Tk()
++    except tk.TclError as error:
++        if "display" not in str(error).lower():
++            raise
++        pytest.skip(str(error))
++    root.geometry("480x250")
++    try:
++        # Keep the application startup import order, without starting the app.
++        from taskcoachlib.application import tkapplication  # noqa: F401
++        from taskcoachlib import patterns
++        from taskcoachlib.domain import date, task
++        from taskcoachlib.guitk.viewer import inplace_editortk, tasktk
++        from taskcoachlib.widgetstk import itemctrltk, maskedtk, treectrltk
++
++        monkeypatch.setattr(config.Settings, "migrateConfigurationFiles", lambda self: None)
++        settings = config.Settings(load=False)
++        monkeypatch.setattr(task.Task, "settings", settings, raising=False)
++        monkeypatch.setattr(maskedtk.locale, "localeconv", lambda: {
++            "decimal_point": ",", "thousands_sep": "\u202f",
++        })
++        history = patterns.CommandHistory()
++        monkeypatch.setattr(history, "_CommandHistory__history", [])
++        monkeypatch.setattr(history, "_CommandHistory__future", [])
++        original_due = date.DateTime(2020, 1, 2, 8, 30, 45)
++        obj = task.Task(
++            subject="Editable task", hourlyFee=1234.56, fixedFee=1234.567,
++            budget=date.TimeDelta(hours=2), dueDateTime=original_due,
++        )
++        assert obj.dueDateTime() == original_due
++        viewer = SimpleNamespace(settings=settings)
++        columns = [
++            itemctrltk.Column(name, name, width=110, settings=settings,
++                              editControl=editor,
++                              editCallback=getattr(tasktk.Taskviewer, callback).__get__(viewer))
++            for name, editor, callback in (
++                ("hourlyFee", inplace_editortk.AmountCtrl, "onEditHourlyFee"),
++                ("fixedFee", inplace_editortk.AmountCtrl, "onEditFixedFee"),
++                ("dueDateTime", tasktk.DueDateTimeCtrl, "onEditDueDateTime"),
++                ("budget", inplace_editortk.BudgetCtrl, "onEditBudget"),
++            )
++        ]
++        other = tk.Entry(root)
++        other.pack(side="bottom")
++        tree = treectrltk.TreeListCtrl(root, viewer, columns)
++        row = tree.insert("", "end")
++        tree.SetItemPyData(row, obj)
++        tree.pack(fill="both", expand=True)
++        root.update()
++        root.focus_force()
++        root.update()
++        yield SimpleNamespace(
++            root=root, tree=tree, row=row, other=other, task=obj,
++            date=date, original_due=original_due, history=history, click_time=1000,
++        )
++    finally:
++        root.destroy()
++
++
++def open_cell(context, column):
++    x, y, w, h = context.tree.bbox(context.row, column)
++    for offset in (0, 80):
++        time = context.click_time + offset
++        context.tree.event_generate(
++            "<ButtonPress-1>", x=x + w // 2, y=y + h // 2, time=time,
++        )
++        context.tree.event_generate(
++            "<ButtonRelease-1>", x=x + w // 2, y=y + h // 2, time=time + 20,
++        )
++    context.click_time += 1000
++    context.root.update()
++    editor = context.tree._entry
++    assert editor is not None
++    entry = next(child for child in context.tree._edit_descendants(editor)
++                 if child.winfo_class() == "TEntry")
++    assert context.root.focus_get() is entry
++    return entry
++
++
++def submit(context, entry, text=None, focus_out=False):
++    if text is not None:
++        entry.delete(0, "end")
++        entry.insert(0, text)
++        entry.event_generate("<KeyRelease>", keysym="a")
++        assert entry.get() == text
++    if focus_out:
++        context.other.focus_set()
++    else:
++        entry.event_generate("<Return>")
++    context.root.update()
++
++
++@pytest.mark.parametrize(
++    "column,text,expected,focus_out",
++    [
++        ("hourlyFee", None, 1234.56, False),
++        ("fixedFee", None, 1234.567, True),
++        ("hourlyFee", "2 345,70", 2345.70, True),
++        ("fixedFee", "0", 0.0, False),
++        ("hourlyFee", "1,234.56", None, True),
++        ("fixedFee", "NaN", None, False),
++        ("hourlyFee", "1 2,00", None, False),
++    ],
++)
++def test_inline_fee_accepts_local_amount_without_overwriting_on_error(
++    editor_tree, column, text, expected, focus_out,
++):
++    ctx = editor_tree
++    fee = getattr(ctx.task, column)
++    original = fee()
++    entry = open_cell(ctx, column)
++    assert entry.get() == "1\u202f234,56" or entry.get() == "1\u202f234,57"
++    submit(ctx, entry, text, focus_out)
++    if expected is None:
++        assert fee() == original
++        assert ctx.tree._entry is not None
++        assert entry.get() == text
++    else:
++        assert fee() == expected
++        assert ctx.tree._entry is None
++        if original != expected:
++            ctx.history.undo()
++            assert fee() == original
++
++
++@pytest.mark.parametrize("text,focus_out", [
++    (None, False), ("25/02/2020 14:15", False), ("26/02/2020 11:00", True),
++    ("31/02/2020 08:30", True), ("", False),
++])
++def test_inline_due_date_reads_current_text_and_uses_domain_date(editor_tree, text, focus_out):
++    ctx = editor_tree
++    entry = open_cell(ctx, "dueDateTime")
++    assert entry.get() == "02/01/2020 08:30"
++    submit(ctx, entry, text, focus_out)
++    value = ctx.task.dueDateTime()
++    if text == "31/02/2020 08:30":
++        assert ctx.tree._entry is not None
++        assert value == ctx.original_due
++        assert entry.get() == text
++        return
++
++    assert ctx.tree._entry is None
++    assert isinstance(value, ctx.date.DateTime)
++    expected = {
++        None: ctx.original_due,
++        "25/02/2020 14:15": ctx.date.DateTime(2020, 2, 25, 14, 15),
++        "26/02/2020 11:00": ctx.date.DateTime(2020, 2, 26, 11),
++        "": ctx.date.DateTime(),
++    }[text]
++    assert value == expected
++    if expected != ctx.original_due:
++        ctx.history.undo()
++        assert ctx.task.dueDateTime() == ctx.original_due
++
++
++@pytest.mark.parametrize("text,expected", [("03:04:05", 11045), ("3:70:05", None)])
++def test_inline_budget_does_not_replace_invalid_input_with_zero(editor_tree, text, expected):
++    ctx = editor_tree
++    entry = open_cell(ctx, "budget")
++    submit(ctx, entry, text)
++    if expected is None:
++        assert ctx.tree._entry is not None
++        assert ctx.task.budget() == ctx.date.TimeDelta(hours=2)
++    else:
++        assert ctx.tree._entry is None
++        assert ctx.task.budget() == ctx.date.TimeDelta(seconds=expected)

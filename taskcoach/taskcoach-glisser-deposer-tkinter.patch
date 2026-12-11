@@ -1,0 +1,431 @@
+diff --git a/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py b/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
+index d56205e..a102393 100644
+--- a/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
++++ b/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
+@@ -4388,14 +4388,11 @@ class DragAndDropCommand(ViewerCommand):
+         et la colonne concernée (si applicable) à la méthode `doCommand` pour exécuter l'action.
+         """
+ 
+-        self.doCommand(
+-            dropItem,
+-            dragItems,
+-            part,
+-            column=(
+-                None if column == -1 else self.viewer.visibleColumns()[column]
+-            ),
+-        )
++        # Les widgets Tk fournissent la colonne logique. Garder la convention
++        # historique des indices pour les autres appelants.
++        if isinstance(column, int):
++            column = None if column == -1 else self.viewer.visibleColumns()[column]
++        self.doCommand(dropItem, dragItems, part, column=column)
+ 
+     def doCommand(
+         self, dropItem, dragItems, part, column
+@@ -4457,10 +4454,7 @@ class OrderingDragAndDropCommand(DragAndDropCommand):
+             dropItem, dragItems, part, column
+         )  # command à renommer !
+         if the_command is not None and the_command.isOrdering():
+-            sortCommand = ViewerSortByCommand(
+-                viewer=self.viewer, value="ordering"
+-            )
+-            sortCommand.doCommand(None)
++            self.viewer.sortBy("ordering")
+ 
+ 
+ class TaskDragAndDrop(OrderingDragAndDropCommand, TaskListCommand):
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/basetk.py b/taskcoach/taskcoachlib/guitk/viewer/basetk.py
+index 403a08a..31f9f17 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/basetk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/basetk.py
+@@ -2034,73 +2034,17 @@ class ViewerWithColumns(Viewer):
+             self.settingsSection(), "columnwidths", columnWidths
+         )
+ 
+-    def validateDrag(self, dropItem, dragItems, columnIndex):
+-        """
+-        Valide si un élément peut être déplacé (drag and drop) dans une colonne.
+-
+-        Args:
+-            dropItem: L'élément où l'élément est déposé.
+-            dragItems: Les éléments en cours de déplacement.
+-            columnIndex (int): L'index de la colonne affectée.
+-
+-        Returns:
+-            (bool | None): True si le déplacement est valide, sinon False.
+-        """
+-        # return None  # TODO : A adapter
+-        log.debug(
+-            "ViewerWithColumns.validateDrag : appelé pour déplacer dragged=%r sur drop=%r de la colonne column=%r.",
+-            dragItems, dropItem, columnIndex,
+-        )
+-        # return True  # Pour les tests
+-        log.debug(
+-            "ViewerWithColumns.validateDrage : vérifie si la colonne %s est différent de -1 et n'est pas ordering dans la liste %s.",
+-            columnIndex, [visibleColumn for visibleColumn in self.visibleColumns()],
+-        )
+-        if (
+-            columnIndex == -1
+-            or self.visibleColumns()[columnIndex].name() != "ordering"
+-            # or self.visibleColumns()[columnIndex].lower() != "ordering"
+-        ):
+-            return None  # Normal behavior
+-
+-        # Ordering
+-        # if issubclass((TreeViewer, ListViewer), self):  # à mettre ou similaire ?
+-        if not self.isTreeViewer():  # where come from ?
+-            # isTreeViewer : Cette méthode est définie dans les sous-classe TreeViewer et ListViewer.
+-            # Elle permet de différencier les vues arborescentes des vues en liste.
+-            # Ici, pour ListViewer, validateDrag doit être True !
++    def validateDrag(self, dropItem, dragItems, column):
++        """Valide l'ordre manuel d'après la colonne logique du dépôt."""
++        if column is None or column.name() != "ordering":
++            return None  # Laisser le widget valider un dépôt ordinaire.
++        if dropItem is None:
++            return False
++        if not self.isTreeViewer():
+             return True
+-
+-        # # Tree mode. Only allow drag if all selected items are siblings.
+-        # # Mode arborescence. Autorisez la glisser si tous les éléments sélectionnés sont des frères et sœurs.
+-        # if len(set([item.parent() for item in dragItems])) >= 2:
+-        #     wx.GetTopLevelParent(self).AddBalloonTip(
+-        #         self.settings,
+-        #         "treemanualordering",
+-        #         self,
+-        #         title=_("Reordering in tree mode"),
+-        #         getRect=lambda: wx.Rect(0, 0, 28, 16),
+-        #         message=_(
+-        #             """When in tree mode, manual ordering is only possible when all selected items are siblings."""
+-        #         ),
+-        #     )
+-        #     return False
+-
+-        # # S'ils sont parent, autorisez seulement la déplacer au même niveau.
+-        # if dragItems[0].parent() != (None if dropItem is None else dropItem.parent()):
+-        #     wx.GetTopLevelParent(self).AddBalloonTip(
+-        #         self.settings,
+-        #         "treechildrenmanualordering",
+-        #         self,
+-        #         title=_("Reordering in tree mode"),
+-        #         getRect=lambda: wx.Rect(0, 0, 28, 16),
+-        #         message=_(
+-        #             """When in tree mode, you can only put objects at the same level (parent)."""
+-        #         ),
+-        #     )
+-        #     return False
+-
+-        return True
++        # Le calcul d'ordre en mode arbre ne considère que les frères et sœurs.
++        parent = dropItem.parent()
++        return all(item.parent() == parent for item in dragItems)
+ 
+     def getItemText(self, item, column=None):
+         """
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/categorytk.py b/taskcoach/taskcoachlib/guitk/viewer/categorytk.py
+index fb5d540..244c92a 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/categorytk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/categorytk.py
+@@ -302,7 +302,8 @@ class BaseCategoryViewer(
+         # Le fichier basetk.py crée le widget avec self._sizer comme parent,
+         # puis utilise grid pour le placer dans ce parent.
+ 
+-        widget.bind("<ButtonRelease-1>", self.onSelect)  # Binding pour la selection (clic gauche)
++        # La sélection est déjà notifiée par <<TreeviewSelect>>. Garder le
++        # relâchement du bouton gauche pour la fin du glisser-déposer.
+         widget.bind("<Double-Button-1>", uicommand.Edit(viewer=self))  # Binding pour l'édition (double clic)
+ 
+         # return self.widget
+diff --git a/taskcoach/taskcoachlib/widgetstk/draganddroptk.py b/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
+index 44e51a9..00c6f7d 100644
+--- a/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
++++ b/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
+@@ -1730,7 +1730,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
+             # Changer le curseur selon la validité du drop
+             # if self.is_valid_drop_target(self.drop_target):
+         # if self.is_valid_drop_target(target):
+-        if self.IsValidDropTarget(target):
++        if self.IsValidDropTarget(target, self._get_column_index(event.x)):
+             # # self.config(cursor="hand2")
+             # self.config(cursor="hand1")
+             self._set_cursor_dragging()
+@@ -1755,7 +1755,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
+             return
+         item, part, column = self._hit_drop(event)
+         self._dropItem, self._dropPart, self._dropColumn = item, part, column
+-        valid = self.IsValidDropTarget(item)
++        valid = self.IsValidDropTarget(item, column)
+         self._set_cursor("hand2" if valid else "X_cursor")
+         self._schedule_expand(item if valid else "")
+         self._UpdateDropFeedback(item if valid else "", part, column)
+@@ -1992,7 +1992,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
+             return
+         # Recalcul indispensable : la souris a pu bouger depuis le dernier Motion.
+         item, part, column = self._hit_drop(event)
+-        valid = self.IsValidDropTarget(item)
++        valid = self.IsValidDropTarget(item, column)
+         dragged = tuple(self._dragItems)
+         self.StopDragging()
+         if valid:
+@@ -2096,7 +2096,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
+ 
+     # A conserver car important !
+     # L'interdiction des déplacements crée un cycle dans l'arborescence.
+-    def IsValidDropTarget(self, dropTarget: str) -> bool:
++    def IsValidDropTarget(self, dropTarget: str, column: Optional[int] = None) -> bool:
+         """Valide une cible et appelle le callback historique si fourni.
+ 
+         Vérifie les cycles et la validation métier, y compris sur la racine.
+@@ -2126,7 +2126,7 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
+             value = self._validateDragCallback(
+                 self.GetItemPyData(dropTarget),
+                 [self.GetItemPyData(item) for item in self._dragItems],
+-                self._dragColumn,
++                self._dragColumn if column is None else column,
+             )
+             if value is not None:
+                 log.debug("TreeCtrlDragAndDropMixin.IsValidDropTarget : validité du drop sur l'élément %s selon le callback = %s", dropTarget, value)
+diff --git a/taskcoach/taskcoachlib/widgetstk/treectrltk.py b/taskcoach/taskcoachlib/widgetstk/treectrltk.py
+index f71469e..cb545b2 100644
+--- a/taskcoach/taskcoachlib/widgetstk/treectrltk.py
++++ b/taskcoach/taskcoachlib/widgetstk/treectrltk.py
+@@ -734,7 +734,7 @@ class TreeListCtrl(
+         # mixin, car sa chaîne super() réinitialiserait le widget Tk !
+         # Remplacer par :
+         self.initialize_drag_support(
+-            validateDrag=self.validateDragCallback,
++            validateDrag=self._validate_drop_column if self.validateDragCallback else None,
+             dragAndDropCommand=dragAndDropCommand,
+         )
+         # itemctrltk.CtrlWithToolTipMixin.__init__(self, parent)
+@@ -2580,6 +2580,23 @@ class TreeListCtrl(
+     # ========================================================================
+     # GLISSER-DÉPOSER
+     # ========================================================================
++    def _column_at_display_index(self, index: int) -> Optional[Column]:
++        """Retrouve la colonne logique derrière une position affichée par Tk."""
++        if index <= 0:
++            return None  # #0 est la colonne d'arborescence.
++        try:
++            name = self.column(f"#{index}")["id"]
++        except tk.TclError:
++            return None
++        return next((col for col in self._columns if col.name() == name), None)
++
++    def _validate_drop_column(self, drop_item, dragged_items, index):
++        """Valide le dépôt avec la même colonne que celle de la commande."""
++        column = self._column_at_display_index(index)
++        if index > 0 and column is None:
++            return False
++        return self.validateDragCallback(drop_item, dragged_items, column)
++
+     def OnDrop(
+         self, drop_item: str, dragged_items: List[str], part: int, column: int
+     ) -> Any:
+@@ -2645,6 +2662,11 @@ class TreeListCtrl(
+         # except Exception as e:
+         #     print(f"Erreur lors du déplacement des éléments : {e}")
+         #     return
++        # Résoudre la colonne avant after_idle : l'affichage peut changer ensuite.
++        drop_column = self._column_at_display_index(column)
++        if column > 0 and drop_column is None:
++            return
++
+         def perform_drop():
+             """ Effectue le dépôt et appelle le callback dragAndDropCommand.
+ 
+@@ -2680,17 +2702,7 @@ class TreeListCtrl(
+                     column,
+                 )
+ 
+-                # activate(drop_object, dragged_objects, part, column)
+-                # L'indice fourni par Treeview ne correspond pas à l'indice
+-                # attendu par la commande dans viewer.visibleColumns().
+-                # activate(drop_object, dragged_objects, part, -1)
+-                # Le -1 indique qu’aucune colonne de tri n’est sélectionnée
+-                # pour ce déplacement.
+-                # Cela évite l’accès hors limites constaté dans onCommandActivate().
+-                if column in viewer.visibleColumns():
+-                    activate(drop_object, dragged_objects, part, column)
+-                else:
+-                    activate(drop_object, dragged_objects, part, -1)
++                activate(drop_object, dragged_objects, part, drop_column)
+ 
+                 # C'est la bonne séparation des responsabilités pour Task Coach :
+                 # le contrôle gère l'interaction, tandis que
+diff --git a/tests/test_tk_drag_and_drop.py b/tests/test_tk_drag_and_drop.py
+new file mode 100644
+index 0000000..3d48204
+--- /dev/null
++++ b/tests/test_tk_drag_and_drop.py
+@@ -0,0 +1,170 @@
++"""Exercise Tk mouse bindings and the real Task Coach drop commands."""
++
++import tkinter as tk
++
++import pytest
++
++from taskcoachlib import config
++from taskcoachlib.config import arguments
++
++
++@pytest.fixture
++def tk_context(monkeypatch):
++    monkeypatch.setattr(arguments, "CURRENT_GUI", "tk")
++    try:
++        root = tk.Tk()
++    except tk.TclError as error:
++        if "display" not in str(error).lower():
++            raise
++        pytest.skip(str(error))
++    root.geometry("480x260")
++    try:
++        # Keep the application startup import order.
++        from taskcoachlib.application import tkapplication
++        from taskcoachlib.domain import task
++        from taskcoachlib import patterns
++
++        assert tkapplication.TkinterApplication
++        monkeypatch.setattr(config.Settings, "migrateConfigurationFiles", lambda self: None)
++        monkeypatch.setattr(task.Task, "settings", config.Settings(load=False), raising=False)
++        history = patterns.CommandHistory()
++        # Isolate undo/redo entries from other tests.
++        monkeypatch.setattr(history, "_CommandHistory__history", [])
++        monkeypatch.setattr(history, "_CommandHistory__future", [])
++        yield root, history
++    finally:
++        root.destroy()
++
++
++def add_rows(widget, objects):
++    for obj in objects:
++        row = widget.insert("", "end")
++        widget.SetItemPyData(row, obj)
++    widget.pack(fill="both", expand=True)
++    widget.update()
++    return widget.get_children("")
++
++
++def drag(widget, source, target, column, fraction):
++    x, y, width, height = widget.bbox(source, "subject")
++    sx, sy = x + width // 2, y + height // 2
++    x, y, width, height = widget.bbox(target, column)
++    tx, ty = x + width // 2, y + int(height * fraction)
++    widget.event_generate("<ButtonPress-1>", x=sx, y=sy)
++    # Hover in Subject, then release in the requested destination column.
++    widget.event_generate("<B1-Motion>", x=sx, y=ty)
++    assert widget._dragActive
++    widget.event_generate("<ButtonRelease-1>", x=tx, y=ty)
++    widget.update()
++    assert not widget._dragActive
++
++
++@pytest.mark.parametrize(
++    "display_columns,destination,fraction",
++    [
++        (("subject", "priority", "ordering"), "ordering", 0.1),
++        (("ordering", "subject"), "ordering", 0.1),
++        (("subject", "ordering"), "subject", 0.1),
++        (("subject", "ordering"), "subject", 0.5),
++    ],
++)
++def test_task_drop_uses_destination_column(tk_context, display_columns, destination, fraction):
++    from taskcoachlib.domain import task
++    from taskcoachlib.guitk.uicommand.uicommandtk import TaskDragAndDrop
++    from taskcoachlib.guitk.viewer.basetk import ViewerWithColumns
++    from taskcoachlib.widgetstk.itemctrltk import Column
++    from taskcoachlib.widgetstk.treectrltk import TreeListCtrl
++
++    class Viewer:
++        validateDrag = ViewerWithColumns.validateDrag
++
++        def isTreeViewer(self):
++            return True
++
++        def visibleColumns(self):
++            return [Column("subject", "Subject")]
++
++        def sortBy(self, column):
++            self.sorted_by = column
++
++    root, history = tk_context
++    viewer = Viewer()
++    a, b, c = [task.Task(subject=label, ordering=i * 10) for i, label in enumerate("ABC")]
++    tasks = task.TaskList()
++    tasks.extend((a, b, c))
++    widget = TreeListCtrl(
++        root, viewer, [Column(name, name) for name in ("subject", "priority", "ordering")],
++        dragAndDropCommand=TaskDragAndDrop(viewer=viewer, taskList=tasks),
++        validateDrag=viewer.validateDrag,
++    )
++    widget.configure(displaycolumns=display_columns)
++    first, _, third = add_rows(widget, (a, b, c))
++    before = [obj.ordering() for obj in (a, b, c)]
++
++    drag(widget, third, first, destination, fraction)
++
++    if destination == "ordering":
++        assert c.ordering() < a.ordering()
++        assert viewer.sorted_by == "ordering"
++        assert all(obj.parent() is None for obj in (a, b, c))
++        assert not any(obj.prerequisites() or obj.dependencies() for obj in (a, b, c))
++    elif fraction < 1 / 3:
++        assert c in a.prerequisites()
++        assert a in c.dependencies()
++        assert c.parent() is None
++    else:
++        assert c.parent() is a
++        return
++    history.undo()
++    assert [obj.ordering() for obj in (a, b, c)] == before
++    assert all(obj.parent() is None for obj in (a, b, c))
++    assert not any(obj.prerequisites() or obj.dependencies() for obj in (a, b, c))
++
++
++def test_category_widget_keeps_mouse_release_and_selection(tk_context, monkeypatch):
++    from taskcoachlib.domain import category
++    from taskcoachlib.guitk import menutk
++    from taskcoachlib.guitk.viewer.categorytk import BaseCategoryViewer
++    from taskcoachlib.widgetstk.itemctrltk import Column
++
++    root, _ = tk_context
++    parent, child = category.Category(subject="Parent"), category.Category(subject="Child")
++    categories = category.CategoryList()
++    categories.extend((parent, child))
++    selections = []
++
++    class Viewer:
++        _popupMenus = []
++
++        def presentation(self):
++            return categories
++
++        def createColumns(self):
++            return [Column("subject", "Subject")]
++
++        def createCategoryPopupMenu(self):
++            return tk.Menu(root)
++
++        def winfo_toplevel(self):
++            return root
++
++        def widgetCreationKeywordArguments(self):
++            return {}
++
++        def onSelect(self):
++            selections.append(self.widget.curselection())
++
++        def isTreeViewer(self):
++            return True
++
++    monkeypatch.setattr(menutk, "ColumnPopupMenu", lambda *args: tk.Menu(root))
++    viewer = Viewer()
++    viewer.widget = widget = BaseCategoryViewer.createWidget(viewer, root)
++    first, second = add_rows(widget, (parent, child))
++    widget.selection_set(second)
++    widget.update()
++    assert selections[-1] == [child]
++
++    drag(widget, second, first, "subject", 0.5)
++
++    assert child.parent() is parent
