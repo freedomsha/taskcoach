@@ -16,4 +16,13 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from .mixer import FontMixer
+__all__ = ["FontMixer"]
+
+
+def __getattr__(name):
+    """Charge le mixeur wx seulement lorsqu'il est explicitement demandé."""
+    if name == "FontMixer":
+        from .mixer import FontMixer
+
+        return FontMixer
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

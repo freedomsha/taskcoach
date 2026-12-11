@@ -287,7 +287,7 @@ class UIRadioCommand(BooleanSettingsCommand):
         self._variable = tk.StringVar(value=str(self.isSettingChecked()))
         # TODO :
         # self.settings.bind(self.section, self.setting, lambda: self._variable.set(str(self.isSettingChecked())))
-        self._variable.trace("w", self._on_variable_changed)  # Ajout d'une trace
+        self._variable.trace_add("write", self._on_variable_changed)
 
     def isSettingChecked(self):
         return self.settings.get(self.section, self.setting) == str(self.value)

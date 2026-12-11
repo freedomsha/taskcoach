@@ -3314,8 +3314,11 @@ class CheckableTaskViewer(Taskviewer):
     # def createWidget(self):  # utilise encore l'ancienne signature du constructeur wxPython.
     def createWidget(self, parent):
         """Utilise le même contrôle métier avec le callback de cochage spécialisé."""
-        return self._createTaskControl(parent, treectrltk.CheckTreeCtrl,
-                                       checkCommand=self.onCheck)
+        return self._createTaskControl(
+            parent,
+            treectrltk.CheckTreeCtrl,
+            checkCommand=self.onCheck
+        )
 
     def onCheck(self, event, final=True):
         """Point d'extension métier, implémenté par le viewer des prérequis."""

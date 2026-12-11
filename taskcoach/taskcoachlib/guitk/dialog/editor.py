@@ -86,10 +86,14 @@ class _EditorAttributeSync(attributesync.AttributeSync):
             self._busy = False
 
 
+# class Page(ttk.Frame):
 class Page(patterns.Observer, ttk.Frame):
     """Page d’édition, propriétaire des synchronisations et abonnements."""
 
-    pageName, pageTitle, pageIcon, columns = 'base', 'Base Page', None, 2
+    pageName = "base"
+    pageTitle = "Base Page"
+    pageIcon = None
+    columns = 2  # Par défaut, deux colonnes pour l'édition
 
     def __init__(self, items, parent, settings=None, *args, **kwargs):
         """Initialise le cadre et les ressources avant la construction des champs."""
@@ -1203,7 +1207,10 @@ class _LocalPrerequisiteViewerMixin:
         return item in self.__items[0].prerequisites()
 
     def getIsItemCheckable(self, item):
-        """Interdit l’autoréférence et les cycles de dépendances."""
+        """Détermine si une tâche donnée peut être sélectionnée comme prérequis.
+
+        Interdit l’autoréférence et les cycles de dépendances.
+        """
         if item in self.__items:
             return False
         seen = set()
@@ -1223,9 +1230,13 @@ class _LocalPrerequisiteViewerMixin:
         if not final:
             return
         item = event.domain_object
+        # is_checked = event.IsChecked()
+        # checked, unchecked = ([item], []) if is_checked else ([], [item])
         checked = event.IsChecked()
         if self.getIsItemCheckable(item) and checked != self.getIsItemChecked(item):
-            command.TogglePrerequisiteCommand(None, self.__items,
+            command.TogglePrerequisiteCommand(
+                None,
+                self.__items,  # Les tâches en cours d'édition
                 checkedPrerequisites=[item] if checked else [],
                 uncheckedPrerequisites=[] if checked else [item]).do()
         self.widget.refreshAllCheckStates()
@@ -1260,14 +1271,30 @@ class PrerequisitesPage(PageWithViewer):
 
     def createViewer(self, taskFile, settings, settingsSection):
         """Instancie le viewer correspondant au contenu de la page."""
+        assert len(self.items) == 1
         item = self.items[0]
         self._observe(self.onPrerequisitesChanged, item.prerequisitesChangedEventType(), item)
-        return _local_viewer_class('LocalPrerequisiteViewer')(self.items, self, taskFile, settings, settingsSection=settingsSection, use_separate_settings_section=False)
+        return _local_viewer_class('LocalPrerequisiteViewer')(
+            self.items,
+            self,
+            taskFile,
+            settings,
+            settingsSection=settingsSection,
+            use_separate_settings_section=False
+        )
 
     def onPrerequisitesChanged(self, newValue, sender):
         """Actualise les prérequis affichés après une notification."""
         if sender in self.items and self.viewer is not None:
             self.viewer.refresh()
+
+    def close(self):
+        if self.viewer is not None:
+            pub.unsubscribe(
+                self.onPrerequisitesChanged,
+                self.items[0].prerequisitesChangedEventType(),
+            )
+        super().close()
 
     def entries(self):
         """Retourne les contrôles accessibles pour la navigation."""
