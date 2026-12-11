@@ -96,8 +96,9 @@ class DateTimeCtrl(ttk.Frame):
         # time_format = "hh:mm"
         time_format = "%H:%M"
         if showSeconds:
-            # time_format += ":ss"
-            time_format += ":$S"
+            # # time_format += ":ss"
+            # time_format += ":$S"
+            time_format += ":%S"
 
         # Le format est "MM/DD/YYYY" pour être compatible avec l'implémentation actuelle de SmartDateTimeCtrl
         # date_format = "DD/MM/YYYY"
@@ -128,6 +129,10 @@ class DateTimeCtrl(ttk.Frame):
         """
         # Le code d'ajustement de fin de journée n'est pas implémenté
         return self.__value
+
+    def read_input(self):
+        """Lit le champ en direct, sans confondre texte invalide et champ vide."""
+        return self.__ctrl.read_value()
 
     def SetValue(self, dateTime):
         """

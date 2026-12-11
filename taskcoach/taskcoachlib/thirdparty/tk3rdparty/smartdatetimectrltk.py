@@ -666,10 +666,11 @@ class Entry(ttk.Entry):
         # self.current_focus_idx = -1
         # self.format_spec = format_string
         self.format_str = format_string
-        self.format_regex = self._format_to_regex(format_string)
+        # self.format_regex = self._format_to_regex(format_string)
         # self.popup_menu = None
         # self.popup_field = None
-        self.value_var = tk.StringVar()
+        # self.value_var = tk.StringVar()
+        self.value_var = tk.StringVar(master=master)
 
         # We need a validation command for real-time validation
         vcmd = (master.register(self.validate_input), '%P')
@@ -708,49 +709,59 @@ class Entry(ttk.Entry):
     #
     # L'implémentation actuelle est un bon point de départ, mais elle ne valide pas le contenu de manière très stricte. Par exemple, un utilisateur pourrait taper "ABC" dans un champ de date, et tant que la longueur correspond, ce serait accepté.
     #
-    # Pour une validation plus robuste, vous pouvez améliorer la méthode validate_input en utilisant des expressions régulières (regex). Une regex permet de vérifier si la chaîne de caractères correspond à un motif spécifique, comme \d{4} pour une année à quatre chiffres ou \d{2} pour un jour à deux chiffres.
-    def _format_to_regex(self, format_string):
-        # Converts a format string like "%Y-%m-%d" into a regex like "\d{4}-\d{2}-\d{2}"
-        # This is a complex task and requires careful mapping of strftime codes.
-        # For this example, let's assume a simple mapping.
-        regex_pattern = format_string
-        regex_pattern = regex_pattern.replace("YYYY", r"\d{4}")
-        regex_pattern = regex_pattern.replace("MM", r"\d{2}")
-        regex_pattern = regex_pattern.replace("DD", r"\d{2}")
-        regex_pattern = regex_pattern.replace("hh", r"\d{2}")
-        regex_pattern = regex_pattern.replace("mm", r"\d{2}")
-        regex_pattern = regex_pattern.replace("ss", r"\d{2}")
-        # Add more mappings as needed
-        return "^" + regex_pattern + "$"
+    # # Pour une validation plus robuste, vous pouvez améliorer la méthode validate_input en utilisant des expressions régulières (regex). Une regex permet de vérifier si la chaîne de caractères correspond à un motif spécifique, comme \d{4} pour une année à quatre chiffres ou \d{2} pour un jour à deux chiffres.
+    # def _format_to_regex(self, format_string):
+    #     # Converts a format string like "%Y-%m-%d" into a regex like "\d{4}-\d{2}-\d{2}"
+    #     # This is a complex task and requires careful mapping of strftime codes.
+    #     # For this example, let's assume a simple mapping.
+    #     regex_pattern = format_string
+    #     regex_pattern = regex_pattern.replace("YYYY", r"\d{4}")
+    #     regex_pattern = regex_pattern.replace("MM", r"\d{2}")
+    #     regex_pattern = regex_pattern.replace("DD", r"\d{2}")
+    #     regex_pattern = regex_pattern.replace("hh", r"\d{2}")
+    #     regex_pattern = regex_pattern.replace("mm", r"\d{2}")
+    #     regex_pattern = regex_pattern.replace("ss", r"\d{2}")
+    #     # Add more mappings as needed
+    #     return "^" + regex_pattern + "$"
+    def _parse_input(self, text):
+        """Lit le format actuel ; seul un champ vide signifie aucune valeur."""
+        text = text.strip()
+        return datetime.datetime.strptime(text, self.format_str) if text else None
 
     def validate_input(self, new_value):
-        # try:
-        #     # First, check if the format matches
-        #     # We will use a simplified check here. A more advanced version might
-        #     # use a regular expression for a more precise format.
-        #     if len(new_value) > len(self.format_str):
-        #         return False
-        #
-        #     # If the user is deleting characters, the validation should pass
-        #     if new_value == "":
-        #         return True
-        #
-        #     # Attempt to parse the date/time. If it fails, it's not valid yet.
-        #     # We'll use a simplified check that allows partial input.
-        #     # This part is a simplification. A full implementation would need
-        #     # to check the input against a regex derived from the format_string.
-        #     # For now, we'll allow any input that is a valid prefix.
+        """Valide la date complète lorsque le contrôle perd le focus."""
+        # # try:
+        # #     # First, check if the format matches
+        # #     # We will use a simplified check here. A more advanced version might
+        # #     # use a regular expression for a more precise format.
+        # #     if len(new_value) > len(self.format_str):
+        # #         return False
+        # #
+        # #     # If the user is deleting characters, the validation should pass
+        # #     if new_value == "":
+        # #         return True
+        # #
+        # #     # Attempt to parse the date/time. If it fails, it's not valid yet.
+        # #     # We'll use a simplified check that allows partial input.
+        # #     # This part is a simplification. A full implementation would need
+        # #     # to check the input against a regex derived from the format_string.
+        # #     # For now, we'll allow any input that is a valid prefix.
+        # #     return True
+        # #
+        # # except ValueError:
+        # #     return False
+        # if new_value == "":
         #     return True
-        #
-        # except ValueError:
-        #     return False
-        if new_value == "":
-            return True
-        # Check if the new value is a valid prefix of the full format
-        # This is a basic example; a more complex one would be needed for a full solution
-        if new_value and self.format_regex.startswith(new_value):
-            return True
-        return False
+        # # Check if the new value is a valid prefix of the full format
+        # # This is a basic example; a more complex one would be needed for a full solution
+        # if new_value and self.format_regex.startswith(new_value):
+        #     return True
+        # return False
+        try:
+            self._parse_input(new_value)
+        except ValueError:
+            return False
+        return True
 
     # def construct_fields(self, format_spec, kwargs):
     #     self._fields = []
@@ -938,6 +949,10 @@ class Entry(ttk.Entry):
     # def set_field_value(self, field, value):
     #     field.SetValue(value)
 
+    def read_value(self):
+        """Retourne la saisie actuelle et lève ValueError si elle est invalide."""
+        return self._parse_input(self.value_var.get())
+
     def SetValue(self, dt):
         if dt:
             formatted_value = dt.strftime(self.format_str)
@@ -950,20 +965,20 @@ class Entry(ttk.Entry):
     #     return tuple(value_list)
 
     def GetValue(self):
-        # try:
-        #     # We assume a fixed order for now
-        #     day = int(self._fields[0].GetValue())
-        #     month = int(self._fields[1].GetValue())
-        #     year = int(self._fields[2].GetValue())
-        #     hour = int(self._fields[3].GetValue()) if len(self._fields) > 3 else 0
-        #     minute = int(self._fields[4].GetValue()) if len(self._fields) > 4 else 0
-        #     second = int(self._fields[5].GetValue()) if len(self._fields) > 5 else 0
-        #
-        #     return datetime.datetime(year, month, day, hour, minute, second)
-        # except (ValueError, IndexError):
-        #     return None
+        """Compatibilité : renvoie aussi None sur une saisie invalide."""
         try:
-            return datetime.datetime.strptime(self.value_var.get(), self.format_str)
+            # # # We assume a fixed order for now
+            # # day = int(self._fields[0].GetValue())
+            # # month = int(self._fields[1].GetValue())
+            # # year = int(self._fields[2].GetValue())
+            # # hour = int(self._fields[3].GetValue()) if len(self._fields) > 3 else 0
+            # # minute = int(self._fields[4].GetValue()) if len(self._fields) > 4 else 0
+            # # second = int(self._fields[5].GetValue()) if len(self._fields) > 5 else 0
+            # #
+            # # return datetime.datetime(year, month, day, hour, minute, second)
+            # return datetime.datetime.strptime(self.value_var.get(), self.format_str)
+            return self.read_value()
+        # except (ValueError, IndexError):
         except ValueError:
             return None
 

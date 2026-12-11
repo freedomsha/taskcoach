@@ -354,7 +354,8 @@ class _CtrlWithItemsMixin:
             else:
                 child.bind('<Return>', self._commit_edit_event, add='+')
         focus_target = editor
-        while not focus_target.winfo_viewable() and focus_target.winfo_children():
+        # while not focus_target.winfo_viewable() and focus_target.winfo_children():
+        while isinstance(focus_target, (tk.Frame, ttk.Frame)) and focus_target.winfo_children():
             focus_target = focus_target.winfo_children()[0]
         try:
             focus_target.focus_set()

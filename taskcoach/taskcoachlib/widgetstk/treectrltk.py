@@ -214,9 +214,12 @@ class TreeListCtrl(CtrlWithItemsMixin, CtrlWithColumnsMixin,
         # Le widget ttk.Treeview existe déjà : ne PAS appeler le __init__ du
         # mixin, car sa chaîne super() réinitialiserait le widget Tk !
         # Remplacer par :
-        self.initialize_drag_support(validateDrag=self._validate_domain_drop if self.validateDragCallback else None,
-                                     dragAndDropCommand=dragAndDropCommand,
-                                     allow_root_drop=allow_root, hover_expand_delay=hover_delay)
+        self.initialize_drag_support(
+            validateDrag=self._validate_domain_drop if self.validateDragCallback else None,
+            dragAndDropCommand=dragAndDropCommand,
+            allow_root_drop=allow_root,
+            hover_expand_delay=hover_delay
+        )
         self._columns_initialized = True
 
     # --- Adaptateur / associations ------------------------------------------------

@@ -700,11 +700,12 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def visibleColumns(self):
         """
-            Retourne une liste des colonnes visibles du widget.
+        Retourne une liste des colonnes visibles du widget.
 
-            La colonne Subject reste toujours visible.
-            """
-        return [itemctrltk.Column('subject', _('Subject'))]
+        La colonne Subject reste toujours visible.
+        """
+        # return [itemctrltk.Column('subject', _('Subject'))]
+        return [self.widget.popupColumn()]
 
     def bitmap(self):
         """Retourne le bitmap qui représente cette visionneuse."""
@@ -1402,6 +1403,7 @@ class ViewerWithColumns(Viewer):
 
     def showColumn(self, column, show=True, refresh=True, *, persist=True):
         """Synchronise contrôle, registre, abonnements et paramètres persistants."""
+        # TODO : conditionner l’écriture des préférences à if persist:
         column = self._resolve_column(column, visible=False)
         show = bool(show)
         if not show and column not in self.hideableColumns():

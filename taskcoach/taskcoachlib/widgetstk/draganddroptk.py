@@ -1733,8 +1733,9 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
             # Gère le curseur et la sélection
             # Changer le curseur selon la validité du drop
             # if self.is_valid_drop_target(self.drop_target):
-        # if self.is_valid_drop_target(target):
-        if self.IsValidDropTarget(target):
+        # # if self.is_valid_drop_target(target):
+        # if self.IsValidDropTarget(target):
+        if self.IsValidDropTarget(target, self._get_column_index(event.x)):
             # # self.config(cursor="hand2")
             # self.config(cursor="hand1")
             self._set_cursor_dragging()
@@ -1759,7 +1760,8 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
             return
         item, part, column = self._hit_drop(event)
         self._dropItem, self._dropPart, self._dropColumn = item, part, column
-        valid = self.IsValidDropTarget(item)
+        # valid = self.IsValidDropTarget(item)
+        valid = self.IsValidDropTarget(item, column)
         self._set_cursor("hand2" if valid else "X_cursor")
         self._schedule_expand(item if valid else "")
         self._UpdateDropFeedback(item if valid else "", part, column)
@@ -1996,7 +1998,8 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
             return
         # Recalcul indispensable : la souris a pu bouger depuis le dernier Motion.
         item, part, column = self._hit_drop(event)
-        valid = self.IsValidDropTarget(item)
+        # valid = self.IsValidDropTarget(item)
+        valid = self.IsValidDropTarget(item, column)
         dragged = tuple(self._dragItems)
         self.StopDragging()
         if valid:
@@ -2100,7 +2103,8 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
 
     # A conserver car important !
     # L'interdiction des déplacements crée un cycle dans l'arborescence.
-    def IsValidDropTarget(self, dropTarget: str) -> bool:
+    # def IsValidDropTarget(self, dropTarget: str) -> bool:
+    def IsValidDropTarget(self, dropTarget: str, column: Optional[int] = None) -> bool:
         """Valide une cible et appelle le callback historique si fourni.
 
         Vérifie les cycles et la validation métier, y compris sur la racine.
@@ -2130,7 +2134,8 @@ class TreeCtrlDragAndDropMixin(TreeHelperMixin):
             value = self._validateDragCallback(
                 self.GetItemPyData(dropTarget),
                 [self.GetItemPyData(item) for item in self._dragItems],
-                self._dragColumn,
+                # self._dragColumn,
+                self._dragColumn if column is None else column,
             )
             if value is not None:
                 log.debug("TreeCtrlDragAndDropMixin.IsValidDropTarget : validité du drop sur l'élément %s selon le callback = %s", dropTarget, value)

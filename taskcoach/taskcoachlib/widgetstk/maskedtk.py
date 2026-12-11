@@ -39,6 +39,7 @@ Classes principales :
 import tkinter as tk
 from tkinter import ttk
 import locale
+import math
 import re
 
 
@@ -47,14 +48,16 @@ class AmountCtrl(ttk.Entry):
     Contrôle pour saisir des montants numériques avec support des séparateurs
     décimaux et des milliers.
     """
-    def __init__(self, parent, value=0, locale_conventions=None, **kwargs):
+    # def __init__(self, parent, value=0, locale_conventions=None, **kwargs):
+    def __init__(self, parent, value=0, locale_conventions=None, *, strict=False, **kwargs):
         """
         Initialise un contrôle de montant avec les paramètres régionaux.
 
         :param parent: Le widget parent.
         :param value: La valeur initiale.
         :param locale_conventions: Conventions locales pour les séparateurs.
-        """
+        :param strict: Garde la saisie brute et rejette un montant invalide.
+         """
         self.locale_conventions = locale_conventions or locale.localeconv()
         self.decimal_char = self.locale_conventions["decimal_point"] or "."
         self.group_char = self.locale_conventions["thousands_sep"] or ""
@@ -63,12 +66,18 @@ class AmountCtrl(ttk.Entry):
         if self.group_char == self.decimal_char:
             self.group_char = "," if self.decimal_char == "." else "."
 
-        self._value_var = tk.StringVar(parent, value=f"{value:,.2f}")
+        # self._value_var = tk.StringVar(parent, value=f"{value:,.2f}")
+        self._strict = strict
+        self._value_var = tk.StringVar(parent)
         super().__init__(parent, textvariable=self._value_var, **kwargs)
+        self.SetValue(value)
 
-        self.bind("<KeyRelease>", self._on_key_release)
+        # self.bind("<KeyRelease>", self._on_key_release)
         self.bind("<FocusIn>", self._on_focus_in)
-        self.bind("<FocusOut>", self._on_focus_out)
+        # self.bind("<FocusOut>", self._on_focus_out)
+        if not strict:
+            self.bind("<KeyRelease>", self._on_key_release)
+            self.bind("<FocusOut>", self._on_focus_out)
 
     def _on_key_release(self, event):
         """
@@ -119,6 +128,30 @@ class AmountCtrl(ttk.Entry):
         """
         Retourne la valeur float du contrôle.
         """
+        if self._strict:
+            text = self.get().strip()
+            integer, separator, fraction = text.partition(self.decimal_char)
+            sign = "-" if integer.startswith("-") else ""
+            integer = integer[len(sign):]
+            group = self.group_char
+            if group.isspace():
+                group = " "
+            integer = integer.replace("\u00a0", group).replace("\u202f", group)
+            if group and group in integer:
+                groups = integer.split(group)
+            if not (1 <= len(groups[0]) <= 3 and
+                    all(len(part) == 3 for part in groups[1:]) and
+                    all(part.isdecimal() for part in groups)):
+                raise ValueError(f"Groupement de chiffres invalide : {text!r}")
+            integer = "".join(groups)
+            if ((not integer and not fraction)
+                    or (integer and not integer.isdecimal())
+                    or (fraction and not fraction.isdecimal())):
+                raise ValueError(f"Montant invalide : {text!r}")
+            value = float(sign + (integer or "0") + ("." + fraction if separator else ""))
+            if not math.isfinite(value):
+                raise ValueError(f"Montant hors limites : {text!r}")
+            return value
         try:
             text = self.get().replace(self.group_char, "")
             text = text.replace(self.decimal_char, ".")
@@ -138,7 +171,8 @@ class TimeDeltaCtrl(ttk.Entry):
     Contrôle masqué pour la saisie ou l'affichage de durées au format
     <heure>:<minute>:<seconde>.
     """
-    def __init__(self, parent, hours, minutes, seconds, readonly=False, negative_value=False, **kwargs):
+    # def __init__(self, parent, hours, minutes, seconds, readonly=False, negative_value=False, **kwargs):
+    def __init__(self, parent, hours, minutes, seconds, readonly=False, negative_value=False,*, sanitize_input=True, **kwargs):
         """
         Initialise un contrôle pour une durée.
 
@@ -151,7 +185,8 @@ class TimeDeltaCtrl(ttk.Entry):
         self._value_var = tk.StringVar(parent)
         super().__init__(parent, textvariable=self._value_var, **kwargs)
 
-        self.bind("<KeyRelease>", self._on_key_release)
+        if sanitize_input:
+            self.bind("<KeyRelease>", self._on_key_release)
         self.bind("<FocusIn>", self._on_focus_in)
         self.set_value(hours, minutes, seconds, negative_value)
 

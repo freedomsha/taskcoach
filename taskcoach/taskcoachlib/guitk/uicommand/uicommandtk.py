@@ -4419,14 +4419,19 @@ class DragAndDropCommand(ViewerCommand):
         et la colonne concernée (si applicable) à la méthode `doCommand` pour exécuter l'action.
         """
 
-        self.doCommand(
-            dropItem,
-            dragItems,
-            part,
-            column=(
-                None if column == -1 else self.viewer.visibleColumns()[column]
-            ),
-        )
+        # self.doCommand(
+        #     dropItem,
+        #     dragItems,
+        #     part,
+        #     column=(
+        #         None if column == -1 else self.viewer.visibleColumns()[column]
+        #     ),
+        # )
+        # Les widgets Tk fournissent la colonne logique. Garder la convention
+        # historique des indices pour les autres appelants.
+        if isinstance(column, int):
+            column = None if column == -1 else self.viewer.visibleColumns()[column]
+        self.doCommand(dropItem, dragItems, part, column=column)
 
     def doCommand(
         self, dropItem, dragItems, part, column
@@ -4488,10 +4493,11 @@ class OrderingDragAndDropCommand(DragAndDropCommand):
             dropItem, dragItems, part, column
         )  # command à renommer !
         if the_command is not None and the_command.isOrdering():
-            sortCommand = ViewerSortByCommand(
-                viewer=self.viewer, value="ordering"
-            )
-            sortCommand.doCommand(None)
+            # sortCommand = ViewerSortByCommand(
+            #     viewer=self.viewer, value="ordering"
+            # )
+            # sortCommand.doCommand(None)
+            self.viewer.sortBy("ordering")
 
 
 class TaskDragAndDrop(OrderingDragAndDropCommand, TaskListCommand):

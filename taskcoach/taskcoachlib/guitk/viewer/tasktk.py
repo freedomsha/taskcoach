@@ -3196,12 +3196,19 @@ class Taskviewer(
         self._columns = self._createColumns()
         options = self.widgetCreationKeywordArguments()
         options.update(extra)
-        widget = control_class(parent, adapter=self, columns=self._columns,
-            selectCommand=self.onSelect, editCommand=uicommand.Edit(viewer=self),
+        widget = control_class(
+            parent,
+            adapter=self,
+            columns=self._columns,
+            selectCommand=self.onSelect,
+            editCommand=uicommand.Edit(viewer=self),
             dragAndDropCommand=uicommand.TaskDragAndDrop(
                 taskList=self.presentation(), viewer=self),
-            validateDrag=self.validateDrag, show_children=self.isTreeViewer,
-            resizeableColumn=0, **options)
+            validateDrag=self.validateDrag,
+            show_children=self.isTreeViewer,
+            resizeableColumn=0,
+            **options
+        )
         widget.AssignImageList(images)
         return widget
 

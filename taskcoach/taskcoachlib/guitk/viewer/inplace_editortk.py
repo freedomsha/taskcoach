@@ -64,11 +64,13 @@
 # Teste le Code : Adapte les exemples d'utilisation pour tester le code.
 # Continue la Conversion : Adapte les autres fichiers en suivant les mêmes principes.
 import logging
+import re
 import tkinter as tk
 import tkinter.ttk as ttk
 # from taskcoachlib.thirdparty.agw import hypertreelist # pas besoin car non utilisé directement
 # from wx.lib.agw import hypertreelist # pas besoin car non utilisé directement
-from taskcoachlib import widgetstk as widgets  # il faudra adapter widgets.SpinCtrl et widgets.masked
+# from taskcoachlib import widgetstk as widgets  # il faudra adapter widgets.SpinCtrl et widgets.masked
+from taskcoachlib.widgetstk import datectrltk, maskedtk
 from taskcoachlib.domain import date
 # from taskcoachlib.i18n import _ # Pas utilisé directement, peut être utile dans les classes adaptées
 
@@ -185,13 +187,30 @@ class BudgetCtrl(ttk.Frame):
         kwargs.pop("item", None)
         super().__init__(parent, **kwargs)
         hours, minutes, seconds = value.hoursMinutesSeconds()
-        # Can't inherit from TimeDeltaCtrl because we need to override GetValue,
-        # so we use composition instead
-        self.__time_delta_ctrl = widgets.masked.TimeDeltaCtrl(self, hours, minutes, seconds) #Adapter widgets.masked.TimeDeltaCtrl
+        # # Can't inherit from TimeDeltaCtrl because we need to override GetValue,
+        # # so we use composition instead
+        # self.__time_delta_ctrl = widgets.masked.TimeDeltaCtrl(self, hours, minutes, seconds) #Adapter widgets.masked.TimeDeltaCtrl
+        self.__time_delta_ctrl = maskedtk.TimeDeltaCtrl(
+            self, hours, minutes, seconds, negative_value=value < date.TimeDelta(),
+            sanitize_input=False,
+        )
         self.__time_delta_ctrl.pack(expand=True, fill="both")
+        self.__original = value
+        self.__initial_text = self.__time_delta_ctrl.get()
 
     def get_value(self):
-        return date.parseTimeDelta(self.__time_delta_ctrl.get())
+        # return date.parseTimeDelta(self.__time_delta_ctrl.get())
+        # On suppose que la valeur est toujours positive pour le budget
+        text = self.__time_delta_ctrl.get().strip()
+        if text == self.__initial_text:
+            return self.__original
+        match = re.fullmatch(r"(-?)([0-9]+):([0-5]?[0-9]):([0-5]?[0-9])", text)
+        if match is None:
+            raise ValueError(f"Durée invalide : {text!r} (HH:MM:SS attendu)")
+        sign, hours, minutes, seconds = match.groups()
+        factor = -1 if sign else 1
+        total = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+        return date.TimeDelta(seconds=factor * total)
 
 
 class AmountCtrl(ttk.Frame):
@@ -200,10 +219,15 @@ class AmountCtrl(ttk.Frame):
         kwargs.pop("settings", None)
         kwargs.pop("item", None)
         super().__init__(parent, **kwargs)
-        self.__float_ctrl = widgets.masked.AmountCtrl(self, value) #Adapter widgets.masked.AmountCtrl
+        # self.__float_ctrl = widgets.masked.AmountCtrl(self, value) #Adapter widgets.masked.AmountCtrl
+        self.__float_ctrl = maskedtk.AmountCtrl(self, value, strict=True)
         self.__float_ctrl.pack(expand=True, fill="both")
+        self.__original = value
+        self.__initial_text = self.__float_ctrl.get()
 
     def get_value(self):
+        if self.__float_ctrl.get() == self.__initial_text:
+            return self.__original
         return self.__float_ctrl.GetValue()
 
 
@@ -217,15 +241,20 @@ class DateTimeCtrl(ttk.Frame):
         starthour = settings.getint("view", "efforthourstart") if settings else 8
         endhour = settings.getint("view", "efforthourend") if settings else 18
         interval = settings.getint("view", "effortminuteinterval") if settings else 15
-        self._date_time_ctrl = widgets.DateTimeCtrl( #Adapter widgets.DateTimeCtrl
+        # self._date_time_ctrl = widgets.DateTimeCtrl(  # Adapter widgets.DateTimeCtrl
+        self._date_time_ctrl = datectrltk.DateTimeCtrl(
             self,
             starthour=starthour,
             endhour=endhour,
             interval=interval,
             showRelative=relative,
         )
-        if value is not None:
-            self._date_time_ctrl.SetValue(value)
+        # if value is not None:
+        #     self._date_time_ctrl.SetValue(value)
+        self._original_value = value if value is not None else date.DateTime()
+        if self._original_value != date.DateTime():
+            self._date_time_ctrl.SetValue(self._original_value)
+        self._initial_display_value = self._date_time_ctrl.read_input()
         if relative:
             set_relative_start = getattr(
                 self._date_time_ctrl, "set_relative_choices_start", None)
@@ -236,4 +265,11 @@ class DateTimeCtrl(ttk.Frame):
         self._date_time_ctrl.pack(expand=True, fill="both")
 
     def get_value(self):
-        return self._date_time_ctrl.GetValue()
+        # return self._date_time_ctrl.GetValue()
+        current = self._date_time_ctrl.read_input()
+        if current == self._initial_display_value:
+            return self._original_value  # Conserver les secondes non affichées.
+        if current is None:
+            return date.DateTime()  # Date explicitement effacée.
+        return date.DateTime.fromDateTime(current)
+    
