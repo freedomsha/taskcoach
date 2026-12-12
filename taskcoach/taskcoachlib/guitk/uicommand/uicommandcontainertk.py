@@ -150,10 +150,12 @@ class UICommandContainerMixin(object):
             log.warning(
                 f"UICommandContainerMixin.__init__ : parent_window={self.__window.__class__.__name__}(type={type(self.__window)}) doit être de type tk.Tk ou tk.Frame ou tk.Menu!"
             )
-        if not isinstance(self, tk.Menu):
-            log.warning(
-                f"UICommandContainerMixin.__init__ : self={self.__class__.__name__}(type={type(self)}) doit être un menu !"
-            )
+        # if not isinstance(self, tk.Menu):
+        #     log.warning(
+        #         f"UICommandContainerMixin.__init__ : self={self.__class__.__name__}(type={type(self)}) doit être un menu !"
+        #     )
+        # Cette vérification est incorrecte pour une barre d'outils :
+        # Un conteneur de commandes n'est pas nécessairement un menu.
         if not isinstance(self._tearoff, int):
             log.warning(
                 f"UICommandContainerMixin.__init__ : tearoff={self._tearoff}(type={type(self._tearoff)}) doit être un entier !"
@@ -272,6 +274,11 @@ class UICommandContainerMixin(object):
                         f"UICommandContainerMixin.appendUICommands : Erreur lors de l'ajout de la commande {uiCommand}: {e}",
                         exc_info=True,
                     )
+                    # intercepte les exceptions et poursuit son travail.
+                    # Cela peut entraîner un démarrage de Task Coach
+                    # avec des menus incomplets, sans que l'erreur soit remontée à l'appelant.
+                    # TODO : Il faut journaliser l'exception puis la propager,
+                    #  particulièrement à ce stade de la migration.
 
             # fileopen_command = uicommand.FileOpen(iocontroller=self._iocontroller)
             # fileopen_command.addToMenu(self, parent_window)
