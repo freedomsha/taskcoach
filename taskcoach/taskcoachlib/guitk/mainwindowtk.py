@@ -524,7 +524,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         #     taskFile=self.taskFile,
         # )
         self.menu_bar = menutk.MainMenu(
-            self.parent, self.parent, self.settings, self.iocontroller,
+            # self.parent, self.parent, self.settings, self.iocontroller,
+            self, self.parent, self.settings, self.iocontroller,
             self.viewer_container, self.taskFile
         )
 

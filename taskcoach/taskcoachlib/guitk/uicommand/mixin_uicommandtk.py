@@ -88,12 +88,16 @@ class ViewerRequiredMixin:
     """
     Mixin assurant que la visionneuse fournie est compatible.
 
+    Vérifie que le viewer expose les méthodes requises.
+
     Ne lève jamais d'exception bloquante pour l'interface.
     """
 
     def _assert_viewer_api(self, *methods):
         """
         Vérifie que la visionneuse expose les méthodes attendues.
+
+        Retourne True si le viewer fournit les méthodes demandées.
 
         Log un warning si ce n'est pas le cas.
         """
@@ -107,10 +111,17 @@ class ViewerRequiredMixin:
             return False
 
         for method in methods:
-            if not hasattr(viewer, method):
-                log.warning(
-                    "ViewerRequiredMixin._assert_viewer_api : UICommand '%s' : méthode manquante '%s' sur %s",
-                    self.__class__.__name__,
+            # if not hasattr(viewer, method):
+            if not callable(getattr(viewer, method, None)):
+                # log.warning(
+                #     "ViewerRequiredMixin._assert_viewer_api : UICommand '%s' : méthode manquante '%s' sur %s",
+                #     self.__class__.__name__,
+                #     method,
+                #     type(viewer).__name__,
+                # )
+                log.debug(
+                    "ViewerRequiredMixin._assert_viewer_api : UICommand %s : méthode %s absente de %s",
+                    type(self).__name__,
                     method,
                     type(viewer).__name__,
                 )
@@ -123,20 +134,29 @@ class ViewerRequiredMixin:
 # class NeedsSelectionMixin:
 # class NeedsSelectionMixin(object):
 class NeedsSelectionMixin(ViewerRequiredMixin):
-    """Classe Mixin pour les commandes d'interface utilisateur qui nécessitent au moins un élément sélectionné."""
+    """Classe Mixin pour les commandes d'interface utilisateur
+    qui nécessitent au moins un élément sélectionné.
+    """
 
     def enabled(
         self, event=None
-    ):  # L'argument `event` est rendu optionnel pour la compatibilité Tkinter
+    ) -> bool:  # L'argument `event` est rendu optionnel pour la compatibilité Tkinter
         """
         Indique si la commande est activable.
-        """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("curselection"):
-            return False
 
-        # Comportement normal
-        return super().enabled(event) and self.viewer.curselection()
+        Vérifie la présence d'une sélection.
+        """
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("curselection"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and self.viewer.curselection()
+        return bool(
+            self._assert_viewer_api("curselection")
+            and super().enabled(event)
+            and self.viewer.curselection()
+        )
 
 
 class NeedsSelectedCategorizableMixin(NeedsSelectionMixin):
@@ -151,25 +171,37 @@ class NeedsSelectedCategorizableMixin(NeedsSelectionMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and (
+        # return super().enabled(event) and (
+        #     self.viewer.curselectionIsInstanceOf(task.Task)
+        #     or self.viewer.curselectionIsInstanceOf(note.Note)
+        # )
+        return bool(super().enabled(event) and (
             self.viewer.curselectionIsInstanceOf(task.Task)
             or self.viewer.curselectionIsInstanceOf(note.Note)
-        )
+        ))
 
 
 class NeedsOneSelectedItemMixin(object):
-    """Classe Mixin pour les commandes d’interface utilisateur qui nécessitent exactement un élément sélectionné."""
+    """Classe Mixin pour les commandes d’interface utilisateur
+    qui nécessitent exactement un élément sélectionné."""
 
-    def enabled(self, event=None):
+    def enabled(self, event=None) -> bool:
         """
         Indique si la commande est activable.
-        """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("curselection"):
-            return False
 
-        # Comportement normal
-        return super().enabled(event) and len(self.viewer.curselection()) == 1
+        Vérifie que la sélection contient un seul élément.
+        """
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("curselection"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and len(self.viewer.curselection()) == 1
+        return bool(
+            self._assert_viewer_api("curselection")
+            and super().enabled(event)
+            and len(self.viewer.curselection() or ()) == 1
+        )
 
 
 class NeedsSelectedCompositeMixin(NeedsSelectionMixin):
@@ -185,11 +217,16 @@ class NeedsSelectedCompositeMixin(NeedsSelectionMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and (
+        # return super().enabled(event) and (
+        #     self.viewer.curselectionIsInstanceOf(task.Task)
+        #     or self.viewer.curselectionIsInstanceOf(note.Note)
+        #     or self.viewer.curselectionIsInstanceOf(category.Category)
+        # )
+        return bool(super().enabled(event) and (
             self.viewer.curselectionIsInstanceOf(task.Task)
             or self.viewer.curselectionIsInstanceOf(note.Note)
             or self.viewer.curselectionIsInstanceOf(category.Category)
-        )
+        ))
 
 
 class NeedsOneSelectedCompositeItemMixin(
@@ -201,18 +238,26 @@ class NeedsOneSelectedCompositeItemMixin(
 
 
 class NeedsAttachmentViewerMixin(object):
-    """Classe Mixin pour les commandes d'interface utilisateur nécessitant une visionneuse affichant les pièces jointes."""
+    """Classe Mixin pour les commandes d'interface utilisateur
+    nécessitant une visionneuse affichant les pièces jointes."""
 
-    def enabled(self, event=None):
+    def enabled(self, event=None) -> bool:
         """
         Indique si la commande est activable.
-        """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("isShowingAttachments"):
-            return False
 
-        # Comportement normal
-        return super().enabled(event) and self.viewer.isShowingAttachments()
+        Vérifie le type de viewer.
+        """
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("isShowingAttachments"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and self.viewer.isShowingAttachments()
+        return bool(
+            self._assert_viewer_api("isShowingAttachments")
+            and super().enabled(event)
+            and self.viewer.isShowingAttachments()
+        )
 
 
 class NeedsSelectedTasksMixin(NeedsSelectionMixin):
@@ -230,9 +275,12 @@ class NeedsSelectedTasksMixin(NeedsSelectionMixin):
         # log.debug(
         #     f"NeedsSelectedTasksMixin.enabled : retourne {super()}.enabled() et {self.viewer}.curselectionIsInstanceOf() !"
         # )
-        return super().enabled(event) and self.viewer.curselectionIsInstanceOf(
+        # return super().enabled(event) and self.viewer.curselectionIsInstanceOf(
+        #     task.Task
+        # )
+        return bool(super().enabled(event) and self.viewer.curselectionIsInstanceOf(
             task.Task
-        )
+        ))
 
 
 class NeedsSelectedNoteOwnersMixin(NeedsSelectionMixin):
@@ -247,30 +295,51 @@ class NeedsSelectedNoteOwnersMixin(NeedsSelectionMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and (
+        # return super().enabled(event) and (
+        #     self.viewer.curselectionIsInstanceOf(task.Task)
+        #     or self.viewer.curselectionIsInstanceOf(category.Category)
+        #     or self.viewer.curselectionIsInstanceOf(attachment.Attachment)
+        # )
+        return bool(super().enabled(event) and (
             self.viewer.curselectionIsInstanceOf(task.Task)
             or self.viewer.curselectionIsInstanceOf(category.Category)
             or self.viewer.curselectionIsInstanceOf(attachment.Attachment)
-        )
+        ))
 
 
 class NeedsSelectedNoteOwnersMixinWithNotes(NeedsSelectedNoteOwnersMixin):
-    """Classe Mixin pour les commandes d'interface utilisateur nécessitant au moins un propriétaire de note sélectionné
-    avec des notes."""
+    """Classe Mixin pour les commandes d'interface utilisateur
+    nécessitant au moins un propriétaire de note sélectionné
+    avec des notes.
 
-    def enabled(self, event=None):
+    Nécessite un propriétaire de notes possédant des notes.
+    """
+
+    def enabled(self, event=None) -> bool:
         # pylint: disable=E1101
         """
         Indique si la commande est activable.
+
+        Vérifie la présence de notes dans la sélection.
         """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("curselection"):
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("curselection"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and any(
+        #     [item.notes() for item in self.viewer.curselection()]
+        # )
+        if not super().enabled(event):
             return False
 
-        # Comportement normal
-        return super().enabled(event) and any(
-            [item.notes() for item in self.viewer.curselection()]
-        )
+        for item in self.viewer.curselection():
+            notes = getattr(item, "notes", None)
+
+            if callable(notes) and notes():
+                return True
+
+        return False
 
 
 class NeedsSelectedAttachmentOwnersMixin(NeedsSelectionMixin):
@@ -285,39 +354,63 @@ class NeedsSelectedAttachmentOwnersMixin(NeedsSelectionMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and (
+        # return super().enabled(event) and (
+        #     self.viewer.curselectionIsInstanceOf(task.Task)
+        #     or self.viewer.curselectionIsInstanceOf(category.Category)
+        #     or self.viewer.curselectionIsInstanceOf(note.Note)
+        # )
+        return bool(super().enabled(event) and (
             self.viewer.curselectionIsInstanceOf(task.Task)
             or self.viewer.curselectionIsInstanceOf(category.Category)
             or self.viewer.curselectionIsInstanceOf(note.Note)
-        )
+        ))
 
 
 class NeedsOneSelectedTaskMixin(
     NeedsSelectedTasksMixin, NeedsOneSelectedItemMixin
 ):
-    """Classe Mixin pour les commandes d'interface utilisateur nécessitant au moins une tâche sélectionnée."""
+    """Classe Mixin pour les commandes d'interface utilisateur
+    nécessitant au moins une tâche sélectionnée.
+
+    A """
 
     pass
 
 
 class NeedsSelectionWithAttachmentsMixin(NeedsSelectionMixin):
-    """Classe Mixin pour les commandes d'interface utilisateur qui nécessitent au moins un élément sélectionné avec
-    une ou plusieurs pièces jointes."""
+    """Classe Mixin pour les commandes d'interface utilisateur qui
+    nécessitent au moins un élément sélectionné avec
+    une ou plusieurs pièces jointes.
 
-    def enabled(self, event=None):
+    Nécessite une sélection contenant des pièces jointes.
+    """
+
+    def enabled(self, event=None) -> bool:
         """
         Indique si la commande est activable.
+
+        Vérifie la présence de pièces jointes.
         """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("curselection"):
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("curselection"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and any(
+        #     item.attachments()
+        #     for item in self.viewer.curselection()
+        #     if not isinstance(item, effort.Effort)
+        # )
+        if not super().enabled(event):
             return False
 
-        # Comportement normal
-        return super().enabled(event) and any(
-            item.attachments()
-            for item in self.viewer.curselection()
-            if not isinstance(item, effort.Effort)
-        )
+        for item in self.viewer.curselection():
+            attachments = getattr(item, "attachments", None)
+
+            if callable(attachments) and attachments():
+                return True
+
+        return False
 
 
 class NeedsSelectedEffortMixin(NeedsSelectionMixin):
@@ -332,9 +425,12 @@ class NeedsSelectedEffortMixin(NeedsSelectionMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and self.viewer.curselectionIsInstanceOf(
+        # return super().enabled(event) and self.viewer.curselectionIsInstanceOf(
+        #     effort.Effort
+        # )
+        return bool(super().enabled(event) and self.viewer.curselectionIsInstanceOf(
             effort.Effort
-        )
+        ))
 
 
 class NeedsSelectedAttachmentsMixin(
@@ -347,33 +443,57 @@ class NeedsSelectedAttachmentsMixin(
 
 
 class NeedsAtLeastOneTaskMixin(object):
-    """Classe Mixin pour les commandes d’interface utilisateur nécessitant la création d’au moins une tâche."""
+    """Classe Mixin pour les commandes d’interface utilisateur
+    nécessitant la création d’au moins une tâche.
 
-    def enabled(self, event=None):  # pylint: disable=W0613
-        return len(self.taskList) > 0
+    Nécessite au moins une tâche dans la liste des tâches."""
+
+    def enabled(self, event=None) -> bool:  # pylint: disable=W0613
+        """Vérifie que la liste des tâches n'est pas vide."""
+        # return len(self.taskList) > 0
+        return bool(
+            super().enabled(event)
+            and getattr(self, "taskList", None)
+        )
 
 
 class NeedsAtLeastOneCategoryMixin(object):
-    """Classe Mixin pour les commandes d’interface utilisateur nécessitant la création d’au moins une catégorie."""
+    """Classe Mixin pour les commandes d’interface utilisateur
+    nécessitant la création d’au moins une catégorie.
 
-    def enabled(self, event=None):  # pylint: disable=W0613
-        return len(self.categories) > 0
+    Nécessite au moins une catégorie."""
+
+    def enabled(self, event=None) -> bool:  # pylint: disable=W0613
+        """Vérifie que la liste des catégories n'est pas vide."""
+        # return len(self.categories) > 0
+        return bool(
+            super().enabled(event)
+            and getattr(self, "categories", None)
+        )
 
 
 # class NeedsItemsMixin(object):
 class NeedsItemsMixin(ViewerRequiredMixin):
-    """Classe Mixin pour les commandes d'interface utilisateur qui nécessitent au moins un élément dans leur visionneuse."""
+    """Classe Mixin pour les commandes d'interface utilisateur qui
+    nécessitent au moins un élément dans leur visionneuse."""
 
-    def enabled(self, event=None):  # pylint: disable=W0613
+    def enabled(self, event=None) -> bool:  # pylint: disable=W0613
         """
         Indique si la commande est activable.
-        """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("size"):
-            return False
 
-        # Comportement normal
-        return self.viewer.size()
+        Vérifie que le viewer n'est pas vide.
+        """
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("size"):
+        #     return False
+        #
+        # # Comportement normal
+        # return self.viewer.size()
+        return bool(
+            self._assert_viewer_api("size")
+            and super().enabled(event)
+            and self.viewer.size() > 0
+        )
 
 
 # class NeedsTreeViewerMixin(object):
@@ -391,23 +511,37 @@ class NeedsTreeViewerMixin(ViewerRequiredMixin):
             return False
 
         # Comportement normal
-        return super().enabled(event) and self.viewer.isTreeViewer()
+        # return super().enabled(event) and self.viewer.isTreeViewer()
+        return bool(super().enabled(event) and self.viewer.isTreeViewer())
 
 
 # class NeedsDeletedItemsMixin(object):
 class NeedsDeletedItemsMixin(ViewerRequiredMixin):
-    """Classe Mixin pour les commandes d’interface utilisateur qui nécessitent la présence d’éléments supprimés."""
+    """Classe Mixin pour les commandes d’interface utilisateur qui
+    nécessitent la présence d’éléments supprimés."""
 
-    def enabled(self, event=None):
+    def enabled(self, event=None) -> bool:
         """
         Indique si la commande est activable.
-        """
-        # Vérification douce de l'API attendue
-        if not self._assert_viewer_api("hasDeletedItems"):
-            return False
 
-        # Comportement normal
-        return super().enabled(event) and self.iocontroller.hasDeletedItems()
+        Vérifie la présence d'éléments supprimés.
+        """
+        # # Vérification douce de l'API attendue
+        # if not self._assert_viewer_api("hasDeletedItems"):
+        #     return False
+        #
+        # # Comportement normal
+        # return super().enabled(event) and self.iocontroller.hasDeletedItems()
+        controller = getattr(self, "iocontroller", None)
+        has_deleted_items = getattr(
+            controller, "hasDeletedItems", None
+        )
+
+        return bool(
+            callable(has_deleted_items)
+            and super().enabled(event)
+            and has_deleted_items()
+        )
 
 
 # --- PopupButtonMixin a été omis car il utilise des fonctionnalités wxPython qui n'ont pas d'équivalent direct dans Tkinter ---
@@ -444,6 +578,12 @@ class PopupButtonMixin(object):
     Mélangez (Mixin) cette classe avec un widget tkinter (ex: tk.Button)
     pour lui donner la capacité d'afficher un menu contextuel.
 
+    Associe un menu contextuel à une commande d'interface.
+
+    Le mixin est destiné aux UICommand et non aux widgets.
+    Le menu est créé à la demande et affiché sous le bouton
+    de la barre d'outils, ou à la position du pointeur.
+
     La classe qui hérite doit implémenter la méthode :
      - create_popup_menu(self)
     """
@@ -452,6 +592,8 @@ class PopupButtonMixin(object):
         """
         Initialise le mixin.
         S'assure que le menu n'est pas encore créé.
+
+        Initialise le menu et poursuit la chaîne MRO.
         """
         log.debug(
             "PopupButtonMixin.__init__ : avec args=%s et kwargs=%s",
@@ -465,93 +607,183 @@ class PopupButtonMixin(object):
         # ne reçoivent jamais les paramètres de la commande.
         super().__init__(*args, **kwargs)
 
-    def show_popup_menu(self):
+    def _popup_anchor(self):
+        """Retourne le bouton associé à la commande, si disponible."""
+        button = getattr(self, "_kwargs", {}).get("button")
+
+        if button is None:
+            toolbar = getattr(self, "toolbar", None)
+            getter = getattr(toolbar, "getToolWidget", None)
+
+            if callable(getter):
+                button = getter(self.id)
+
+        if button is not None:
+            try:
+                if button.winfo_exists() and button.winfo_ismapped():
+                    return button
+            except tk.TclError:
+                pass
+
+        return None
+
+    def _get_popup_menu(self):
+        """Crée ou récupère le menu contextuel."""
+        if self.__menu is not None:
+            try:
+                if self.__menu.winfo_exists():
+                    return self.__menu
+            except tk.TclError:
+                pass
+
+        self.__menu = self.createPopupMenu()
+        return self.__menu
+
+    # def show_popup_menu(self):
+    def show_popup_menu(self, event=None):
         """
-        Crée (si nécessaire) et affiche le menu contextuel
+        Crée (si nécessaire) et affiche le menu contextuel de la commande
         juste en dessous du widget.
         """
-        if not self.__menu:
-            # Le menu n'existe pas encore, on le crée en appelant
-            # la méthode que la classe enfant DOIT implémenter.
-            # self.__menu = self.create_popup_menu()
-            self.__menu = self.createPopupMenu()
-            if not self.__menu:
-                # Si create_popup_menu ne retourne rien, on arrête.
-                print("Erreur : create_popup_menu() n'a pas retourné de menu.")
-                return
+        menu = self._get_popup_menu()
 
-        # --- Calcul de la position ---
-        # C'est l'équivalent de vos méthodes menuX, menuY et menuXY.
-
-        # On s'assure que la géométrie du widget est à jour
-        self.update_idletasks()
-
-        # Coordonnées X de l'écran pour le coin supérieur gauche du widget
-        x = self.winfo_rootx()
-
-        # Coordonnées Y de l'écran, juste SOUS le widget
-        y = self.winfo_rooty() + self.winfo_height()
-
-        # --- Affichage du menu ---
-        # C'est l'équivalent de self.mainWindow().PopupMenu(*args)
-        try:
-            # .post() affiche le menu aux coordonnées X, Y de l'ÉCRAN
-            self.__menu.post(x, y)
-        except tk.TclError as e:
-            # Gère les erreurs (ex: si le menu est déjà affiché)
-            print(f"Erreur Tcl lors de l'affichage du menu : {e}")
-
-    def doCommand(self, event=None):  # pylint: disable=W0613
-        try:
-            args = [self.__menu]
-        except AttributeError:
-            self.__menu = self.createPopupMenu()  # pylint: disable=W0201
-            args = [self.__menu]
-        # if self.toolbar:
-        if self.winfo_ismapped():
-            args.append(self.menuXY())
+        if menu is None:
+            return
 
         # if not self.__menu:
         #     # Le menu n'existe pas encore, on le crée en appelant
         #     # la méthode que la classe enfant DOIT implémenter.
-        #     self.__menu = self.create_popup_menu()
+        #     # self.__menu = self.create_popup_menu()
+        #     self.__menu = self.createPopupMenu()
         #     if not self.__menu:
         #         # Si create_popup_menu ne retourne rien, on arrête.
         #         print("Erreur : create_popup_menu() n'a pas retourné de menu.")
         #         return
-        # --- Affichage du menu ---
-        # self.mainWindow().PopupMenu(*args)  # pylint: disable=W0142
-        # C'est l'équivalent de self.mainWindow().PopupMenu(*args)
+
+        # # --- Calcul de la position ---
+        # # C'est l'équivalent de vos méthodes menuX, menuY et menuXY.
+        #
+        # # On s'assure que la géométrie du widget est à jour
+        # self.update_idletasks()
+        #
+        # # Coordonnées X de l'écran pour le coin supérieur gauche du widget
+        # x = self.winfo_rootx()
+        #
+        # # Coordonnées Y de l'écran, juste SOUS le widget
+        # y = self.winfo_rooty() + self.winfo_height()
         try:
-            # .post() affiche le menu aux coordonnées X, Y de l'ÉCRAN
-            self.__menu.post(self.menuX(), self.menuY())
-        except tk.TclError as e:
-            # Gère les erreurs (ex: si le menu est déjà affiché)
-            print(f"Erreur Tcl lors de l'affichage du menu : {e}")
+            if menu.index("end") is None:
+                return
+
+            x, y = self.menuXY()
+            menu.tk_popup(x, y)
+
+        except tk.TclError:
+            log.exception(
+                "Impossible d'afficher le menu de %s",
+                type(self).__name__,
+            )
+
+        # # --- Affichage du menu ---
+        # # C'est l'équivalent de self.mainWindow().PopupMenu(*args)
+        # try:
+        #     # .post() affiche le menu aux coordonnées X, Y de l'ÉCRAN
+        #     self.__menu.post(x, y)
+        # except tk.TclError as e:
+        #     # Gère les erreurs (ex: si le menu est déjà affiché)
+        #     print(f"Erreur Tcl lors de l'affichage du menu : {e}")
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+
+    def doCommand(self, event=None):  # pylint: disable=W0613
+        """Exécute la commande en affichant son menu."""
+        return self.show_popup_menu(event)
+        # try:
+        #     args = [self.__menu]
+        # except AttributeError:
+        #     self.__menu = self.createPopupMenu()  # pylint: disable=W0201
+        #     args = [self.__menu]
+        # # if self.toolbar:
+        # if self.winfo_ismapped():
+        #     args.append(self.menuXY())
+        #
+        # # if not self.__menu:
+        # #     # Le menu n'existe pas encore, on le crée en appelant
+        # #     # la méthode que la classe enfant DOIT implémenter.
+        # #     self.__menu = self.create_popup_menu()
+        # #     if not self.__menu:
+        # #         # Si create_popup_menu ne retourne rien, on arrête.
+        # #         print("Erreur : create_popup_menu() n'a pas retourné de menu.")
+        # #         return
+        # # --- Affichage du menu ---
+        # # self.mainWindow().PopupMenu(*args)  # pylint: disable=W0142
+        # # C'est l'équivalent de self.mainWindow().PopupMenu(*args)
+        # try:
+        #     # .post() affiche le menu aux coordonnées X, Y de l'ÉCRAN
+        #     self.__menu.post(self.menuX(), self.menuY())
+        # except tk.TclError as e:
+        #     # Gère les erreurs (ex: si le menu est déjà affiché)
+        #     print(f"Erreur Tcl lors de l'affichage du menu : {e}")
 
     def menuXY(self):
-        """Emplacement pour afficher le menu."""
+        """Emplacement pour afficher le menu.
+
+        Retourne les coordonnées écran du menu.
+        """
         log.warning(
             "PopupButtonMixin.menuXY : retourne une fonction anciennement wx.ScreenToClient() !"
         )
-        # return self.mainWindow().ScreenToClient((self.menuX(), self.menuY()))  # ScreenToClient est une méthode wx !
-        return self.menuX(), self.menuY()
+        # # return self.mainWindow().ScreenToClient((self.menuX(), self.menuY()))  # ScreenToClient est une méthode wx !
+        # return self.menuX(), self.menuY()
+        button = self._popup_anchor()
+
+        if button is not None:
+            return (
+                button.winfo_rootx(),
+                button.winfo_rooty() + button.winfo_height(),
+            )
+
+        window = self.mainWindow()
+
+        if window is None:
+            raise tk.TclError("Fenêtre principale indisponible")
+
+        return window.winfo_pointerxy()
 
     def menuX(self):
-        # buttonWidth = self.toolbar.GetToolSize()[0]
-        buttonWidth = self.winfo_width()
-        # mouseX = wx.GetMousePosition()[0]
-        mouseX = self.winfo_rootx()
-        return mouseX - 0.5 * buttonWidth
+        """Retourne la coordonnée horizontale du menu."""
+        # # buttonWidth = self.toolbar.GetToolSize()[0]
+        # buttonWidth = self.winfo_width()
+        # # mouseX = wx.GetMousePosition()[0]
+        # mouseX = self.winfo_rootx()
+        # return mouseX - 0.5 * buttonWidth
+        return self.menuXY()[0]
 
     def menuY(self):
-        # toolbarY = self.toolbar.GetScreenPosition()[1]
-        toolbarY = self.winfo_rooty()
-        # toolbarHeight = self.toolbar.GetSize()[1]
-        toolbarHeight = self.winfo_height()
-        return toolbarY + toolbarHeight
+        """Retourne la coordonnée verticale du menu."""
+        # # toolbarY = self.toolbar.GetScreenPosition()[1]
+        # toolbarY = self.winfo_rooty()
+        # # toolbarHeight = self.toolbar.GetSize()[1]
+        # toolbarHeight = self.winfo_height()
+        # return toolbarY + toolbarHeight
+        return self.menuXY()[1]
+
+    def invalidatePopupMenu(self):
+        """Détruit le menu en cache pour permettre sa reconstruction."""
+        menu = self.__menu
+        self.__menu = None
+
+        if menu is not None:
+            try:
+                menu.destroy()
+            except tk.TclError:
+                pass
 
     def createPopupMenu(self):
+        """Construit le menu contextuel propre à la commande."""
         raise NotImplementedError  # pragma: no cover
 
     # def create_popup_menu(self):
@@ -575,20 +807,55 @@ class TkUtilsMixin:
     # En les déclarant en @staticmethod,
     # vous pouvez même les appeler sans instance si besoin via UICommand.windowIsTextCtrl(w).
 
-    def windowIsTextCtrl(self, window):
-        """Vérifie si le widget est un champ de saisie de texte."""
-        return isinstance(window, (tk.Text, tk.Entry, ttk.Entry, tk.Spinbox))
+    # def windowIsTextCtrl(self, window):
+    @staticmethod
+    def windowIsTextCtrl(window) -> bool:
+        """Vérifie si le widget est un champ de saisie de texte.
 
-    def findEditCtrl(self, window_with_focus):
-        """Remonte l'arbre des widgets pour trouver un éditeur actif."""
-        curr = window_with_focus
-        while curr:
-            # Vérifie si c'est un widget d'édition (selon votre implémentation)
-            if hasattr(curr, "is_editing") and curr.is_editing():
-                return curr
+        Indique si le widget est un contrôle de saisie.
+        """
+        # return isinstance(window, (tk.Text, tk.Entry, ttk.Entry, tk.Spinbox))
+        return isinstance(
+            window,
+            (
+                tk.Text,
+                tk.Entry,
+                tk.Spinbox,
+                ttk.Entry,
+                ttk.Spinbox,
+                ttk.Combobox,
+            ),
+        )
+        # Attention : windowIsTextCtrl() identifie le type de widget,
+        # mais ne garantit pas que celui-ci soit modifiable.
+        # Les commandes Couper et Coller devront également
+        # vérifier son état readonly ou disabled.
 
-            parent_name = curr.winfo_parent()
-            if not parent_name:
-                break
-            curr = curr.nametowidget(parent_name)
+    # def findEditCtrl(self, window_with_focus):
+    @staticmethod
+    def findEditCtrl(window_with_focus):
+        """Remonte l'arbre des widgets pour trouver un éditeur actif.
+
+        Recherche un éditeur actif parmi les widgets parents.
+        """
+        current = window_with_focus
+        # while current:
+        while current is not None:
+            try:
+                # Vérifie si c'est un widget d'édition (selon votre implémentation)
+                is_editing = getattr(current, "is_editing", None)
+                # if hasattr(current, "is_editing") and current.is_editing():
+                if callable(is_editing) and is_editing():
+                    return current
+
+                # parent_name = current.winfo_parent()
+                # if not parent_name:
+                #     break
+                # current = current.nametowidget(parent_name)
+                # L'utilisation de master évite de rechercher inutilement
+                # le nom Tcl du parent avec winfo_parent() puis nametowidget()
+                current = getattr(current, "master", None)
+            except tk.TclError:
+                return None
+
         return None

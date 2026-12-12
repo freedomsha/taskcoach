@@ -139,11 +139,11 @@ class AmountCtrl(ttk.Entry):
             integer = integer.replace("\u00a0", group).replace("\u202f", group)
             if group and group in integer:
                 groups = integer.split(group)
-            if not (1 <= len(groups[0]) <= 3 and
-                    all(len(part) == 3 for part in groups[1:]) and
-                    all(part.isdecimal() for part in groups)):
-                raise ValueError(f"Groupement de chiffres invalide : {text!r}")
-            integer = "".join(groups)
+                if not (1 <= len(groups[0]) <= 3 and
+                        all(len(part) == 3 for part in groups[1:]) and
+                        all(part.isdecimal() for part in groups)):
+                    raise ValueError(f"Groupement de chiffres invalide : {text!r}")
+                integer = "".join(groups)
             if ((not integer and not fraction)
                     or (integer and not integer.isdecimal())
                     or (fraction and not fraction.isdecimal())):
