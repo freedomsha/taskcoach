@@ -153,10 +153,11 @@ class BooleanSettingsCommand(SettingsCommand):  # pylint: disable=W0223
         # par l'objet de commande lui-même, pas par un événement global.
         # Cette méthode est laissée en tant que marqueur pour indiquer
         # où la logique wxPython a été.
-        # Elle pourrait être utilisée (ou une fonction similaire)
-        # pour mettre à jour la variable de contrôle Tkinter
-        # lorsque le paramètre correspondant change.
-        pass
+        # # Elle pourrait être utilisée (ou une fonction similaire)
+        # # pour mettre à jour la variable de contrôle Tkinter
+        # # lorsque le paramètre correspondant change.
+        # pass
+        super().onUpdateUI(event)().onUpdateUI(event)
 
     def addToMenu(self, menu, window, position=None):
         """ Ajouter un sous_menu au menu (Toolbar).
@@ -175,6 +176,12 @@ class BooleanSettingsCommand(SettingsCommand):  # pylint: disable=W0223
         # Le concept de "menuId" est donc abstrait ici.
         super().addToMenu(menu, window, position)
         return len(menu.winfo_children()) - 1
+        # TODO : Les entrées d'un menu Tkinter ne sont pas des widgets enfants indépendants.
+        #
+        # De plus, base_uicommandtk.UICommand.addToMenu() renvoie désormais
+        # directement l'index réel de l'entrée créée.
+        #
+        # Il faut donc conserver cette valeur de retour.
 
     def isSettingChecked(self):
         raise NotImplementedError  # pragma: no cover
@@ -206,6 +213,15 @@ class UICheckCommand(BooleanSettingsCommand):
         self._variable.trace_add("write", self._on_variable_changed)  # Ajout d'une trace
         # La valeur initiale est définie en fonction de la valeur actuelle du paramètre.
         # L'état de la variable est mis à jour lorsque le paramètre est changé.
+        # La modification de _variable provoque déjà l'appel de _on_variable_changed(),
+        # qui écrit lui-même dans les paramètres.
+        #
+        # Cela peut entraîner des écritures redondantes,
+        # des notifications multiples et des effets secondaires indésirables dans les viewers.
+        #
+        # Je préconise de supprimer les traces d'écriture automatiques
+        # de ces classes et de confier la modification du paramètre
+        # exclusivement à doCommand() ou aux surcharges métier de cette méthode.
         # TODO :
         # self.settings.bind(self.section, self.setting, lambda: self._variable.set(self.isSettingChecked()))
         # self.settings.bind(...) permettrait de lier directement la variable Tkinter
@@ -254,7 +270,8 @@ class UICheckCommand(BooleanSettingsCommand):
     # qui pourraient potentiellement échouer, comme la lecture ou l'écriture des paramètres.
     def doCommand(self, event=None):
         # Inversion de l'état de la variable Tkinter
-        new_state = not self._variable.get()
+        # Etat de la variable Tkinter avant inversion
+        new_state = self._variable.get()
         # self._variable.set(new_state)
         # # Met à jour le paramètre de l'application
         # self.settings.setboolean(self.section, self.setting, new_state)
