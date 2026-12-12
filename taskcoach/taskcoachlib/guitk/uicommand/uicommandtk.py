@@ -7292,6 +7292,13 @@ class TaskViewerTreeOrListChoice(
             **kwargs,
         )
 
+    def isSettingChecked(self):
+        """Retourne le mode d'affichage actuel du viewer."""
+        return self.settings.getboolean(
+            self.viewer.settingsSection(),
+            "treemode",
+        )
+
     def appendToToolBar(self, *args, **kwargs):
         """Ajoute le contrôle de choix à la barre d'outils
         et initialise la sélection en fonction des paramètres enregistrés."""
@@ -7319,6 +7326,10 @@ class TaskViewerTreeOrListChoice(
     def on_setting_changed(self, value):
         """Met à jour le choix dans le contrôle en fonction du paramètre enregistré."""
         self.setChoice(value)
+
+    def doCommand(self, event=None):
+        """Applique le mode demandé par la commande."""
+        self.doChoice(self._isMenuItemChecked(event))
 
 
 class TaskViewerTreeOrListOption(
