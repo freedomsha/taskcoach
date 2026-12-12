@@ -467,11 +467,12 @@ class ToolBar(_Toolbar, uicommandcontainertk.UICommandContainerMixin):
         """Appends a single UI command to the toolbar."""
         log.debug(f"ToolBar.appendUICommand : Ajoute la command {ui_command}")
         if ui_command is None:
-            # Separator
-            # ttk.Separator(self, orient=tk.VERTICAL).pack(side=tk.LEFT, padx=2)
-            ttk.Separator(self, orient=tk.HORIZONTAL).pack(
-                side=tk.LEFT, padx=2
-            )
+            # # Separator
+            # # ttk.Separator(self, orient=tk.VERTICAL).pack(side=tk.LEFT, padx=2)
+            # ttk.Separator(self, orient=tk.HORIZONTAL).pack(
+            #     side=tk.LEFT, padx=2
+            # )
+            self.add_separator()
             return
         # elif isinstance(ui_command, int):
         if isinstance(ui_command, int):

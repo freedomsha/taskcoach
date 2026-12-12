@@ -16,434 +16,261 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-Le mixin UICommandContainerMixin est conçu pour ajouter des commandes
-d’interface utilisateur dans des menus ou des barres d’outils.
+Distribution des commandes UI vers les menus et barres d'outils Tkinter.
 
-L'attribut _window est essentiel car il représente la fenêtre Tkinter
-à laquelle le menu ou la barre d'outils est associé.
+La fenêtre applicative est distincte du parent graphique du widget.
+Les conteneurs concrets restent responsables des commandes exécutables,
+de leurs raccourcis et de leur cycle de vie.
 """
 
-# coding=utf-8
-# """ Mixin pour les conteneurs de commandes d'interface utilisateur Tkinter.
-# Ce mixin fournit la méthode appendUICommands pour ajouter des commandes UI
-# Fonctionnement actuel de UICommandContainerMixin
-# Le mixin UICommandContainerMixin est conçu pour faciliter l'ajout de commandes d'interface utilisateur (UI) à des menus et des barres d'outils dans une application Tkinter 1 2 3. Il fournit une méthode appendUICommands pour ajouter des commandes UI à un conteneur (menu ou barre d'outils) 4. Il gère les séparateurs et les sous-menus 4.
-# Points à vérifier et à compléter :
-#
-# Initialisation (__init__):
-# Vérifier que la fenêtre parente est bien un objet Tkinter valide (soit tk.Tk, tk.Frame ou tk.Menu) 4 5 6.
-# S'assurer que l'attribut _tearoff est correctement initialisé et est soit 0 ou 1 5 6.
-# Ajouter des vérifications pour s'assurer que les méthodes appendUICommand, add_h_separator et appendSubMenuWithUICommands sont implémentées par la classe qui utilise ce mixin 7 8.
-# Ajouter une gestion des erreurs plus robuste si la fenêtre parent n'est pas fournie.
-#
-#
-# appendUICommands:
-# Gérer correctement les séparateurs (None dans la liste des commandes) 9.
-# Gérer les sous-menus (tuples dans la liste des commandes) en appelant récursivement appendUICommands 10.
-# S'assurer que la méthode appendUICommand est appelée pour ajouter les commandes individuelles 10.
-# Ajouter une gestion des erreurs si uiCommand n'est ni None, ni un tuple, ni une instance de UICommand.
-# Ajouter un log d'erreur si parent_window n’a pas été fourni dans les kwargs 9.
-#
-#
-# appendSubMenuWithUICommands:
-# Créer un sous-menu Tkinter et l'ajouter au menu parent 11 12.
-# Appeler récursivement appendUICommands pour ajouter les commandes au sous-menu 12.
-#
-#
-# appendUICommand:
-# Cette méthode doit être implémentée par la classe qui utilise le mixin. Elle est responsable de l'ajout réel de la commande à l'élément d'interface utilisateur (menu ou barre d'outils) 12.
-#
-#
-# add_h_separator:
-# Cette méthode doit être implémentée par la classe qui utilise le mixin. Elle est responsable de l'ajout d'un séparateur horizontal à l'élément d'interface utilisateur (menu ou barre d'outils) 13.
-#
-#
-# Explications des améliorations :
-# Gestion des erreurs améliorée: Ajout de vérifications et de logs pour s'assurer que les méthodes requises sont implémentées et que les arguments sont valides.
-# Clarté accrue : Ajout de commentaires pour expliquer le fonctionnement de chaque méthode.
-# Robustesse : Gestion des exceptions lors de l'ajout de commandes individuelles.
-#
-# Pour la suite :
-# Dans menutk.py et toolbartk.py, vous devrez implémenter les méthodes appendUICommand et add_h_separator pour qu'elles fonctionnent avec les menus et barres d'outils Tkinter.
-# Assurez-vous que les classes de commandes UI (UICommand) sont compatibles avec Tkinter (c'est-à-dire qu'elles peuvent être appelées comme des fonctions Tkinter).
 import logging
 import tkinter as tk
-# import tkinterdnd2
-# from tkinterdnd2 import *
-# from tkinterdnd2 import *
-try:
-    # import tkinterdnd2
-    from tkinterdnd2 import TkinterDnD
-    RootWindow = TkinterDnD.Tk
-except ImportError:
-    TkinterDnD = None
-    RootWindow = tk.Tk
 from tkinter import ttk
-
-_TK_ROOT_TYPES = (tk.Tk, tk.Toplevel)
-_TKINTERDND_ROOT_TYPES = ()
-if TkinterDnD is not None:
-    _TKINTERDND_ROOT_TYPES = (TkinterDnD.Tk,)
-    _TK_ROOT_TYPES += _TKINTERDND_ROOT_TYPES
-
-# from tkinter import Menu
-
-# Assurez-vous que taskcoachlib.gui.newid existe et est compatible avec Tkinter
-# Sauf qu'il est inutile !
-# from taskcoachlib.guitk.newid import IdProvider
 
 log = logging.getLogger(__name__)
 
+# TkinterDnD.Tk est une sous-classe de tk.Tk : aucun import optionnel requis.
+_TK_ROOT_TYPES = (tk.Tk, tk.Toplevel)
 
-class UICommandContainerMixin(object):
-    """Mixin pour les classes qui agissent comme des conteneurs de commandes
-    d'interface utilisateur (comme les menus ou les barres d'outils).
 
-    Fournit la méthode appendUICommands nécessaire aux classes
-    qui veulent ajouter des commandes UI à des menus ou barres d'outils.
+def assert_valid_parent_window(parent_window, owner):
+    """Exige une vraie fenêtre Tk/Toplevel, et non son contrôleur.
+
+    ``owner`` peut être une instance ou une classe. Cette vérification de type
+    ne crée aucun widget et n'interroge pas l'interpréteur Tcl.
+
+    Raises:
+        AssertionError: si la fenêtre n'est pas du type attendu.
+    """
+    if not isinstance(parent_window, _TK_ROOT_TYPES):
+        name = owner.__name__ if isinstance(owner, type) else type(owner).__name__
+        raise AssertionError(
+            f"{name} : parent_window invalide ({type(parent_window).__name__}). "
+            "Une référence explicite vers tk.Tk ou tk.Toplevel est requise."
+        )
+
+
+class UICommandContainerMixin:
+    """Distribue une séquence d'éléments UI à un conteneur concret.
+
+    Syntaxe historique : None (séparateur), str (titre désactivé), int
+    (espace extensible de toolbar), tuple (titre, *commandes), ou objet
+    commande. Les objets structurels de uicommandtk sont également acceptés.
+    Les conteneurs doivent implémenter appendUICommand ; les menus Task Coach
+    doivent aussi implémenter appendMenu.
     """
 
-    # Ce mixin fournit la méthode appendUICommands
-    # pour ajouter des commandes UI à un conteneur (comme un menu ou une barre d'outils).
-    # Il gère les séparateurs et les sous-menus
-
     def __init__(self, parent_window, tearoff=0):
-        """
-        Initialise le mixin conteneur de commande UI.
+        """Enregistre la fenêtre applicative et la configuration tearoff.
 
-        Args :
-            parent_window (tk.Tk | tk.Toplevel):
-                Fenêtre principale Tkinter ou menu parent valide.
-            tearoff :
-                Indique si le menu peut être détaché (Tkinter).
+        Le widget concret est initialisé séparément par sa propre classe.
+        ``parent_window`` ne doit pas être un menu, un frame ou un viewer.
         """
-        # Assertion centrale : Vérification immédiate de la validité de la fenêtre parente qui garantit l'architecture
         assert_valid_parent_window(parent_window, self)
-
-        # Stocke la fenêtre ou le menu parent (vérité unique)
+        if not isinstance(tearoff, int) or tearoff not in (0, 1):
+            raise ValueError("tearoff doit être 0, 1, False ou True.")
         self.__window = parent_window
-        # Stocke la configuration tearoff
-        self._tearoff = tearoff
-        log.debug(
-            f"UICommandContainerMixin : La classe {self.__class__.__name__} initialise pour ajouter des commandes UI dans self.__window={self.__window} de classe {self.__window.__class__.__name__}."
-        )
-        # if not isinstance(parent_window, (tk.Tk, tk.Frame, tk.Menu)):
-        #     log.warning(f"UICommandContainerMixin : parent_window={parent_window.__class__.__name__}(type={type(parent_window)}) doit être de type tk.Tk ou tk.Frame ou tk.Menu!")
-        #     log.warning(f"UICommandContainerMixin : self={self.__class__.__name__}(type={type(self)}) doit être un menu !")
-        # if not hasattr(self, '__window') or self.__window is None:
-        #     log.warning("UICommandContainerMixin.__init__ : l'attribut __window est manquant ou None.")
-        #     self.__window = getattr(self, '__window', None)
-        # if not hasattr(self, "__window") or self.__window is None:
-        #     # log.error("UICommandContainerMixin.__init__ : parent_window n’a pas été fourni et __window est également None.")
-        #     log.error("UICommandContainerMixin.__init__ : parent_window n’a pas été fourni.")
-        if not hasattr(self, "_tearoff"):
-            log.warning(
-                "UICommandContainerMixin.__init__ : l'attribut _tearoff est manquant."
-            )
-        valid_container_windows = (
-            tk.Tk,
-            tk.Frame,
-            tk.LabelFrame,
-            tk.Menu,
-        ) + _TKINTERDND_ROOT_TYPES
-        if not isinstance(self.__window, valid_container_windows):
-            log.warning(
-                f"UICommandContainerMixin.__init__ : parent_window={self.__window.__class__.__name__}(type={type(self.__window)}) doit être de type tk.Tk ou tk.Frame ou tk.Menu!"
-            )
-        # if not isinstance(self, tk.Menu):
-        #     log.warning(
-        #         f"UICommandContainerMixin.__init__ : self={self.__class__.__name__}(type={type(self)}) doit être un menu !"
-        #     )
-        # Cette vérification est incorrecte pour une barre d'outils :
-        # Un conteneur de commandes n'est pas nécessairement un menu.
-        if not isinstance(self._tearoff, int):
-            log.warning(
-                f"UICommandContainerMixin.__init__ : tearoff={self._tearoff}(type={type(self._tearoff)}) doit être un entier !"
-            )
-        if not (self._tearoff == 0 or self._tearoff == 1):
-            log.warning(
-                f"UICommandContainerMixin.__init__ : tearoff={self._tearoff} doit être 0 ou 1 !"
-            )
-        # if isinstance(self.__window, tk.Menu):
-        #     log.debug(f"UICommandContainerMixin.__init__ : Crée un menu Tkinter avec tearoff={self._tearoff}.")
-        #     tk.Menu.__init__(self, self.__window, tearoff=self._tearoff)
-        # else:
-        #     log.debug(f"UICommandContainerMixin.__init__ : Crée un menu Tkinter avec tearoff={self._tearoff}.")
-        #     tk.Menu.__init__(self, self.__window, tearoff=self._tearoff)
-        # if isinstance(self.__window, tk.Menu):
-        #     log.debug(f"UICommandContainerMixin.__init__ : Ajoute le menu Tkinter à self._window={self.__window}.")
-        #     self.__window.add_cascade(label="Menu", menu=self)  # Label par défaut "Menu"
-        # if isinstance(self.__window, (tk.Tk, tk.Frame)):
-        #     log.debug(f"UICommandContainerMixin.__init__ : Ajoute le menu Tkinter à self._window={self.__window}.")
-        #     self.__window.config(menu=self)  # Définit le menu de la fenêtre principale
-        # if not hasattr(self, 'appendUICommand'):
-        #     log.warning("UICommandContainerMixin.__init__ : la méthode appendUICommand doit être implémentée par la classe qui utilise ce mixin.")
-        # if not hasattr(self, 'add_h_separator'):
-        #     log.warning("UICommandContainerMixin.__init__ : la méthode add_h_separator doit être implémentée par la classe qui utilise ce mixin.")
-        # if not hasattr(self, 'appendSubMenuWithUICommands'):
-        #     log.warning("UICommandContainerMixin.__init__ : la méthode appendSubMenuWithUICommands doit être implémentée par la classe qui utilise ce mixin.")
-        # if not hasattr(self, 'subMenu'):
-        #     log.debug("UICommandContainerMixin.__init__ : l'attribut subMenu n'existe pas encore.")
+        self._tearoff = int(tearoff)
+
+    def mainWindow(self):
+        """Retourne exactement la fenêtre fournie lors de l'initialisation.
+
+        Ne remonte pas la hiérarchie graphique, notamment dans un panneau
+        flottant. Une initialisation manquante constitue une erreur.
+        """
+        try:
+            return self.__window
+        except AttributeError as exc:
+            raise RuntimeError(
+                f"{type(self).__name__} : UICommandContainerMixin non initialisé."
+            ) from exc
 
     def appendUICommands(self, *uiCommands, **kwargs):
-        """Ajout des *uiCommands.
+        """Ajoute les éléments dans l'ordre, sans exécuter leurs actions.
 
-        Cette méthode, qui est mélangée dans une classe de menu,
-        prend une liste de UICommand et les ajoute au menu.
-        Elle gère également les séparateurs et les sous-menus.
-
-        Args :
-            *uiCommands : Instances de UICommand ou tuples pour les sous-menus.
+        ``parent_window`` est accepté pour compatibilité, mais ne peut pas
+        changer la fenêtre enregistrée. Un appel vide est normal. Une erreur
+        est journalisée et propagée ; les éléments déjà ajoutés restent en
+        place. Le conteneur concret gère leur destruction éventuelle.
         """
-        # if not hasattr(self, "_window") or self.__window is None:
-        #     log.warning("UICommandContainerMixin.appendUICommands : l'attribut _window est manquant ou None.")
-        #     # return
-        #     self.__window = kwargs.get('parent_window', None)
-        #     if self.__window is None:
-        #         log.error("UICommandContainerMixin.appendUICommands : parent_window n’a pas été fourni dans les kwargs.")
-        #         return
-        # parent_window = kwargs.get('parent_window', None)
-        # if parent_window is None and (not hasattr(self, "_window") or self.__window is None):
-        # if self.__window is None or (not hasattr(self, "__window") or self.__window is None):
-        # if not hasattr(self, "__window") or self.__window is None:
-        #     log.error("UICommandContainerMixin.appendUICommands : parent_window n’a pas été fourni ni en argument, ni dans l'initialisation.")
-        #     return  # Pourquoi ne pas utiliser parent_window des kwargs ?
-
-        if not uiCommands:
-            log.warning("Aucune UICommand n’a été fournie à appendUICommands.")
-            return
-
-        # Ajouter les commandes au menu
-        for uiCommand in uiCommands:
-            if uiCommand is None:
-                # None : Ajoute un séparateur.
-                # self.AppendSeparator()
-                self.add_separator()
-                log.debug(
-                    f"UICommandContainerMixin.appendUICommands : ajoute un séparateur dans {self.__class__.__name__}!"
+        if "parent_window" in kwargs:
+            parent = kwargs.pop("parent_window")
+            if parent is not None:
+                assert_valid_parent_window(parent, self)
+                if parent is not self.mainWindow():
+                    raise AssertionError("La fenêtre principale ne peut pas être remplacée.")
+        if kwargs:
+            raise TypeError(f"Arguments inconnus : {', '.join(kwargs)}")
+        for index, uiCommand in enumerate(uiCommands):
+            try:
+                self._appendUIElement(uiCommand)
+            except Exception:
+                log.exception(
+                    "%s : échec de l'ajout UI à l'index %d (%s)",
+                    type(self).__name__, index, type(uiCommand).__name__,
                 )
-                # self.add_separator()
-                # elif isinstance(uiCommand, (str, str)):  # TODO : A convertir ?
-                # label = wx.MenuItem(self, text=uiCommand)
-                # label = tk.Menu(self, title=uiCommand)
-                # must append item before disable to insure
-                # that internal object exists
-                # self.AppendItem(label)
-                # self.add_command(label=uiCommand.MenuText, command=uiCommand)
-                # label.Enable(False)
-            elif isinstance(uiCommand, str):
-                # Le journal montre que "Show tasks as" est un libellé de section,
-                # pas une UICommand : getModeUICommands() le renvoie avant
-                # les options « Tree » et « List ».
-                # Le mixin tentait donc de lire menuText sur une chaîne.
-                # J’ai corrigé uicommandcontainertk.py : les chaînes passées
-                # à un menu sont maintenant ajoutées comme libellés désactivés ;
-                # les séparateurs et les vraies commandes gardent leur traitement habituel.
-                # Le menu affiche ainsi le titre « Show tasks as »,
-                # puis le séparateur et les options de mode.
-                if not isinstance(self, tk.Menu):
-                    raise TypeError(
-                        "Un libellé de section texte ne peut être ajouté "
-                        "qu'à un menu Tkinter."
-                    )
-                self.add_command(label=uiCommand, state=tk.DISABLED)
-            elif isinstance(uiCommand, tuple):
-                # tuple : Crée un sous-menu et y ajoute les commandes UI.
-                menuTitle, menuUICommands = uiCommand[0], uiCommand[1:]
-                log.debug(
-                    f"UICommandContainerMixin.appendUICommands : ajoute le sous-menu {menuTitle} avec une liste de commandes {menuUICommands}!"
-                )
-                self.appendSubMenuWithUICommands(menuTitle, menuUICommands)
+                raise
+
+    def _appendUIElement(self, uiCommand):
+        """Distribue un élément sans importer les classes de uicommandtk."""
+        is_menu = isinstance(self, tk.Menu)
+        if uiCommand is None:
+            self.add_separator()
+        elif isinstance(uiCommand, bool):
+            raise TypeError("Un booléen n'est pas un espace extensible.")
+        elif isinstance(uiCommand, int):
+            self.appendStretchSpacer(uiCommand)
+        elif isinstance(uiCommand, str):
+            self.appendDisabledLabel(uiCommand)
+        elif isinstance(uiCommand, tuple):
+            if not uiCommand:
+                raise ValueError("Un sous-menu doit avoir un titre.")
+            title, *commands = uiCommand
+            self._validateMenuTitle(title)
+            self.appendSubMenuWithUICommands(title, commands)
+        elif (getattr(uiCommand, "is_separator", False) is True
+              or getattr(uiCommand, "isSeparator", False) is True):
+            self.add_separator()
+        elif (getattr(uiCommand, "is_command", None) is False
+              or getattr(uiCommand, "isCommand", None) is False):
+            # DisabledLabel et SubMenu ne sont pas des UICommand exécutables.
+            if not is_menu:
+                raise TypeError("Cet élément structurel est réservé aux menus.")
+            if hasattr(uiCommand, "menu"):
+                self._validateMenuTitle(uiCommand.menuText)
+                self.appendMenu(uiCommand.menuText, uiCommand.menu)
+            elif callable(getattr(uiCommand, "addToMenu", None)):
+                uiCommand.addToMenu(menu=self, window=self.mainWindow())
             else:
-                # Essayer peut-être :
-                # elif isinstance(uiCommand, UICommand):
-                # Autre (supposé être une instance de UICommand) : ajoute la commande.
-                # self.appendUICommand(uiCommand)
-                # log.debug(f"UICommandContainerMixin.appendUICommands : ajoute la commande {uiCommand} !")
-                try:
-                    log.debug(
-                        f"UICommandContainerMixin.appendUICommands : ajoute la commande {uiCommand} !"
-                    )
-                    self.appendUICommand(uiCommand)
-                except NotImplementedError:
-                    log.error(
-                        f"UICommandContainerMixin.appendUICommands : La méthode appendUICommand n'est pas implémentée dans {self.__class__.__name__}."
-                    )
-                except Exception as e:
-                    log.error(
-                        f"UICommandContainerMixin.appendUICommands : Erreur lors de l'ajout de la commande {uiCommand}: {e}",
-                        exc_info=True,
-                    )
-                    # intercepte les exceptions et poursuit son travail.
-                    # Cela peut entraîner un démarrage de Task Coach
-                    # avec des menus incomplets, sans que l'erreur soit remontée à l'appelant.
-                    # TODO : Il faut journaliser l'exception puis la propager,
-                    #  particulièrement à ce stade de la migration.
+                raise TypeError("Élément structurel de menu non pris en charge.")
+        else:
+            method = "addToMenu" if is_menu else "appendToToolBar"
+            if not callable(getattr(uiCommand, method, None)):
+                raise TypeError(
+                    f"{type(uiCommand).__name__} doit fournir {method}()."
+                )
+            self.appendUICommand(uiCommand)
 
-            # fileopen_command = uicommand.FileOpen(iocontroller=self._iocontroller)
-            # fileopen_command.addToMenu(self, parent_window)
+    @staticmethod
+    def _validateMenuTitle(title):
+        """Valide le titre d'une cascade sans modifier ses mnémoniques."""
+        if not isinstance(title, str):
+            raise TypeError("Le titre d'un sous-menu doit être une chaîne.")
+        if not title.strip():
+            raise ValueError("Le titre d'un sous-menu ne peut pas être vide.")
+
+    def appendDisabledLabel(self, label):
+        """Ajoute un libellé informatif non exécutable à un menu."""
+        if not isinstance(self, tk.Menu):
+            raise TypeError("Les libellés de section sont réservés aux menus.")
+        if not isinstance(label, str):
+            raise TypeError("Le libellé doit être une chaîne.")
+        self.add_command(label=label, state=tk.DISABLED)
+
+    def appendStretchSpacer(self, proportion=1):
+        """Délègue un espace extensible à la toolbar concrète.
+
+        La toolbar Task Coach actuelle utilise pack(expand=True) et ne
+        distingue pas les proportions. On conserve néanmoins la valeur
+        historique pour la compatibilité des perspectives.
+        """
+        if isinstance(self, tk.Menu):
+            raise TypeError("Les espaces extensibles sont réservés aux barres d'outils.")
+        if isinstance(proportion, bool) or not isinstance(proportion, int):
+            raise TypeError("La proportion doit être un entier.")
+        if proportion < 1:
+            raise ValueError("La proportion doit être strictement positive.")
+        return self.appendUICommand(proportion)
 
     def appendSubMenuWithUICommands(self, menuTitle, uiCommands):
-        """
-        Cette méthode crée un nouveau menu Tkinter,
-        l'ajoute comme sous-menu au menu actuel,
-        puis appelle récursivement subMenu.appendUICommands()
-        pour ajouter les commandes au sous-menu.
+        """Construit puis attache un sous-menu Task Coach, et le retourne.
 
-        Args :
-            menuTitle : Nom du sous-menu à créer.
-            uiCommands : Liste des commandes à y ajouter.
+        L'import local évite une dépendance circulaire. En cas d'échec,
+        les widgets du nouveau sous-menu sont détruits et leurs raccourcis
+        sont retirés via clearMenu, lorsqu'il est disponible.
         """
-        # Pour éviter une importation circulaire, nous supposons
-        # que la classe Menu est disponible dans taskcoachlib.guitk
-        from taskcoachlib.guitk import menutk
-        #
-        # if not hasattr(self, "_window") or self.__window is None:
-        #     log.warning(
-        #         "UICommandContainerMixin.appendSubMenuWithUICommands : l'attribut _window est manquant ou None."
-        #     )
-        #     return
         if not isinstance(self, tk.Menu):
-            raise TypeError(
-                "Les sous-menus ne peuvent être ajoutés qu'à un tk.Menu."
-            )
+            raise TypeError("Les sous-menus sont réservés aux menus Tkinter.")
+        self._validateMenuTitle(menuTitle)
+        if isinstance(uiCommands, (str, bytes)):
+            raise TypeError("uiCommands doit être un iterable de commandes.")
+        commands = tuple(uiCommands)
+        from taskcoachlib.guitk import menutk
 
-        parent_window = self.mainWindow()
-        if parent_window is None:
-            raise RuntimeError(
-                "Impossible de déterminer la fenêtre principale du menu parent."
-            )
-
-        # self.subMenu = menutk.Menu(self.__window, tearoff=0)
+        # appendMenu peut lever après avoir ajouté la cascade. Retenir son
+        # index initial et les registres du menu avant toute modification.
+        previous_end = self.index(tk.END)
+        registry = getattr(self, "_submenus", None)
+        missing = object()
+        previous_menu = registry.get(menuTitle, missing) if isinstance(registry, dict) else missing
+        accels = getattr(self, "_accels", None)
+        previous_accel_count = len(accels) if isinstance(accels, list) else None
         sub_menu = menutk.Menu(
-            parent=self,
-            parent_mainwindow=parent_window,
-            tearoff=0,
+            parent=self, parent_mainwindow=self.mainWindow(), tearoff=0
         )
-        log.warning(
-            # f"UICommandContainerMixin.appendSubMenuWithUICommands : Crée la sous-menu {self.submenu} à self.__window={self.__window}."
-            f"UICommandContainerMixin.appendSubMenuWithUICommands : Crée la sous-menu {sub_menu} dans self.__window={self.__window}."
-        )
-        # # self.add_cascade(label=menuTitle, menu=subMenu)
-        # log.info(
-        #     f"UICommandContainerMixin.appendSubMenuWithUICommands : Ajoute le sous-menu {menuTitle} à self.__window={self.__window}."
-        # )
-        sub_menu.appendUICommands(*uiCommands)
-        # self.__window.add_cascade(label=menuTitle, menu=self.subMenu)
-        self.appendMenu(menuTitle, sub_menu)
+        try:
+            sub_menu.appendUICommands(*commands)
+            self.appendMenu(menuTitle, sub_menu)
+        except Exception:
+            try:
+                new_end = self.index(tk.END)
+                first_new = 0 if previous_end is None else int(previous_end) + 1
+                if new_end is not None:
+                    for index in range(int(new_end), first_new - 1, -1):
+                        if (self.type(index) == "cascade"
+                                and self.entrycget(index, "menu") == str(sub_menu)):
+                            self.delete(index)
+                # Registre propre à menutk.Menu ; ne pas retirer un autre menu.
+                if isinstance(registry, dict) and registry.get(menuTitle) is sub_menu:
+                    if previous_menu is missing:
+                        del registry[menuTitle]
+                    else:
+                        registry[menuTitle] = previous_menu
+                if previous_accel_count is not None:
+                    del accels[previous_accel_count:]
+            except Exception:
+                log.exception("Impossible de retirer la cascade incomplète.")
+            self._discardSubMenu(sub_menu)
+            raise
+        return sub_menu
+
+    @staticmethod
+    def _discardSubMenu(menu):
+        """Nettoie un sous-menu non utilisable, sans masquer l'erreur initiale."""
+        try:
+            children = list(menu.winfo_children())
+        except tk.TclError:
+            children = []
+        for child in children:
+            if isinstance(child, tk.Menu):
+                UICommandContainerMixin._discardSubMenu(child)
+        try:
+            clear = getattr(menu, "clearMenu", None)
+            if callable(clear):
+                clear()
+        except Exception:
+            log.exception("Échec du nettoyage du sous-menu.")
+        try:
+            menu.destroy()
+        except Exception:
+            log.exception("Échec de la destruction du sous-menu.")
 
     def appendUICommand(self, uiCommand):
-        """
-        Ajoute une seule commande UI au conteneur.
-        Cette méthode doit être implémentée par la classe qui utilise ce mixin.
-        """
+        """Ajoute une commande exécutable (implémentation du conteneur)."""
         raise NotImplementedError(
-            "La méthode 'appendUICommand' doit être implémentée par la classe qui utilise ce mixin."
+            f"{type(self).__name__}.appendUICommand() doit être implémentée."
         )
 
     def add_separator(self):
-        # def appendSeparator(self):
+        """Ajoute un séparateur natif ou un séparateur de toolbar horizontale.
+
+        Les barres d'outils disposées autrement doivent redéfinir cette
+        méthode pour respecter leur gestionnaire de géométrie.
         """
-        Ajoute un séparateur à la barre d'outils.
-        Cette méthode doit être implémentée par la classe qui utilise ce mixin.
-        """
-        # self.add_separator()
-        # ttk.Separator(self, orient=tk.VERTICAL).pack(side=tk.LEFT, padx=2)
-        # ttk.Separator(self, orient=tk.HORIZONTAL).pack(side=tk.BOTTOM, padx=2)  # Ne fonctionne pas directement ici !
-        # raise NotImplementedError("La méthode 'AppendSeparator' doit être implémentée par la classe qui utilise ce mixin.")
-        # raise NotImplementedError("La méthode 'Add_h_Separator' doit être implémentée par la classe qui utilise ce mixin.")
         if isinstance(self, tk.Menu):
-            # self.add_separator()
-            super().add_separator()
-        else:
-            separator = ttk.Separator(self, orient=tk.VERTICAL)
-            separator.pack(side=tk.LEFT, padx=2)
-
-    # def add_cascade(self, label, menu):
-    #     """
-    #     Ajoute un sous-menu.
-    #     Cette méthode doit être implémentée par la classe qui utilise ce mixin.
-    #     """
-    #     # Menu.add_cascade(self, label=label, menu=menu)
-    #     from taskcoachlib.guitk import menutk
-    #     menutk.Menu.add_cascade(self, label=label, menu=menu)
-    #     # raise NotImplementedError("La méthode 'add_cascade' doit être implémentée par la classe qui utilise ce mixin.")
-
-    # Pourquoi c’est vital ?
-    # Toutes les UICommand l’utilisent
-    # C’est l’équivalent Tkinter de wx.GetTopLevelParent
-    def mainWindow(self):
-        """
-        Retourne la fenêtre Tk principale associée au conteneur.
-
-        Cette méthode est utilisée par les UICommand pour accéder
-        à la fenêtre active (focus, sélection, etc.).
-        """
-        # Si __window est directement la fenêtre Tk, on la retourne
-        # if isinstance(self.__window, tk.Tk):
-        if isinstance(self.__window, (tk.Tk, tk.Toplevel)):
-            return self.__window  # Fenêtre principale trouvée
-
-        # Si __window est un menu, on remonte récursivement
-        if isinstance(self.__window, tk.Menu):
-            # Tkinter stocke le parent réel dans master
-            parent = getattr(self.__window, "master", None)
-            if parent is not None:
-                return parent  # Fenêtre ou frame parente
-
-        # Cas d’erreur : rien trouvé
-        log.error(
-            "UICommandContainerMixin.mainWindow : "
-            "impossible de déterminer la fenêtre principale."
-        )
-        return None
-
-
-# Pourquoi c’est bien conçu :
-# owner permet d’identifier exactement le menu fautif
-# Message lisible pour un humain
-# Aucun effet secondaire
-# Utilisable partout, pas seulement dans les menus
-def assert_valid_parent_window(parent_window, owner):
-    """
-    Vérifie que la fenêtre parente fournie est valide.
-
-    Cette fonction est utilisée pour garantir que tous les menus
-    et conteneurs de commandes UI disposent d'une référence correcte
-    à la fenêtre principale Tkinter.
-
-    Args:
-        parent_window:
-            Objet censé représenter la fenêtre principale Tkinter.
-        owner:
-            Instance ou classe appelante (menu, toolbar, etc.)
-            utilisée uniquement pour améliorer les messages de debug.
-
-    Raises:
-        AssertionError:
-            Si parent_window est None ou n'est pas un objet Tkinter valide.
-    """
-    # Vérifie l'absence totale de parent_window
-    if parent_window is None:
-        raise AssertionError(
-            f"{owner.__class__.__name__} : parent_window est None. "
-            "Chaque menu doit recevoir une référence vers la fenêtre principale Tk."
-        )
-
-    # Vérifie que parent_window est un type Tkinter autorisé
-    # # if not isinstance(parent_window, (tk.Tk, tk.Toplevel, tk.Frame, tk.LabelFrame, tk.Menu)):
-    # if not isinstance(
-    #     parent_window, (tk.Tk, tk.Toplevel, tkinterdnd2.TkinterDnD.Tk)
-    # ):
-    if not isinstance(parent_window, _TK_ROOT_TYPES):
-        raise AssertionError(
-            f"{owner.__class__.__name__} : parent_window invalide "
-            f"({type(parent_window)}). "
-            # "Types acceptés : tk.Tk, tk.Toplevel, tk.Frame, tk.LabelFrame, tk.Menu."
-            "Types acceptés : tk.Tk, tk.Toplevel et TkinterDnD.Tk si disponible."
-        )
-    # Il ne faut pas ajouter ViewerContainer aux types acceptés,
-    # car ViewerContainer n’est pas une fenêtre Tkinter.
-    # L’ajouter masquerait l’erreur de construction
-    # et permettrait à un objet applicatif de circuler
-    # comme s’il s’agissait d’un widget.
+            return tk.Menu.add_separator(self)
+        if not isinstance(self, tk.Misc):
+            raise TypeError("Le conteneur doit être un widget Tkinter.")
+        separator = ttk.Separator(self, orient=tk.VERTICAL)
+        separator.pack(side=tk.LEFT, fill=tk.Y, padx=2)
+        return separator

@@ -837,7 +837,7 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
             _ensure_main_window(uiCommand, self.__window)
         except Exception:
             log.exception(
-                "Problème lors de l'initialisation de la main window sur l'uiCommand %s !",
+                "Menu.appendUICommand : Problème lors de l'initialisation de la main window sur l'uiCommand %s !",
                 uiCommand,
                 exc_info=True,
             )
@@ -875,7 +875,11 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
                 # exc_info=True,
             )
             # Échec de l'ajout de UICommand 'Save selected task as &template' : 'IOController' object has no attribute 'curselection'
-            return None
+            # return None
+            raise  # Sans cette correction,
+            # le mixin ne pourra pas détecter certains échecs de construction
+            # des menus et ne pourra donc pas effectuer correctement
+            # le nettoyage du sous-menu concerné.
 
         try:
             index = self.index("end")
@@ -1211,24 +1215,29 @@ class Menu(uicommandcontainertk.UICommandContainerMixin, tk.Menu):
     #     self._window.UpdateWindowUI()
     #     self._window.ProcessEvent(wx.MenuEvent(wx.wxEVT_MENU_OPEN, menu=self))
 
-    def appendSubMenuWithUICommands(self, menuTitle, uiCommands):
-        """
-        Crée un sous-menu et y ajoute une liste de commandes UI.
-
-        Args :
-            menuTitle : Titre du sous-menu.
-            uiCommands : Liste des commandes à ajouter.
-        """
-        log.debug(
-            f"Menu.appendSubMenuWithUICommands : création du sous-menu {menuTitle} et y ajoute les commandes {uiCommands}."
-        )
-        # subMenu = Menu(self.__window, tearoff=0)
-        # # subMenu = Menu(self.viewer.winfo_toplevel(), tearoff=0)  # ou ceci ?
-        subMenu = Menu(parent=self, parent_mainwindow=self.__window, tearoff=0)
-        self.appendMenu(menuTitle, subMenu)
-        subMenu.appendUICommands(
-            *uiCommands
-        )  # Sauf que appendUICommands devrait appartenir à uicommandcontainer.UICommandContainerMixin
+    # def appendSubMenuWithUICommands(self, menuTitle, uiCommands):
+    #     """
+    #     Crée un sous-menu et y ajoute une liste de commandes UI.
+    #
+    #     Construit un sous-menu à l'aide du mixin commun.
+    #
+    #     Args :
+    #         menuTitle : Titre du sous-menu.
+    #         uiCommands : Liste des commandes à ajouter.
+    #     """
+    #     log.debug(
+    #         f"Menu.appendSubMenuWithUICommands : création du sous-menu {menuTitle} et y ajoute les commandes {uiCommands}."
+    #     )
+    #     # # subMenu = Menu(self.__window, tearoff=0)
+    #     # # # subMenu = Menu(self.viewer.winfo_toplevel(), tearoff=0)  # ou ceci ?
+    #     # subMenu = Menu(parent=self, parent_mainwindow=self.__window, tearoff=0)
+    #     # self.appendMenu(menuTitle, subMenu)
+    #     # subMenu.appendUICommands(
+    #     #     *uiCommands
+    #     # )  # Sauf que appendUICommands devrait appartenir à uicommandcontainer.UICommandContainerMixin
+    #     return super().appendSubMenuWithUICommands(
+    #         menuTitle, uiCommands
+    #     )
 
 
 class DynamicMenu(Menu):
