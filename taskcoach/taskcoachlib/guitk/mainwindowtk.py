@@ -278,6 +278,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
         # Attributs
         self.parent = parent
+        # The root is a Tk widget, MainWindow is the application controller.
+        self.parent._taskcoach_mainwindow = self
         self.iocontroller = iocontroller
         self.taskFile = taskFile
         self.settings = settings
@@ -525,7 +527,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         # )
         self.menu_bar = menutk.MainMenu(
             # self.parent, self.parent, self.settings, self.iocontroller,
-            self, self.parent, self.settings, self.iocontroller,
+            self.parent, self.parent, self.settings, self.iocontroller,
             self.viewer_container, self.taskFile
         )
 

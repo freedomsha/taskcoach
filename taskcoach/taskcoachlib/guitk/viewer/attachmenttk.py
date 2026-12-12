@@ -247,21 +247,19 @@ class Attachmentviewer(
         column_menu = ColumnMenu(self, window)
         column_menu.columnIndex = -1
         column_menu.appendUICommands(*column_menu.getUICommands())
-        item_menu.configure(postcommand=lambda: self._prepareItemMenu(item_menu))
-        column_menu.configure(postcommand=lambda: self._prepareColumnMenu(column_menu))
+        item_menu.addPostCallback(lambda: self._prepareItemMenu(item_menu))
+        column_menu.addPostCallback(lambda: self._prepareColumnMenu(column_menu))
         return item_menu, column_menu
 
     def _prepareItemMenu(self, menu):
         """Actualise la sélection avant que les commandes lisent leur état."""
         self.updateSelection()
-        menu.updateUICommandEntries()
 
     def _prepareColumnMenu(self, menu):
         """Convertit le nom mémorisé par le contrôle en indice visible."""
         name = self.widget.popupColumn()
         names = [col.name() for col in self.visibleColumns()]
         menu.columnIndex = names.index(name) if name in names else -1
-        menu.updateUICommandEntries()
 
     def _editFromWidget(self, event=None):
         """Ouvre l'éditeur avec une sélection synchronisée après activation."""

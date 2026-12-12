@@ -1651,7 +1651,8 @@ class EditPreferences(settings_uicommandtk.SettingsCommand):
         # )  # TODO : vérifier si c'est bien mainWindow() !
         # editor = dialog.preferencestk.PreferencesPage(
         editor = preferencestk.PreferencesDialog(
-            parent=main,
+            # parent=main,
+            parent=_tk_parent(main),
             settings=self.settings,
             # title=_("Preferences"),
         )  # TODO : vérifier si c'est bien mainWindow() !

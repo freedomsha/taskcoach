@@ -450,6 +450,7 @@ class UICommand:
                 variable = getattr(self, "_variable", None)
                 if not isinstance(variable, tk.Variable):
                     master = self.mainWindow() or tk._default_root
+                    master = getattr(master, "root", master)
                     if master is None:
                         raise RuntimeError("No Tk interpreter for check/radio command")
                     variable = self._ensure_variable(master)
@@ -465,6 +466,7 @@ class UICommand:
         except Exception as exc:
             log.exception("Command %s failed", self.uniqueName())
             parent = self.mainWindow() or tk._default_root
+            parent = getattr(parent, "root", parent)
             if self._exists(parent):
                 try:
                     messagebox.showerror(_("Error"), str(exc), parent=parent)
@@ -544,6 +546,7 @@ class UICommand:
         Ne pas appeler les deux mécanismes pour la même commande.
         """
         window = window if window is not None else self.mainWindow()
+        window = getattr(window, "root", window)
         if not self._exists(window):
             return
         for sequence in self.accelerators():
@@ -559,6 +562,7 @@ class UICommand:
 
     def unbind(self, window=None, itemId=None):
         """Retire uniquement les bindings créés par cette instance."""
+        window = getattr(window, "root", window)
         remaining = []
         for widget, sequence, binding_id in self._bindings:
             if window is not None and widget is not window:
@@ -713,12 +717,24 @@ class UICommand:
     def setMainWindow(self, window):
         """Enregistre la fenêtre fournie par le conteneur Task Coach."""
         self._mainWindow = window
-        self.app = window
+        self.app = self.mainWindow()
 
     def mainWindow(self):
         """Résout la fenêtre explicitement fournie ou le singleton existant."""
-        if self._exists(getattr(self, "_mainWindow", None)):
-            return self._mainWindow
+        explicit = getattr(self, "_mainWindow", None)
+        widget = getattr(explicit, "root", explicit)
+        if self._exists(widget):
+            root = widget._root()
+            controller = getattr(root, "_taskcoach_mainwindow", None)
+            if controller is not None:
+                return controller
+            return explicit
+        # MainWindow is created before TkinterApplication.mainwindow is assigned.
+        root = tk._default_root
+        if self._exists(root):
+            controller = getattr(root, "_taskcoach_mainwindow", None)
+            if controller is not None:
+                return controller
         try:
             from taskcoachlib.application.tkapplication import TkinterApplication
             app = TkinterApplication.getInstance()
@@ -750,6 +766,7 @@ class UICommand:
     def _safe_focus_get(self, main_window):
         """Retourne le widget focalisé ou None (menu, démarrage, destruction)."""
         try:
-            return main_window.focus_get() if main_window is not None else None
+            widget = getattr(main_window, "root", main_window)
+            return widget.focus_get() if widget is not None else None
         except (KeyError, tk.TclError, AttributeError, RuntimeError):
             return None

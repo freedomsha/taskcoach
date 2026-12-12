@@ -1,0 +1,75 @@
+--- a/taskcoach/taskcoachlib/guitk/uicommand/base_uicommandtk.py
++++ b/taskcoach/taskcoachlib/guitk/uicommand/base_uicommandtk.py
+@@ -452,1 +452,2 @@
+-                    master = self.mainWindow() or tk._default_root
++                    master = self.mainWindow() or tk._default_root
++                    master = getattr(master, "root", master)
+@@ -467,1 +468,2 @@
+-            parent = self.mainWindow() or tk._default_root
++            parent = self.mainWindow() or tk._default_root
++            parent = getattr(parent, "root", parent)
+@@ -546,2 +548,3 @@
+-        window = window if window is not None else self.mainWindow()
+-        if not self._exists(window):
++        window = window if window is not None else self.mainWindow()
++        window = getattr(window, "root", window)
++        if not self._exists(window):
+@@ -562,2 +565,3 @@
+-        remaining = []
+-        for widget, sequence, binding_id in self._bindings:
++        window = getattr(window, "root", window)
++        remaining = []
++        for widget, sequence, binding_id in self._bindings:
+@@ -715,2 +719,2 @@
+-        self._mainWindow = window
+-        self.app = window
++        self._mainWindow = window
++        self.app = self.mainWindow()
+@@ -720,2 +724,14 @@
+-        if self._exists(getattr(self, "_mainWindow", None)):
+-            return self._mainWindow
++        explicit = getattr(self, "_mainWindow", None)
++        widget = getattr(explicit, "root", explicit)
++        if self._exists(widget):
++            root = widget._root()
++            controller = getattr(root, "_taskcoach_mainwindow", None)
++            if controller is not None:
++                return controller
++            return explicit
++        # MainWindow is created before TkinterApplication.mainwindow is assigned.
++        root = tk._default_root
++        if self._exists(root):
++            controller = getattr(root, "_taskcoach_mainwindow", None)
++            if controller is not None:
++                return controller
+@@ -753,1 +769,2 @@
+-            return main_window.focus_get() if main_window is not None else None
++            widget = getattr(main_window, "root", main_window)
++            return widget.focus_get() if widget is not None else None
+--- a/taskcoach/taskcoachlib/guitk/mainwindowtk.py
++++ b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+@@ -280,2 +280,4 @@
+-        self.parent = parent
+-        self.iocontroller = iocontroller
++        self.parent = parent
++        # The root is a Tk widget, MainWindow is the application controller.
++        self.parent._taskcoach_mainwindow = self
++        self.iocontroller = iocontroller
+@@ -528,1 +530,1 @@
+-            self, self.parent, self.settings, self.iocontroller,
++            self.parent, self.parent, self.settings, self.iocontroller,
+--- a/taskcoach/taskcoachlib/guitk/viewer/attachmenttk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/attachmenttk.py
+@@ -250,2 +250,2 @@
+-        item_menu.configure(postcommand=lambda: self._prepareItemMenu(item_menu))
+-        column_menu.configure(postcommand=lambda: self._prepareColumnMenu(column_menu))
++        item_menu.addPostCallback(lambda: self._prepareItemMenu(item_menu))
++        column_menu.addPostCallback(lambda: self._prepareColumnMenu(column_menu))
+@@ -256,2 +256,1 @@
+-        self.updateSelection()
+-        menu.updateUICommandEntries()
++        self.updateSelection()
+@@ -263,2 +262,1 @@
+-        menu.columnIndex = names.index(name) if name in names else -1
+-        menu.updateUICommandEntries()
++        menu.columnIndex = names.index(name) if name in names else -1
