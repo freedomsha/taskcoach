@@ -93,7 +93,7 @@ class Viewer(tk.Frame, patterns.Observer):
         self.refresh()
         for topic in ('taskfile.aboutToRead', 'taskfile.aboutToClear', 'taskfile.aboutToSave'):
             self._subscribe(self.onBeginIO, topic)
-        for topic in ('taskfile.justRead', 'taskfile.justCleared', 'taskfile.justSaved'):
+        for topic in ('taskfile.justRead', 'taskfile.justCleared', 'taskfile.justSaved', 'taskfile.ioFailed'):
             self._subscribe(self.onEndIO, topic)
         self._subscribe(self.onBeginBulkOperation, 'command.aboutToBulkModify')
         self._subscribe(self.onEndBulkOperation, 'command.justBulkModified')

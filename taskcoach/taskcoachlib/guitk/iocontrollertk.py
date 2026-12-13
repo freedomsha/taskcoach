@@ -357,11 +357,6 @@ class IOController(object):
         # TODO : code à vérifier la complexité
         # Si le fichier existe d'après fileExists
         if fileExists(filename):
-            # Fermer la tâche en cours d'édition sans condition.
-            self.__closeUnconditionally()
-            # Ajoute le nom de fichier "fileName" à la liste des fichiers récents.
-            self.__addRecentFile(filename)
-
             try:
                 # Si l'écran de démarrage est configuré et actif
                 if self.__splash:
@@ -369,20 +364,13 @@ class IOController(object):
                     self.__splash.destroy()  # Remplacer par la méthode de destruction de la fenêtre tkinter
                 # Chargez le fichier de tâche à partir du disque.
                 self.__taskFile.load(filename, lock=lock, breakLock=breakLock)
+                patterns.CommandHistory().clear()
+                self.__addRecentFile(filename)
             # Cas d'erreurs obsolètes !
-            except lockfile.LockTimeout:
-                if breakLock:
-                    if self.__askOpenUnlocked(filename):
-                        self.open(filename, showerror, lock=False)
-                elif self.__askBreakLock(filename):
-                    self.open(filename, showerror, breakLock=True)
-                else:
-                    return
-            except lockfile.LockFailed:
-                if self.__askOpenUnlocked(filename):
-                    self.open(filename, showerror, lock=False)
-                else:
-                    return
+            except (taskfile.LockTimeout, taskfile.LockFailed,
+                    lockfile.LockTimeout, lockfile.LockFailed) as reason:
+                showerror(_("%s file error") % meta.name, str(reason))
+                return
             except persistence.xml.reader.XMLReaderTooNewException:
                 self.__showTooNewErrorMessage(filename, showerror)
                 return
@@ -460,18 +448,7 @@ class IOController(object):
         )
         # Si le nom de fichier existe :
         if self.__taskFile.filename():
-            # Renvoie True si l'enregistrement du fichier est ok :
-            if self._saveSave(self.__taskFile, showerror):
-                log.info(
-                    f"IOController.save a sauvegardé le fichier de tâches courant {self.__taskFile} sous son nom {self.__taskFile.filename()}."
-                )
-                return True
-            else:
-                log.warning(
-                    f"IOController.save sauvegarde le fichier de tâches courant {self.__taskFile} sous un nouveau nom."
-                )
-                # Sinon enregistre le fichier sous un nouveau nom.
-                return self.saveas(showerror=showerror)
+            return self._saveSave(self.__taskFile, showerror)
         # Si le fichier n'existe pas, vérifier si le fichier de tâche est vide.
         elif not self.__taskFile.isEmpty():
             # S'il ne l'est pas, lancer l'enregistrement du fichier courant sous un nouveau nom.
@@ -494,7 +471,10 @@ class IOController(object):
         Si le fichier a été modifié depuis la dernière sauvegarde,
         elle affiche une boîte de dialogue pour demander à l'utilisateur de confirmer la sauvegarde.
         """
-        self.__taskFile.mergeDiskChanges()
+        try:
+            self.__taskFile.mergeDiskChanges()
+        except Exception as reason:
+            messagebox.showerror(_("%s file error") % meta.name, str(reason))
 
     def saveas(
         self,
@@ -525,10 +505,7 @@ class IOController(object):
             )
             if not filename:
                 return False  # User didn't enter a filename, cancel save
-        if self._saveSave(self.__taskFile, showerror, filename):
-            return True
-        else:
-            return self.saveas(showerror=showerror)
+        return self._saveSave(self.__taskFile, showerror, filename)
 
     def saveselection(
         self,
@@ -610,7 +587,7 @@ class IOController(object):
             ) % (filename, meta.name)
             showerror(_("%s file error") % meta.name, errorMessage)
             return False
-        except (OSError, IOError, lockfile.LockFailed) as reason:
+        except Exception as reason:
             errorMessage = _("Cannot save %s\n%s") % (
                 filename,
                 ExceptionAsUnicode(reason),

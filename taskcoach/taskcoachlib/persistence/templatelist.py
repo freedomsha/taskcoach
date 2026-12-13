@@ -31,6 +31,7 @@ from pubsub import pub
 # except ImportError:
 #    from taskcoachlib.thirdparty.pubsub import pub
 from taskcoachlib.persistence import xml
+from taskcoachlib.persistence.taskfile import SafeWriteFile
 from taskcoachlib.persistence.xml import writer
 from taskcoachlib.persistence.xml import reader
 from taskcoachlib.persistence.xml.writer import TemplateXMLWriter
@@ -249,18 +250,11 @@ class TemplateList(object):
         #     [name for task, name in self._templates],
         #     open(os.path.join(self._path, "list.pickle"), "wb"),
         # )
-        with open(os.path.join(self._path, "list.pickle"), "wb") as pickleFile:
-            pickle.dump([name for task, name in self._templates], pickleFile)
-
         for task, name in self._templates:
-            # # templateFile = file(os.path.join(self._path, name), "w")
-            # templateFile = open(
-            #     os.path.join(self._path, name), "w", encoding="utf-8"
-            # )
-            templateFile = open(os.path.join(self._path, name), "wb")
-            writer = TemplateXMLWriter(templateFile)
-            writer.write(task)
-            templateFile.close()
+            with SafeWriteFile(os.path.join(self._path, name)) as stream:
+                TemplateXMLWriter(stream).write(task)
+        with SafeWriteFile(os.path.join(self._path, "list.pickle")) as stream:
+            pickle.dump([name for task, name in self._templates], stream)
 
         for task, name in self._toDelete:
             os.remove(os.path.join(self._path, name))

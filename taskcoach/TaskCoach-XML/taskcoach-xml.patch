@@ -1,0 +1,2763 @@
+diff --git a/taskcoach/taskcoachlib/gui/viewer/base.py b/taskcoach/taskcoachlib/gui/viewer/base.py
+index c1551cc..7a508c7 100644
+--- a/taskcoach/taskcoachlib/gui/viewer/base.py
++++ b/taskcoach/taskcoachlib/gui/viewer/base.py
+@@ -274,6 +274,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
+         pub.subscribe(self.onEndIO, "taskfile.justRead")
+         pub.subscribe(self.onEndIO, "taskfile.justCleared")
+         pub.subscribe(self.onEndIO, "taskfile.justSaved")
++        pub.subscribe(self.onEndIO, "taskfile.ioFailed")
+         # Subscribe to bulk operation signals to freeze/thaw during batch updates
+         pub.subscribe(self.onBeginBulkOperation, "command.aboutToBulkModify")
+         pub.subscribe(self.onEndBulkOperation, "command.justBulkModified")
+@@ -512,6 +513,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
+         pub.unsubscribe(self.onEndIO, "taskfile.justRead")
+         pub.unsubscribe(self.onEndIO, "taskfile.justCleared")
+         pub.unsubscribe(self.onEndIO, "taskfile.justSaved")
++        pub.unsubscribe(self.onEndIO, "taskfile.ioFailed")
+         pub.unsubscribe(self.onBeginBulkOperation, "command.aboutToBulkModify")
+         pub.unsubscribe(self.onEndBulkOperation, "command.justBulkModified")
+ 
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index cd26c7d..b40d83c 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -357,11 +357,6 @@ class IOController(object):
+         # TODO : code à vérifier la complexité
+         # Si le fichier existe d'après fileExists
+         if fileExists(filename):
+-            # Fermer la tâche en cours d'édition sans condition.
+-            self.__closeUnconditionally()
+-            # Ajoute le nom de fichier "fileName" à la liste des fichiers récents.
+-            self.__addRecentFile(filename)
+-
+             try:
+                 # Si l'écran de démarrage est configuré et actif
+                 if self.__splash:
+@@ -369,20 +364,13 @@ class IOController(object):
+                     self.__splash.destroy()  # Remplacer par la méthode de destruction de la fenêtre tkinter
+                 # Chargez le fichier de tâche à partir du disque.
+                 self.__taskFile.load(filename, lock=lock, breakLock=breakLock)
++                patterns.CommandHistory().clear()
++                self.__addRecentFile(filename)
+             # Cas d'erreurs obsolètes !
+-            except lockfile.LockTimeout:
+-                if breakLock:
+-                    if self.__askOpenUnlocked(filename):
+-                        self.open(filename, showerror, lock=False)
+-                elif self.__askBreakLock(filename):
+-                    self.open(filename, showerror, breakLock=True)
+-                else:
+-                    return
+-            except lockfile.LockFailed:
+-                if self.__askOpenUnlocked(filename):
+-                    self.open(filename, showerror, lock=False)
+-                else:
+-                    return
++            except (taskfile.LockTimeout, taskfile.LockFailed,
++                    lockfile.LockTimeout, lockfile.LockFailed) as reason:
++                showerror(_("%s file error") % meta.name, str(reason))
++                return
+             except persistence.xml.reader.XMLReaderTooNewException:
+                 self.__showTooNewErrorMessage(filename, showerror)
+                 return
+@@ -460,18 +448,7 @@ class IOController(object):
+         )
+         # Si le nom de fichier existe :
+         if self.__taskFile.filename():
+-            # Renvoie True si l'enregistrement du fichier est ok :
+-            if self._saveSave(self.__taskFile, showerror):
+-                log.info(
+-                    f"IOController.save a sauvegardé le fichier de tâches courant {self.__taskFile} sous son nom {self.__taskFile.filename()}."
+-                )
+-                return True
+-            else:
+-                log.warning(
+-                    f"IOController.save sauvegarde le fichier de tâches courant {self.__taskFile} sous un nouveau nom."
+-                )
+-                # Sinon enregistre le fichier sous un nouveau nom.
+-                return self.saveas(showerror=showerror)
++            return self._saveSave(self.__taskFile, showerror)
+         # Si le fichier n'existe pas, vérifier si le fichier de tâche est vide.
+         elif not self.__taskFile.isEmpty():
+             # S'il ne l'est pas, lancer l'enregistrement du fichier courant sous un nouveau nom.
+@@ -494,7 +471,10 @@ class IOController(object):
+         Si le fichier a été modifié depuis la dernière sauvegarde,
+         elle affiche une boîte de dialogue pour demander à l'utilisateur de confirmer la sauvegarde.
+         """
+-        self.__taskFile.mergeDiskChanges()
++        try:
++            self.__taskFile.mergeDiskChanges()
++        except Exception as reason:
++            messagebox.showerror(_("%s file error") % meta.name, str(reason))
+ 
+     def saveas(
+         self,
+@@ -525,10 +505,7 @@ class IOController(object):
+             )
+             if not filename:
+                 return False  # User didn't enter a filename, cancel save
+-        if self._saveSave(self.__taskFile, showerror, filename):
+-            return True
+-        else:
+-            return self.saveas(showerror=showerror)
++        return self._saveSave(self.__taskFile, showerror, filename)
+ 
+     def saveselection(
+         self,
+@@ -610,7 +587,7 @@ class IOController(object):
+             ) % (filename, meta.name)
+             showerror(_("%s file error") % meta.name, errorMessage)
+             return False
+-        except (OSError, IOError, lockfile.LockFailed) as reason:
++        except Exception as reason:
+             errorMessage = _("Cannot save %s\n%s") % (
+                 filename,
+                 ExceptionAsUnicode(reason),
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/basetk.py b/taskcoach/taskcoachlib/guitk/viewer/basetk.py
+index f0b0423..d63c5d9 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/basetk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/basetk.py
+@@ -93,7 +93,7 @@ class Viewer(tk.Frame, patterns.Observer):
+         self.refresh()
+         for topic in ('taskfile.aboutToRead', 'taskfile.aboutToClear', 'taskfile.aboutToSave'):
+             self._subscribe(self.onBeginIO, topic)
+-        for topic in ('taskfile.justRead', 'taskfile.justCleared', 'taskfile.justSaved'):
++        for topic in ('taskfile.justRead', 'taskfile.justCleared', 'taskfile.justSaved', 'taskfile.ioFailed'):
+             self._subscribe(self.onEndIO, topic)
+         self._subscribe(self.onBeginBulkOperation, 'command.aboutToBulkModify')
+         self._subscribe(self.onEndBulkOperation, 'command.justBulkModified')
+diff --git a/taskcoach/taskcoachlib/persistence/taskfile.py b/taskcoach/taskcoachlib/persistence/taskfile.py
+index 4593e27..e088b5e 100644
+--- a/taskcoach/taskcoachlib/persistence/taskfile.py
++++ b/taskcoach/taskcoachlib/persistence/taskfile.py
+@@ -83,6 +83,8 @@ import lockfile
+ import logging
+ import os
+ import shutil
++import hashlib
++from contextlib import suppress
+ import tempfile
+ from io import TextIOWrapper
+ import uuid
+@@ -211,269 +213,56 @@ class TaskCoachFilesystemPollerNotifier(FilesystemPollerNotifier):
+         )
+ 
+ 
+-class SafeWriteFile(object):
+-    # class SafeWriteFile(metaclass=open):  # Pourquoi pas ?
+-    """
+-    Une classe pour écrire des fichiers en toute sécurité,
+-    en utilisant des fichiers temporaires pour éviter la perte de données.
+-
+-    Attributes :
+-        __filename (str) : Le nom du fichier cible.
+-        __mode (str) : Le mode d'ouverture du fichier (par défaut 'w' pour écriture en texte).
+-        __fd (file object) : Le descripteur de fichier ouvert pour l'écriture.
+-        __tempFilename (str) : Le nom du fichier temporaire utilisé pour l'écriture sécurisée.
+-
+-    Methods :
+-        __init__ : Initialise le SafeWrite avec un nom de fichier,
+-                   son mode de lecture/écriture et son type d'encodage.
+-        name (str) : Retourne le nom du fichier cible (requis par certains writers/loggers).
+-        mode (str) : Retourne le mode d'ouverture (requis par le logger de ChangesXMLWriter).
+-        closed (bool) : Indique si le fichier est fermé.
+-        __enter__ (self) : Permet l'utilisation de 'with SafeWriteFile(...) as fd'.
+-        __exit__ : Ferme le fichier automatiquement à la fin du bloc 'with'.
+-        write(bf) : Écrire les données bf dans le fichier __fd.
+-        close : Fermer le fichier __fd et renommez le fichier temporaire en toute sécurité si nécessaire.
+-        __moveFileOutOfTheWay(filename) : Déplacer un fichier filename existant en le renommant
+-                                          avec un suffixe incrémental pour éviter l'écrasement.
+-        _getTemporaryFileName(path) (name) : Générer un nom de fichier temporaire name dans le répertoire path.
+-        _isCloud (bool) : (méthode générale) Vérifier si le fichier se trouve dans un répertoire synchronisé avec le cloud.
+-    """
++class SafeWriteFile:
++    """Publier uniquement un fichier complet, sur le même système de fichiers."""
+ 
+-    # def __init__(self, filename):
+-    def __init__(self, filename, mode="w", encoding="utf-8"):
+-        """
+-        Initialisez le SafeWriteFile avec un nom de fichier.
+-
+-        Args :
+-            filename (str) : Le nom de fichier dans lequel écrire.
+-            mode (str) : Le mode d'ouverture du fichier (par défaut 'w' pour écriture en texte).
+-            encoding (str) : Le type d'encodage du fichier (par défaut 'utf-8').
+-
+-        Attributes :
+-            __filename (str) : Le nom du fichier cible.
+-            __mode (str) : Le mode d'ouverture du fichier (par défaut 'w' pour écriture en texte).
+-            __fd (file object) : Le descripteur de fichier ouvert pour l'écriture.
+-            __tempFilename (str) : Le nom du fichier temporaire utilisé pour l'écriture sécurisée.
+-
+-        """
+-        # Si le fichier est destiné à contenir du XML (qui est un format textuel),
+-        # il est généralement préférable de l'écrire en mode texte avec
+-        # un encodage spécifique comme UTF-8.
+-        # Si vous ouvrez le fichier en mode binaire pour l'écriture ('wb'),
+-        # vous devrez encoder explicitement la chaîne XML en bytes
+-        # avant de l'écrire (par exemple, tree.write(self.__fd, encoding="utf-8")
+-        # suivi d'un appel à .encode('utf-8') si tree.write attend un flux binaire).
+-        # Il faut que le fichier temporaire soit créé dans le même répertoire
+-        # que le fichier cible pour garantir que le renommage soit atomique et possible.
+-        log.info("Initialisation de SafeWriteFile avec un nom de fichier.")
+-        self.__filename = filename
+-        self.__mode = mode  # On stocke le mode pour le retourner dans la propriété mode, même si on ouvre toujours en 'w' pour du texte.
+-        # On place le fichier temporaire dans le même dossier que le fichier final
+-        dirname = os.path.dirname(filename)
+-        basename = os.path.basename(filename)
+-        if self._isCloud():
+-            # Ideally we should create a temporary file on the same filesystem (so that
+-            # os.rename works) but outside the Dropbox folder...
+-            # self.__fd = open(self.__filename, "w", encoding="utf-8")
+-            self.__fd = open(self.__filename, mode, encoding=encoding)
+-            # self.__tempFilename = ?
+-        else:
+-            # self.__tempFilename = self._getTemporaryFileName(
+-            #     os.path.dirname(filename)
+-            # )
+-            self.__tempFilename = os.path.join(
+-                dirname, f".tmp-{os.getpid()}-{basename}"
+-            )
+-            # Création du fichier temporaire avec le chemin complet pour éviter les problèmes de renommage sur certains systèmes de fichiers.
+-            # self.__fd = open(self.__tempFilename, "w", encoding="utf-8")
+-            self.__fd = open(self.__tempFilename, mode, encoding=encoding)
+-        # self.__fd = filename
+-        log.info(
+-            "Initialisation de SafeWriteFile avec un nom de fichier."
+-            f"self.__filename={self.__filename}"
+-            f"self.__fd={self.__fd}"
+-            f"self.__tempFilename={self.__tempFilename}"
++    def __init__(self, filename):
++        self.name = os.path.realpath(filename)
++        self.mode = "wb"
++        self._file = tempfile.NamedTemporaryFile(
++            dir=os.path.dirname(self.name), mode="wb", delete=False
+         )
+ 
+-    @property
+-    def name(self):
+-        """Retourne le nom du fichier cible (requis par certains writers/loggers)."""
+-        return self.__filename
+-
+-    @property
+-    def mode(self):
+-        """Retourne le mode d'ouverture (requis par le logger de ChangesXMLWriter)."""
+-        return self.__mode
++    def write(self, data):
++        return self._file.write(data)
+ 
+-    @property
+-    def closed(self):
+-        """Indique si le fichier est fermé."""
+-        return self.__fd is None or self.__fd.closed
+-
+-    # Vous devez ajouter les méthodes __enter__ et __exit__ à la classe SafeWriteFile.
+-    # La méthode __enter__ doit retourner l'instance elle-même,
+-    # et __exit__ doit s'assurer que le fichier est fermé
+-    # (ce qui déclenche le renommage sécurisé dans votre logique actuelle).
+     def __enter__(self):
+-        """Permet l'utilisation de 'with SafeWriteFile(...) as fd'."""
+         return self
+ 
+-    def __exit__(self, exc_type, exc_val, exc_tb):
+-        """Ferme le fichier automatiquement à la fin du bloc 'with'."""
+-        self.close()
+-
+-    def write(self, bf):
+-        """
+-        Écrire les données dans le fichier.
++    def prepare(self):
++        if not self._file.closed:
++            self._file.flush()
++            os.fsync(self._file.fileno())
++            self._file.close()
+ 
+-        Args :
+-            bf (str) : Les données à écrire.
+-        """
+-        # Pour rendre votre système plus robuste aux erreurs de type,
+-        # modifiez la méthode write pour qu'elle intercepte les types invalides
+-        # avant qu'ils ne fassent planter l'écriture disque :
+-        if bf is None:
+-            return
+-
+-        # The stream is opened in text mode, so we should write strings.
+-        # La méthode write attend une chaîne de caractères (str) et non des bytes.
+-        # Si bf est déjà une chaîne de caractères, nous pouvons l'écrire directement.
+-        # Si bf est un objet XML (comme un ElementTree),
+-        # nous devons d'abord le convertir en une chaîne de caractères XML avant de l'écrire.
+-        # # self.__fd.write(str(bf))
+-        # if isinstance(bf, bytes):
+-        if self.__fd:
+-            if isinstance(bf, bytes) and "b" not in self.__mode:
+-                self.__fd.write(bf.decode("utf-8"))
+-            elif isinstance(bf, str):
+-                self.__fd.write(bf)
+-            else:
+-                # Si bf n'est pas une chaîne de caractères, essayons de le convertir en XML string.
+-                # Cela suppose que bf est un objet XML compatible avec xml.etree.ElementTree.tostring()
+-                # Si c'est un élément XML (Element), on utilise tostring
+-                try:
+-                    # On force l'encodage en unicode pour éviter les bytes dans un fichier ouvert en 'w'
+-                    # xml_string = xml.tostring(bf, encoding="unicode")
+-                    xml_string = xml.writer.eTree.tostring(
+-                        str(bf), encoding="unicode"
+-                    )
+-                    self.__fd.write(xml_string)
+-                    # # Si c'est un objet complexe, on tente une conversion propre
+-                    # self.__fd.write(str(bf))
+-                except Exception as e:
+-                    log.error(
+-                        "SafeWriteFile.write : Impossible d'écrire les données. "
+-                        f"Erreur : {e}"
+-                    )
+-                    raise
+-
+-    def close(self):
+-        """
+-        Fermez le fichier et renommez le fichier temporaire en toute sécurité si nécessaire.
+-        """
+-        if self.__fd is None:
+-            return
+-        log.info(
+-            "SafeWriteFile.close : Fermeture du fichier et renommage du fichier temporaire en toute sécurité si nécessaire."
+-        )
+-        # if isinstance(self.__fd, TextIOWrapper):
++    def abort(self):
+         try:
+-            self.__fd.close()
++            self._file.close()
+         finally:
+-            self.__fd = None  # On marque comme fermé quoi qu'il arrive
+-
+-        # Tentative de renommage atomique du fichier temporaire vers le nom final.
+-        if not self._isCloud():
+-            # Si le fichier original existe, on le prépare/supprime pour éviter les conflits de renommage.
+-            # if os.path.exists(self.__filename):
+-            #     log.info(f"SafeWriteFile.close retire {self.__filename}.")
+-            #     os.remove(self.__filename)
+-            # Renommage du temporaire vers le nom final, logique de renommage atomique
+-            # if self.__filename is not None:  # Peux poser problème
+-            if os.path.exists(self.__tempFilename):
+-                # Sur Windows, os.rename n'écrase pas, il faut supprimer la cible avant de renommer le temporaire.
+-                if os.path.exists(self.__filename):
+-                    log.info(f"SafeWriteFile.close retire {self.__filename}.")
+-                    os.remove(self.__filename)
+-                log.info(
+-                    f"SafeWriteFile.close utilise __moveFileOutOfTheWay sur {self.__filename} avant de le renommer."
+-                )
+-                # WTF ?
+-                # self.__moveFileOutOfTheWay(self.__filename)
+-                os.rename(self.__tempFilename, self.__filename)
+-            else:
+-                log.error(
+-                    f"SafeWriteFile.close : Le fichier temporaire {self.__tempFilename} est introuvable !"
+-                )
+-        #     log.info(
+-        #         f"SafeWriteFile.close renomme {self.__tempFilename} en {self.__filename}."
+-        #     )
+-        #     os.rename(self.__tempFilename, self.__filename)
+-        # self.__fd = (
+-        #     None  # Marquer comme fermé pour éviter les écritures ultérieures
+-        # )
++            with suppress(FileNotFoundError):
++                os.unlink(self._file.name)
+ 
+-    def __moveFileOutOfTheWay(self, filename):
+-        """
+-        Déplacez un fichier existant en le renommant
+-        avec un suffixe incrémental pour éviter l'écrasement.
+-
+-        Args :
+-            filename (str) : Le nom du fichier à déplacer.
+-        """
+-        log.debug(
+-            "SafeWriteFile.__moveFileOutOfTheWay : Déplacement de '%s' pour éviter l'écrasement",
+-            filename,
+-        )
+-
+-        index = 1
+-        while True:
+-            name, ext = os.path.splitext(filename)
+-            # newName = "%s (%d)%s" % (name, index, ext)
+-            newName = f"{name} ({index:d}){ext}"
+-            if not os.path.exists(newName):
+-                os.rename(filename, newName)
+-                break
+-            index += 1
+-
+-    def _getTemporaryFileName(self, path):
+-        """Générer un nom de fichier temporaire.
+-
+-        Toutes les fonctions/classes de la bibliothèque standard qui peuvent générer
+-        un fichier temporaire, visible sur le système de fichiers, sans le supprimer
+-        à la fermeture sont obsolètes (il existe tempfile.NamedTemporaryFile
+-        mais son argument 'delete' est nouveau dans Python 2.6). Ce n'est pas
+-        sécurisé, ni thread-safe, mais cela fonctionne.
+-
+-        Args :
+-            path (str) : Le chemin du répertoire dans lequel créer le fichier temporaire.
+-
+-        Attributes:
++    def close(self):
++        try:
++            self.prepare()
++            os.replace(self._file.name, self.name)
++        except BaseException:
++            self.abort()
++            raise
+ 
+-        Returns :
+-            name (str) : Le nom du fichier temporaire généré.
+-        """
+-        idx = 0
+-        while True:
+-            # name = os.path.join(path, "tmp-%d" % idx)
+-            name = os.path.join(path, f"tmp-{idx:d}")
+-            if not os.path.exists(name):
+-                return name
+-            idx += 1
+-        # Use `tempfile.NamedTemporaryFile`: This is the recommended way to create temporary files
+-        # in Python and provides better security and thread safety.
+-        # TODO: A utiliser une fois le reste réglé :
+-        # with tempfile.NamedTemporaryFile(dir=path, delete=False) as tf:
+-        #     return tf.name
++    def __exit__(self, kind, value, traceback):
++        if kind is None:
++            self.close()
++        else:
++            self.abort()
+ 
+-    def _isCloud(self):
+-        """
+-        Vérifiez si le fichier se trouve dans un répertoire synchronisé avec le cloud.
+ 
+-        Returns :
+-            (bool) : True si le fichier se trouve dans un répertoire synchronisé avec le cloud, False sinon.
+-        """
+-        return _isCloud(os.path.dirname(self.__filename))
++def _digest(path):
++    try:
++        with open(path, "rb") as stream:
++            return hashlib.file_digest(stream, "sha256").digest()
++    except FileNotFoundError:
++        return None
+ 
+ 
+ class TaskFile(patterns.Observer):
+@@ -597,9 +386,11 @@ class TaskFile(patterns.Observer):
+             args,
+             kwargs,
+         )
++        poll = kwargs.pop("poll", False)
+         super().__init__(*args, **kwargs)
+ 
+         # Initialisez les variables d'instance avec des valeurs par défaut
++        self._disk_digest = None
+         self.__filename = self.__lastFilename = ""
+         # log.info("TaskFile : self.__filename = self.__lastFilename = ''")
+         self.__needSave = False
+@@ -655,7 +446,7 @@ class TaskFile(patterns.Observer):
+         # Ils sont SYNCHRONISÉS lors de la sauvegarde via mergeDiskChanges()
+         self.__changedOnDisk = False
+         # if kwargs.pop("poll", True):
+-        if kwargs.pop("poll", False):
++        if poll:
+             self.__notifier = TaskCoachFilesystemPollerNotifier(self)
+         else:
+             self.__notifier = TaskCoachFilesystemNotifier(self)
+@@ -1430,7 +1221,7 @@ class TaskFile(patterns.Observer):
+         # ):  # On ne veut pas passer à True pendant le chargement
+         if self.__loading:
+             return
+-        self.__needSave = True
++        self.markDirty()
+         log.debug(
+             f"TaskFile.setNeedSave : Valeurs en Sortie : __loading={self.__loading} et __needSave={self.__needSave}."
+         )
+@@ -1507,7 +1298,7 @@ class TaskFile(patterns.Observer):
+                     # Fallback raisonnable si l'implémentation du moniteur
+                     # ne fournit pas resetAllChanges(). Dans ce cas, on
+                     # appelle reset() comme auparavant.
+-                    self.__monitor.reset()
++                    self.__monitor.empty()
+                     log.debug("TaskFile.clearChangeMonitor : reset() appelé")
+             except Exception as e:
+                 log.error(
+@@ -1629,7 +1420,7 @@ class TaskFile(patterns.Observer):
+             #     changes
+             # )
+             # with open(self.filename() + ".delta", "wb") as f:
+-            with open(self.filename() + ".delta", "w+b") as f:
++            with SafeWriteFile(self.filename() + ".delta") as f:
+                 writer = xml.ChangesXMLWriter(f)
+                 writer.write(changes)
+         # garder __lastFilename en mémoire
+@@ -1639,6 +1430,7 @@ class TaskFile(patterns.Observer):
+         log.info("TaskFile.close règle filename sur ''")
+         # print("TaskFile.close règle filename sur ''")
+         self.setFilename("")
++        self._disk_digest = None
+         # # self.__guid = generate()
+         # # self.__guid = str(uuid.uuid4())
+         # guid = self.__monitor.guid()
+@@ -1670,15 +1462,17 @@ class TaskFile(patterns.Observer):
+         # reset monitor
+         # On peut aussi arrêter le moniteur pour qu'il ne reçoive plus de notifs
+         if hasattr(self, "_TaskFile__monitor"):
+-            self.__monitor.reset()  # Si ton monitor a une méthode stop
++            self.__monitor.empty()  # Si ton monitor a une méthode stop
+ 
+         self.markClean()
+         self.__changedOnDisk = False
+         # Vide les collections
+-        self.__tasks.clear()
+-        self.__categories.clear()
+-        self.__notes.clear()
+-        self.__efforts.clear()
++        self.__loading = True
++        try:
++            self.clear()
++            self.__monitor.empty()
++        finally:
++            self.__loading = False
+ 
+         self.__lastFilename = (
+             lastFilename_to_end  # Récupération du nom du dernier fichier
+@@ -1696,51 +1490,15 @@ class TaskFile(patterns.Observer):
+         self.__notifier.stop()
+ 
+     def _read(self, fd):
+-        """
+-        Lire le fichier de tâches à partir d'un descripteur de fichier.
+-
+-        Args :
+-            fd : (file) Le descripteur de fichier à partir duquel lire.
+-
+-        Returns :
+-            (tuple) : Les données lues (tâches, catégories, notes, syncMLConfig, modifications, guid).
+-        """
+-        # Assurez-vous que la variable fd passée au constructeur de XMLReader
+-        # est bien un objet fichier valide et ouvert en mode binaire ('rb')
+-        # pour la lecture. Si ce n'est pas le cas, cela pourrait expliquer
+-        # pourquoi self.__fd.read() renvoie une chaîne.
+-        log.debug(
+-            f"TaskFile._read essaie de lire le fichier de tâche à partir d'un descripteur fd {fd}."
+-        )
+-        self.__loading = True
+-        try:
+-            reader = xml.XMLReader(fd)
+-            # data_read = xml.XMLReader(fd).read()
+-            data_read = reader.read()
+-            duplicate_ids = reader.get_duplicate_ids()
+-            log.debug(f"TaskFile._read renvoi : {data_read}, {duplicate_ids}.")
+-            tasks, categories, notes, syncMLConfig, changes, efforts = (
+-                data_read
+-            )
+-            log.debug("TaskFile._read renvoi : DEBUG LECTURE XML")
+-            log.debug(f"  tâches lues      : {len(tasks)}")
+-            log.debug(f"  catégories lues  : {len(categories)}")
+-            log.debug(f"  notes lues       : {len(notes)}")
+-            log.debug(f"  efforts lus      : {len(efforts)}")
+-
+-            # # Le viewer est créé avant que les catégories soient chargées, donc il affiche une liste vide.
+-            # # Dans ce cas il faut appeler :
+-            # self.refresh()  # après le chargement du fichier dans taskfile.py. Sauf que refresh() n'existe pas !
+-
+-            for c in categories[:5]:
+-                log.debug(
+-                    f"  CAT id={c.id()} subject={c.subject()} parent={c.parent()}"
+-                )
+-        finally:
+-            self.__loading = False
+-        return data_read, duplicate_ids
+-
+-    def _log_duplicate_ids(self, duplicate_ids):
++        reader = xml.XMLReader(fd)
++        result = reader.read()
++        duplicates = reader.get_duplicate_ids()
++        if duplicates:
++            self._log_duplicate_ids(duplicates, getattr(fd, "name", None))
++            raise ValueError("Identifiants XML en double")
++        return result, duplicates
++
++    def _log_duplicate_ids(self, duplicate_ids, filename=None):
+         """Log duplicate IDs found in the task file.
+         Journaliser les ID en double trouvés lors du chargement du fichier de tâches.
+ 
+@@ -1751,7 +1509,7 @@ class TaskFile(patterns.Observer):
+         logger = logging.getLogger(__name__)
+         logger.warning("=" * 70)
+         logger.warning(
+-            "WARNING: Duplicate IDs found in task file: %s", self.__filename
++            "WARNING: Duplicate IDs found in task file: %s", filename or self.__filename
+         )
+         logger.warning(
+             "This may cause sync issues or data integrity problems."
+@@ -1826,185 +1584,35 @@ class TaskFile(patterns.Observer):
+         #
+ 
+     def load(self, filename=None):
+-        """
+-        Chargez le fichier de tâche à partir du disque.
+-
+-        Cette méthode lit un fichier XML contenant les tâches, catégories, notes,
+-        configurations SyncML et changements précédents. Elle initialise toutes les
+-        structures internes de l'objet TaskFile avec ces données.
+-
+-        Si le fichier n'existe pas, elle initialise un fichier vide avec une
+-        configuration par défaut.
+-
+-        Args :
+-            filename (str | None) : (optional) Le nom du fichier à partir duquel
+-            charger. La valeur par défaut est None. Le nom du fichier à charger.
+-            Si None, on utilise le nom déjà défini via `setFilename()`.
+-
+-        Raises :
+-            IOError : Si le fichier ne peut pas être ouvert.
+-            Exception : Si une erreur de parsing XML ou de lecture survient.
+-        """
+-        # C'EST CETTE METHODE QUI EST SUPER IMPORTANTE !!!
+-        log.info(
+-            f"TaskFile.load : Début du chargement du fichier de tâches filename='{filename}' à partir du disque. load sur self id {id(self)}."
+-        )
+-
+-        pub.sendMessage("taskfile.aboutToRead", taskFile=self)
++        """Analyser avant de remplacer les collections affichées."""
++        path = os.fspath(filename or self.filename())
+         self.__loading = True
+-        if filename:
+-            self.setFilename(filename)
+-        # filename = filename or self.__filename
+-        # self.__filename = filename
+-
+-        log.info(
+-            "TaskFile.load : Chargement du fichier de tâches depuis : %s",
+-            filename,
+-        )
+-
++        previous = None
+         try:
+-            if self.exists():
+-                # fd = self._openForRead()
+-                with self._openForRead() as fd:
+-                    log.info(
+-                        f"TaskFile.load : fd={fd} ouvert en mode lecture binaire !"
+-                    )
+-                    try:
+-                        (
+-                            tasks,
+-                            categories,
+-                            notes,
+-                            syncMLConfig,
+-                            changes,
+-                            guid,
+-                        ), duplicate_ids = self._read(fd)
+-                        # Vérifie directement la hiérarchie reconstruite par XMLReader avant toute manipulation de TaskFile.
+-                        log.debug(
+-                            "TaskFile.load : APRÈS _read : %s",
+-                            [
+-                                (
+-                                    n.subject(),
+-                                    n.id(),
+-                                    id(n),
+-                                    [
+-                                        child.subject()
+-                                        for child in n.children()
+-                                    ],
+-                                )
+-                                for n in notes
+-                            ],
+-                        )
+-                        log.debug(
+-                            f"TaskFile.load : Données lues : tasks={tasks}, categories={categories}, notes={notes}, syncMLConfig={syncMLConfig}, changes={changes}, guid={guid}"
+-                        )
+-                        log.info(
+-                            "taskFile.load : Après chargement fichier, nb tâches: %s",
+-                            len(tasks),
+-                        )
+-
+-                    # finally:
+-                    #     fd.close()
+-                    except Exception:
+-                        log.exception(
+-                            "TaskFile.load : Erreur lors de la lecture du fichier principal '%s'",
+-                            self.filename(),
+-                        )
+-                        raise
+-                    fd.close()
+-                # Log any duplicate IDs found in the file
+-                if duplicate_ids:
+-                    self._log_duplicate_ids(duplicate_ids)
++            pub.sendMessage("taskfile.aboutToRead", taskFile=self)
++            digest = _digest(path)
++            if digest is not None:
++                with open(path, "rb") as fd:
++                    (tasks, categories, notes, config, changes, guid), _ = self._read(fd)
++                if _digest(path) != digest:
++                    raise OSError("Fichier modifié pendant la lecture")
+             else:
+-                log.info(
+-                    f"TaskFile.load : Le fichier {filename} n'existe pas, initialisation d'un fichier de tâches vide."
+-                )
+-                tasks = []
+-                categories = []
+-                notes = []
+-                changes = dict()
+-                # guid = generate()
++                tasks, categories, notes, changes = [], [], [], {}
+                 guid = str(uuid.uuid4())
+-                # syncMLConfig = createDefaultSyncConfig(guid)
+-            log.info(
+-                f"TaskFile.load : tasks={tasks}, categories={categories}, notes={notes}, changes={changes}, guid={guid}"
++                config = createDefaultSyncConfig(guid)
++            previous = (
++                self.filename(), self.__lastFilename, self.__guid, self.__syncMLConfig,
++                self._disk_digest, self.__changes, self.__needSave,
++                list(self.tasks().rootItems()), list(self.categories().rootItems()),
++                list(self.notes().rootItems()), dict(self.__monitor.allChanges())
+             )
+             self.clear()
+-            self.__monitor.reset()
++            self.__monitor.empty()
+             self.__changes = changes
+-            self.__changes[self.__monitor.guid()] = self.__monitor
+-            # self.categories().extend(categories)  # <- seulement les racines
+-            # Version corrigée pour ne passer que les catégories sans parent :
+-            root_categories = [c for c in categories if c.parent() is None]
+-            self.categories().extend(root_categories)
+-            # Cela empêche l'injection à plat des sous-catégories dans la CategoryList,
+-            # qui doivent être accessibles uniquement via la hiérarchie de leur parent.
+-            log.debug(
+-                f"TaskFile.load : Après extend : self.categories()={self.categories()}"
+-            )
+-            for cat in self.categories():
+-                log.debug(
+-                    f"TaskFile.load : AFTER EXTEND: {cat.subject()} parent={cat.parent()}"
+-                )
+-            # Protection contre les erreurs d'observateurs lors de l'ajout
+-            try:
+-                # Affiche la hiérarchie reçue directement du XMLReader avant toute insertion.
+-                log.debug(
+-                    "TaskFile.load : AVANT self.notes().extend(notes) : %s",
+-                    [
+-                        (
+-                            n.subject(),
+-                            n.id(),
+-                            id(n),
+-                            [child.subject() for child in n.children()],
+-                            [child.id() for child in n.children()],
+-                        )
+-                        for n in notes
+-                    ],
+-                )
+-
+-                # Ajoute les tâches lues dans le conteneur des tâches.
+-                self.tasks().extend(tasks)
+-
+-                # Ajoute les notes lues dans le conteneur des notes.
+-                self.notes().extend(notes)
+-
+-                # Récupère les notes racines après insertion.
+-                root_notes = self.notes().rootItems()
+-
+-                # Affiche la hiérarchie immédiatement après l'insertion dans NoteContainer.
+-                log.debug(
+-                    "TaskFile.load : APRÈS self.notes().extend(notes) : %s",
+-                    [
+-                        (
+-                            n.subject(),
+-                            n.id(),
+-                            id(n),
+-                            [child.subject() for child in n.children()],
+-                            [child.id() for child in n.children()],
+-                        )
+-                        for n in root_notes
+-                    ],
+-                )
+-
+-            except Exception as e:
+-                print(
+-                    f"TaskFile.load : Erreur lors de l'extension des tâches/notes, vérifiez les observateurs : {e}"
+-                )
+-                log.error(
+-                    f"TaskFile.load : Erreur lors de l'extension des tâches/notes, vérifiez les observateurs : {e}",
+-                    exc_info=True,
+-                )
+-                # raise
+-            log.info(
+-                f"TaskFile.load : Après extension, {len(self.tasks())} tasks={self.tasks()}, {len(self.categories())} categories={self.categories()}, {len(self.notes())} notes={self.notes()}"
+-            )
+-            log.debug(
+-                f"TaskFile.load : DEBUG categories internes: {len(self.__categories)}"
+-            )
+-            log.debug(
+-                f"TaskFile.load : DEBUG categories viewer: {len(self.categories())}"
+-            )
+-
++            changes[self.__monitor.guid()] = self.__monitor
++            self.categories().extend([c for c in categories if c.parent() is None])
++            self.tasks().extend(tasks)
++            self.notes().extend(notes)
+             def registerOtherObjects(objects):
+                 # def registerOtherObjects(objects, task_module, note_module=note, attachment_module=attachment, effort_module=effort):
+                 """Enregistrer les autres objets (sous-tâches, notes, pièces jointes, efforts) dans le moniteur."""
+@@ -2040,608 +1648,116 @@ class TaskFile(patterns.Observer):
+             # Explicitly clear changes for categories after resetAllChanges()
+             for cat in self.categories():
+                 self.__monitor.setChanges(cat.id(), set())
+-            # self.__syncMLConfig = syncMLConfig
+-            # syncMLConfig from file is ignored - SyncML removed
++            if digest is not None:
++                with SafeWriteFile(path + ".delta") as out:
++                    xml.ChangesXMLWriter(out).write(changes)
+             self.__guid = guid
+-
+-            if os.path.exists(self.filename()):
+-                # We need to reset the changes on disk because we're up to date.
+-                log.debug(
+-                    f"TaskFile.load : Réécrit les changements dans {self.filename()}.delta en mode wb."
+-                )
+-                # xml.ChangesXMLWriter(
+-                #     open(self.filename() + ".delta", "wb")
+-                # ).write(self.__changes)  # écriture en bytes ? plutôt str, non ?
+-                # # xml.ChangesXMLWriter(
+-                # #     open(self.filename() + ".delta", "w")
+-                # # ).write(self.__changes)  # écriture en bytes ? plutôt str, non ?
+-                # with open(self.filename() + ".delta", "wb") as f:
+-                with open(self.filename() + ".delta", "w+b") as f:
+-                    writer = xml.ChangesXMLWriter(f)
+-                    writer.write(self.__changes)
+-                    f.close()
+-        except Exception as e:
+-            # log.info("TaskFile.load règle filename sur ''")
+-            # self.setFilename("")
+-            raise Exception(
+-                f"TaskFile.load : Erreur de parsing XML lors du chargement de filename '{filename}', erreur : {e}"
+-            )
++            self.__syncMLConfig = config
++            self._disk_digest = digest
++            self.setFilename(path)
++        except Exception:
++            try:
++                if previous is not None:
++                    (old, last, self.__guid, self.__syncMLConfig, self._disk_digest,
++                     self.__changes, dirty, tasks, categories, notes, changes) = previous
++                    self.clear(False)
++                    self.categories().extend(categories)
++                    self.tasks().extend(tasks)
++                    self.notes().extend(notes)
++                    self.__monitor.empty()
++                    for key, value in changes.items():
++                        self.__monitor.setChanges(key, value)
++                    self.setFilename(old)
++                    self.__lastFilename = last
++                    self.__needSave = dirty
++            finally:
++                pub.sendMessage("taskfile.ioFailed", taskFile=self)
++            raise
+         finally:
+-            self.__loading = False  # Très important pour débloquer needSave()
++            self.__loading = False
++        self.__changedOnDisk = False
++        try:
+             self.markClean()
+-            self.__changedOnDisk = False
+-            log.info(
+-                "TaskFile.load : DEBUG tasks loaded: %s", len(self.tasks())
+-            )
++        finally:
+             pub.sendMessage("taskfile.justRead", taskFile=self)
+ 
+-        # try:
+-        #     with open(filename, "r", encoding="utf-8") as file:
+-        #         log.debug("TaskFile.load : METHODE A REVOIR !!!")
+-        #         parser = xml.reader.XMLReader(self)
+-        #         parser.read(file)
+-        #     # self.__dirty = False
+-        #     log.info("Fichier chargé avec succès : %s", filename)
+-        # except FileNotFoundError:
+-        #     log.warning("Fichier introuvable : %s. Un nouveau fichier sera créé.", filename)
+-        #     raise
+-        # except Exception as e:
+-        #     log.exception("Erreur lors du chargement du fichier de tâches : %s", filename)
+-        #     raise
+-        log.debug(
+-            f"TaskFile.load : ✅ Fichier {filename} chargé. Tâches : {self.tasks()}, Catégories : {self.categories()}"
+-        )
+-        for task in self.tasks():
+-            log.info(
+-                f"TaskFile.load :    Tâche {task} -> Catégories : {task.categories()}"
+-            )
+-
+-        log.debug(
+-            "Après TaskFile.load : filename=%r, tasks=%d, categories=%d",
+-            self.filename(),
+-            len(self.tasks()),
+-            len(self.categories()),
+-        )
+-
+-    # Après chaque sauvegarde : appeler markClean(),
+-    # pas seulement self._needSave = False
+-    # sinon les changements restent dans le monitor.
+-    def _save(self, **kwargs):
+-        """
+-        Enregistrez le fichier de tâches sur le disque.
+-
+-        Cette méthode écrit toutes les tâches, notes, catégories et la configuration
+-        SyncML dans un fichier XML. Si le fichier existe déjà, il sera remplacé
+-        de manière sécurisée via l'utilisation d'un fichier temporaire (`SafeWriteFile`).
+-
+-        Cette méthode écrit le contenu courant du modèle (tâches, catégories,
+-        notes, etc.) dans le fichier .tsk.
+-
+-        Args :
+-            **kwargs : Arguments supplémentaires éventuels (non utilisés ici).
++    def save(self, **kwargs):
++        return self._save(**kwargs)
+ 
+-        Raises :
+-            IOError : En cas de problème d’écriture du fichier.
+-            Exception : En cas d’erreur inattendue pendant l’écriture.
+-        """
+-        log.info(
+-            "TaskFile._save commence à Enregistrer le fichier de tâches sur le disque."
+-        )
+-        # # log.info("Sauvegarde de la base de tâches dans '%s'", filename)
+-        # Gèrer __loading, alors qu'une sauvegarde est une opération critique qui pourrait interférer avec un chargement en cours
+-        if self.__loading:
+-            log.warning("Sauvegarde annulée : fichier en cours de chargement")
+-            return
+-        # # À modifier avec les nouvelles possibilités de with.
+-        try:
+-            pub.sendMessage("taskfile.aboutToSave", taskFile=self)
+-        except Exception as e:
+-            # pass
+-            log.error(
+-                f"TaskFile._save : Erreur de sauvegarde : {e}", exc_info=True
+-            )
+-        # # When encountering a problem while saving (disk full,
+-        # # computer on fire), if we were writing directly to the file,
+-        # # it's lost. So write to a temporary file and rename it if
+-        # # everything went OK.
++    def saveas(self, filename):
++        """Conserver le chemin courant tant que la nouvelle copie n’est pas écrite."""
++        path = os.fspath(filename)
++        if not path:
++            raise ValueError("Nom de fichier vide")
++        if self.filename() and os.path.realpath(path) == os.path.realpath(self.filename()):
++            return self.save()
++        return self._save(destination=path)
++
++    def _save(self, destination=None, **kwargs):
++        path = destination or self.filename()
++        if not path or self.__loading or self.__saving:
++            raise RuntimeError("Enregistrement impossible dans cet état")
+         self.__saving = True
+-        # try:
+-        #     # Fusionner les modifications du disque avec le fichier de tâches actuel.
+-        #     self.mergeDiskChanges()
+-        #
+-        #     if self.__needSave or not os.path.exists(self.__filename):
+-        #         fd = self._openForWrite()
+-        #         try:
+-        #             xml.XMLWriter(fd).write(
+-        #                 self.tasks(),
+-        #                 self.categories(),
+-        #                 self.notes(),
+-        #                 self.syncMLConfig(),
+-        #                 self.guid(),
+-        #             )
+-        #         finally:
+-        #             fd.close()
+-        #
+-        #     self.markClean()
+-        # finally:
+-        #     self.__saving = False
+-        #     self.__notifier.saved()
+-        #     try:
+-        #         pub.sendMessage("taskfile.justSaved", taskFile=self)
+-        #     except Exception:
+-        #         # log.exception("Erreur lors de la sauvegarde de '%s'", filename)
+-        #         pass
+-
+-        if not self.__filename:
+-            log.error(
+-                "TaskFile._save : Aucun nom de fichier n’est défini pour la sauvegarde."
+-            )
+-            self.__saving = False  # Rétablir le drapeau de sauvegarde pour permettre une nouvelle tentative après une erreur
+-            self.__needSave = True  # Marquer comme nécessitant une sauvegarde pour éviter de perdre les modifications
+-            raise RuntimeError(
+-                "TaskFile._save : Aucun nom de fichier n’est défini pour la sauvegarde."
+-            )
+-            # TODO : Peut-être lever une exception plus spécifique ou gérer cela différemment selon le contexte de l'application. Par exemple, on pourrait demander à l'utilisateur de spécifier un nom de fichier avant de sauvegarder.
+-
+-        log.debug(
+-            "TaskFile._save : Début de la sauvegarde vers le fichier : %s",
+-            self.__filename,
+-        )
+-
+-        # Empêcher d'écraser un fichier avec un contenu vide,
+-        # ce qui pourrait entraîner une perte de données.
+-        # Accepter la sauvegarde si au moins une collection contient des éléments
+-        # (tâches, catégories, notes, efforts). Le wrapper save() vérifie déjà
+-        # ceci, mais _save() était trop strict et refusait la sauvegarde lorsqu'il
+-        # n'y avait pas de tâches même si des catégories ou des notes étaient
+-        # présentes. Corrigeons cela ici en utilisant la même condition que
+-        # save() : n'abandonner que si toutes les collections sont vides.
+-        if not (
+-            self.tasks() or self.categories() or self.notes() or self.efforts()
+-        ):  # ? Logique peut-être à revoir !
+-            log.warning(
+-                "TaskFile._save : Save aborted: model (tasks, categories, notes, efforts) is empty."
+-            )
+-            self.__needSave = (
+-                False  # Reset the flag to avoid repeated warnings
+-            )
+-            self.__saving = False  # Ensure we reset the saving flag
+-            return
+-
+         try:
+-            self.mergeDiskChanges()
+-
+-            if self.__needSave or not os.path.exists(self.__filename):
+-                fd = self._openForWrite()
+-                try:
+-                    xmlWriter = xml.writer.XMLWriter(fd)
+-                    xmlWriter.write(
+-                        self.tasks(),
+-                        self.categories(),
+-                        self.notes(),
+-                        self.syncMLConfig(),
+-                        self.guid(),
+-                    )
+-                finally:
+-                    self.__needSave = (
+-                        False  # Reset the flag after attempting to save
++            pub.sendMessage("taskfile.aboutToSave", taskFile=self)
++            current = _digest(path)
++            if destination is None and current != self._disk_digest:
++                raise OSError("Fichier modifié sur disque. Enregistrer sous un autre nom.")
++            changes = {}
++            if destination is None and os.path.exists(path + ".delta"):
++                with open(path + ".delta", "rb") as stream:
++                    changes = xml.ChangesXMLReader(stream).read()
++                for key, monitor in changes.items():
++                    if key != self.__monitor.guid():
++                        monitor.merge(self.__monitor)
++            key = self.__monitor.guid()
++            changes[key] = ChangeMonitor(key)
++            for identity, fields in self.__monitor.allChanges().items():
++                if fields is not None and "__del__" not in fields:
++                    changes[key].setChanges(identity, set())
++            # Préparer les deux flux avant de publier le document principal.
++            with SafeWriteFile(path + ".delta") as delta:
++                xml.ChangesXMLWriter(delta).write(changes)
++                delta.prepare()
++                with SafeWriteFile(path) as output:
++                    xml.XMLWriter(output).write(
++                        self.tasks(), self.categories(), self.notes(),
++                        self.syncMLConfig(), self.guid()
+                     )
+-                    fd.close()
+-            self.markClean()
+-            log.info(
+-                "TaskFile._save : Fichier sauvegardé avec succès : %s",
+-                self.__filename,
+-            )
+-        except IOError as e:
+-            log.exception(
+-                "TaskFile._save : Erreur d’écriture du fichier %s",
+-                self.__filename,
+-            )
+-            self.__saving = True  # Rétablir le drapeau de sauvegarde pour permettre une nouvelle tentative après une erreur
+-            self.__needSave = (
+-                True  # Marquer comme nécessitant une sauvegarde pour éviter
+-            )
+-            raise
+-        except Exception as e:
+-            log.exception(
+-                "TaskFile._save : Erreur inattendue lors de la sauvegarde du fichier : %s",
+-                self.__filename,
+-            )
+-            self.__saving = True  # Rétablir le drapeau de sauvegarde pour permettre une nouvelle tentative après une erreur
+-            self.__needSave = True  # Marquer comme nécessitant une sauvegarde pour éviter de perdre les modifications
++                    output.prepare()
++                    digest = _digest(output._file.name)
++                    if current is not None:
++                        with open(path, "rb") as src, SafeWriteFile(path + ".bak") as backup:
++                            shutil.copyfileobj(src, backup)
++                    if current != _digest(path):
++                        raise OSError("Fichier modifié pendant l’écriture")
++                if destination is None:
++                    self._disk_digest = digest
++            self._disk_digest = digest
++            self.setFilename(path)
++            self.__changes = changes
++            changes[key] = self.__monitor
++            self.__monitor.resetAllChanges()
++            self.__changedOnDisk = False
++        except BaseException:
++            self.__needSave = True
++            pub.sendMessage("taskfile.ioFailed", taskFile=self)
+             raise
+         finally:
+-            # self.__needSave = False
+             self.__saving = False
+-            # self.markClean()
+-            # ✅ NOUVEAU : Synchroniser le ChangeMonitor avec __needSave
+-            self.clearChangeMonitor()
+-            self.__notifier.saved()
+-            try:
+-                pub.sendMessage("taskfile.justSaved", taskFile=self)
+-            except Exception as e:
+-                pass
+-
+-    def save(self, **kwargs):
+-        """
+-        Sauvegarde le fichier TaskCoach sur le disque.
+-
+-        Cette méthode écrit le contenu courant du modèle (tâches, catégories,
+-        notes, etc.) dans le fichier .tsk.
+-
+-        Une protection est ajoutée pour empêcher l'écrasement accidentel
+-        d'un fichier contenant des données si le modèle courant est vide.
+-        """
+-        # Cette protection semble bonne.
+-        # Mais si le fichier sur le disque contient des tâches,
+-        # et que self.tasks() est vide (suite à un bug de chargement),
+-        # on refuse de sauvegarder, ce qui est bien.
+-        # Cependant, si l'utilisateur veut sauvegarder un fichier vide
+-        # (par exemple, il a tout supprimé volontairement), il ne peut pas.
+-        # C'est un compromis acceptable pour éviter la perte de données accidentelle.
+-
+-        # Vérifie si toutes les collections sont vides (tâches, catégories, notes, efforts)
+-        # et n'autorise la sauvegarde que si au moins une collection contient des éléments.
+-        # Ceci permet d'enregistrer des fichiers qui ne contiennent que des catégories
+-        # ou des notes (cas utilisé par certains tests/unités et par l'import/export).
+-        if not (
+-            self.tasks() or self.categories() or self.notes() or self.efforts()
+-        ):
+-            # Écrit un message d'erreur dans le journal
+-            log.error(
+-                "TaskFile.save : Sauvegarde annulée : le modèle (tâches, catégories, notes, efforts) est vide."
+-            )
+-
+-            # Empêche la sauvegarde pour éviter d'écraser un fichier valide
+-            return
+-
+-        log.info(
+-            # print(
+-            f"TaskFile.save : Sauvegarde demandée pour le fichier {self.__filename}. Nombre de tâches : {len(self.tasks())}"
+-        )
+-        # Vérifie si le fichier existe déjà
+-        if os.path.exists(self.__filename):
+-
+-            # construit le nom du backup
+-            backup = self.__filename + ".bak"
+-
+-            # copie le fichier existant vers le backup
+-            shutil.copy2(self.__filename, backup)
+-
+-            # écrit une information dans le log
+-            log.info(f"TaskFile.save : Backup créé : {backup}")
+-            # print(f"TaskFile.save : Backup créé : {backup}")
+-
+-        # Appelle la méthode interne qui effectue réellement l'écriture
+-        self._save(**kwargs)
+-
+-    # def cleaner_after_merge(self):
+-    #     """
+-    #     PURGE DES CHANGEMENTS APRÈS FUSION
+-    #
+-    #     Returns:
+-    #
+-    #     """
+-    #     print(
+-    #         "TaskFile.mergeDiskChanges.cleaner_after_merge : Début du nettoyage des modifications."
+-    #     )
+-    #     # --- SECTION DE PURGE DES CHANGEMENTS APRÈS FUSION ---
+-    #     # On nettoie les tâches et leurs enfants (efforts et pièce jointes)
+-    #     for the_task in list(self.tasks()):
+-    #         self.__changes.pop(the_task, None)
+-    #         for the_effort in the_task.efforts():
+-    #             self.__changes.pop(the_effort, None)
+-    #         for the_attachment in the_task.attachments():
+-    #             self.__changes.pop(the_attachment, None)
+-    #         # # Purge du conteneur d'attachments et de notes de la tâche si présents
+-    #         # if hasattr(the_task, "attachments"):
+-    #         #     self.__changes.pop(the_task.attachments(), None)
+-    #         # if hasattr(the_task, "notes"):
+-    #         #     self.__changes.pop(the_task.notes(), None)
+-    #
+-    #     # CORRECTION : On doit aussi vider les notes racines ET leurs attachements !
+-    #     for the_note in list(self.notes()):
+-    #         self.__changes.pop(the_note, None)
+-    #         for note_attachment in the_note.attachments():
+-    #             self.__changes.pop(
+-    #                 note_attachment, None
+-    #             )  # <-- C'est cette clé qui bloque à 1 !
+-    #         # # CORRECTION CRITIQUE : Purge du conteneur d'attachments de la NOTE !
+-    #         # if hasattr(the_note, "attachments"):
+-    #         #     self.__changes.pop(the_note.attachments(), None)
+-    #
+-    #     # for the_category in list(self.categories()):
+-    #     #     self.__changes.pop(the_category, None)
+-    #
+-    #     # # 3. Sécurité absolue pour le test multi-utilisateur :
+-    #     # # Si le dictionnaire contient encore une clé résiduelle (par exemple une chaîne d'attribut,
+-    #     # # ou une référence à un vieil objet mémoire d'attachement), on purge tout.
+-    #     # # Comme la fusion sur disque est terminée et validée, self.__changes DOIT être vide.
+-    #     # self.__changes.clear()
+-    #
+-    #     # 2. Sécurité absolue : On itère directement sur les clés restantes de self.__changes
+-    #     # pour vider toutes les scories (qu'il s'agisse d'objets ou d'identifiants d'attributs)
+-    #     for key in list(self.__changes.keys()):
+-    #         del self.__changes[key]
+-    #
+-    #     # 3. Notification au moniteur de changements sous-jacent
+-    #     # Dans TaskCoach, le ChangeMonitor possède souvent une méthode pour purger son état
+-    #     if (
+-    #         hasattr(self, "_TaskFile__changeMonitor")
+-    #         and self._TaskFile__changeMonitor
+-    #     ):
+-    #         if hasattr(self._TaskFile__changeMonitor, "clear"):
+-    #             self._TaskFile__changeMonitor.clear()
+-    #         elif hasattr(self._TaskFile__changeMonitor, "reset"):
+-    #             self._TaskFile__changeMonitor.reset()
+-    #
+-    #     print(
+-    #         "TaskFile.cleaner_after_merge : Fin du nettoyage, self.__changes vidé."
+-    #     )
+-
+-    def mergeDiskChanges(self):
+-        """
+-        Fusionner les modifications du disque avec le fichier de tâches actuel.
+-
+-        Attributes :
+-            - __loading (bool) : Indique si le fichier est en cours de chargement, évitant des opérations concurrentes.
+-            - __filename (str) : Le nom du fichier de tâches.
+-            - __monitor (ChangeMonitor) : Un moniteur de changements pour suivre les modifications des objets de domaine.
+-            - __changes (dict) : Le dictionnaire de suivi des changements.
+-            - __saving (bool) : Indique si le fichier est en cours d'enregistrement, évitant des opérations concurrentes.
+-        """
+-        log.debug(
+-            # print(
+-            f"TaskFile.mergeDiskChanges : Début de la fusion des modifications du disque pour {self.__filename}."
+-        )
+-        # TODO : peut-être vérifier l'état de __loading avant de commencer !
+-        # # 1. On bloque temporairement le moniteur de changements pour éviter
+-        # # que les événements de reconstruction XML (addAttachment) ne soient comptés comme des modifs locales
+-        # if hasattr(self, "__changeMonitor") and self.__changeMonitor:
+-        #     self.__changeMonitor.stop()
+-        # 1. ARRÊTER temporairement le moniteur de changements avant la fusion
+-        if (
+-            # hasattr(self, "_TaskFile__changeMonitor")
+-            hasattr(self, "_TaskFile__monitor")
+-            # and self._TaskFile__changeMonitor
+-            and self.__monitor
+-        ):
+-            # self._TaskFile__changeMonitor.stop()
+-            self.__monitor.stop()
+-
+-        # Gérer __loading, alors qu'une fusion/sauvegarde est une opération critique qui pourrait interférer avec un chargement en cours
+-        self.__loading = True
+         try:
+-            # Si le fichier de tâche existe
+-            if os.path.exists(self.__filename):
+-                # Not using self.exists() because DummyFile.exists returns True
+-                # Instead of writing the content of memory, merge changes
+-                # with the on-disk version and save the result.
+-                log.debug(
+-                    # print(
+-                    f"TaskFile.mergeDiskChanges : Le fichier {self.__filename} existe, fusion des changements du disque."
+-                )
+-                # Mettre le moniteur en attente de synchronisation des changements
+-                self.__monitor.freeze()
+-                try:
+-                    # fd = self._openForRead()
+-                    with self._openForRead() as fd:
+-                        log.info(
+-                            # print(
+-                            f"TaskFile.mergeDiskChanges : fd={fd} ouvert en mode lecture binaire !"
+-                        )
+-                        try:
+-                            (
+-                                tasks,
+-                                categories,
+-                                notes,
+-                                syncMLConfig,
+-                                allChanges,
+-                                guid,
+-                            ), _duplicate_ids = self._read(fd)
+-                            # fd.close()  # Inutile est dangereux avec with, le with s'en charge automatiquement, même en cas d'exception.
+-                        except Exception:
+-                            log.exception(
+-                                "TaskFile.mergeDiskChanges : Erreur lors de la lecture du fichier principal pour la fusion des changements '%s'",
+-                                self.__filename,
+-                            )
+-                            raise
+-
+-                    self.__changes = allChanges
+-
+-                    if self.__saving:
+-                        log.debug(
+-                            # print(
+-                            f"TaskFile.mergeDiskChanges : En cours de sauvegarde, fusionne les changements de tous les autres moniteurs dans le moniteur actuel {self.__monitor.guid()}."
+-                        )
+-                        for devGUID, changes in list(self.__changes.items()):
+-                            if devGUID != self.__monitor.guid():
+-                                log.debug(
+-                                    # print(
+-                                    f"TaskFile.mergeDiskChanges : Fusionne les changements du moniteur {devGUID} dans le moniteur actuel {self.__monitor.guid()}."
+-                                )
+-                                changes.merge(self.__monitor)
+-
+-                    # sync = ChangeSynchronizer(self.__monitor, allChanges)
+-                    sync = ChangeSynchronizer(self.__monitor, self.__changes)
+-
+-                    log.debug(
+-                        # print(
+-                        f"TaskFile.mergeDiskChanges : Synchronisation des changements pour les catégories, tâches et notes."
+-                    )
+-                    sync.sync(
+-                        [
+-                            (
+-                                self.categories(),
+-                                category.CategoryList(categories),
+-                            ),
+-                            (self.tasks(), task.TaskList(tasks)),
+-                            (self.notes(), note.NoteContainer(notes)),
+-                        ]
+-                    )
+-
+-                    self.__changes[self.__monitor.guid()] = self.__monitor
+-                    log.debug(
+-                        f"TaskFile.mergeDiskChanges : self.__changes={self.__changes}."
+-                    )
+-                    # # après la fusion :
+-                    # for the_task in self.tasks():
+-                    #     if the_task in self.__changes:
+-                    #         # Effacer
+-                    #         del self.__changes[the_task]
+-                    # self.cleaner_after_merge()
+-                    log.debug(
+-                        # print(
+-                        f"TaskFile.mergeDiskChanges : Changements fusionnés, moniteur actuel {self.__monitor.guid()} mis à jour avec les changements fusionnés."
+-                    )
+-                finally:
+-                    # # 2. On relance le moniteur
+-                    # if (
+-                    #     hasattr(self, "__changeMonitor")
+-                    #     and self.__changeMonitor
+-                    # ):
+-                    # 2. REDÉMARRER le moniteur de changements dans tous les cas
+-                    if (
+-                        # hasattr(self, "_TaskFile__changeMonitor")
+-                        hasattr(self, "_TaskFile__monitor")
+-                        # and self._TaskFile__changeMonitor
+-                        and self.__monitor
+-                    ):
+-                        log.debug(
+-                            # f"TaskFile.mergeDiskChanges : relance du moniteur {self._TaskFile__changeMonitor}."
+-                            f"TaskFile.mergeDiskChanges : relance du moniteur {self.__monitor}."
+-                        )
+-                        # # self.__changeMonitor.start()
+-                        # self._TaskFile__changeMonitor.start()
+-                        self.__monitor.start()
+-                        # # On force une remise à zéro complète du tracker pour cette session
+-                        # if hasattr(self.__changeMonitor, "clear"):
+-                        #     self.__changeMonitor.clear()
+-                        # elif hasattr(self.__changeMonitor, "reset"):
+-                        #     self.__changeMonitor.reset()
+-                        # 3. Forcer le nettoyage des reliquats d'événements de fusion
+-                        # pour que self.taskFile.changes() renvoie bien 0
+-                        # if hasattr(self._TaskFile__changeMonitor, "clear"):
+-                        if hasattr(self.__monitor, "clear"):
+-                            # self._TaskFile__changeMonitor.clear()
+-                            self.__monitor.clear()
+-                        # elif hasattr(self._TaskFile__changeMonitor, "reset"):
+-                        elif hasattr(self.__monitor, "reset"):
+-                            # self._TaskFile__changeMonitor.reset()
+-                            self.__monitor.reset()
+-                    self.__monitor.thaw()
+-
+-            else:
+-                log.debug(
+-                    # print(
+-                    f"TaskFile.mergeDiskChanges : Le fichier {self.__filename} n'existe pas, aucune fusion nécessaire, initialisation des changements avec le moniteur actuel {self.__monitor.guid()}."
+-                )
+-                self.__changes = {self.__monitor.guid(): self.__monitor}
+-
+-            if not self.tasks() and not os.path.exists(self.__filename):
+-                log.warning(
+-                    "mergeDiskChanges aborted: no tasks and no file on disk"
+-                )
+-                return
+-                log.debug(
+-                    # print(
+-                    f"TaskFile.mergeDiskChanges : Fusion des changements terminée, réinitialisation de tous les changements dans le moniteur actuel {self.__monitor.guid()}."
+-                )
+-            self.__monitor.resetAllChanges()
+-            log.debug(
+-                # print(
+-                f"TaskFile.mergeDiskChanges : Enregistrement des changements fusionnés dans le fichier {self.__filename}.delta."
+-            )
+-            # fd = self._openForWrite(".delta")
+-            # try:
+-            #     xml.ChangesXMLWriter(fd).write(self.changes())
+-            # finally:
+-            #     fd.close()
+-            with self._openForWrite(".delta") as fd:
+-                # with open(self.filename() + ".delta", "w+b") as fd:
+-                log.debug(
+-                    # print(
+-                    f"TaskFile.mergeDiskChanges : fd={fd} ouvert en mode écriture binaire pour les changements fusionnés !"
+-                )
+-                writer = xml.ChangesXMLWriter(fd)
+-                writer.write(self.changes())
+-                log.debug(
+-                    # print(
+-                    f"TaskFile.mergeDiskChanges : Changements fusionnés écrits dans {self.__filename}.delta avec succès."
+-                )
+-                # fd.close()
+-
+-            self.__changedOnDisk = False
+-
++            self.markClean()
++            self.__notifier.saved()
+         finally:
+-            self.__loading = False  # Important
+-            # self.markClean()  # Très important
+-            # sinon les tests multi-utilisateurs restent dirty après fusion.
+-            # -> Il faut trouver une autre solution !
+-            # # --- SECTION DE PURGE DES CHANGEMENTS APRÈS FUSION ---
+-            # # On nettoie les tâches et leurs enfants
+-            # for the_task in list(self.tasks()):
+-            #     self.__changes.pop(the_task, None)
+-            #     for effort in the_task.efforts():
+-            #         self.__changes.pop(effort, None)
+-            #     for attachment in the_task.attachments():
+-            #         self.__changes.pop(attachment, None)
+-            #
+-            # # CORRECTION : On doit aussi vider les notes racines ET leurs attachements !
+-            # for the_note in list(self.notes()):
+-            #     self.__changes.pop(the_note, None)
+-            #     for the_attachment in the_note.attachments():
+-            #         self.__changes.pop(
+-            #             the_attachment, None
+-            #         )  # <-- C'est cette clé qui bloque à 1 !
+-            #
+-            # for the_category in list(self.categories()):
+-            #     self.__changes.pop(the_category, None)
+-            # 2. On relance le moniteur
+-            if hasattr(self, "__changeMonitor") and self.__changeMonitor:
+-                self.__changeMonitor.start()
+-                # On force une remise à zéro complète du tracker pour cette session
+-                if hasattr(self.__changeMonitor, "clear"):
+-                    self.__changeMonitor.clear()
+-                elif hasattr(self.__changeMonitor, "reset"):
+-                    self.__changeMonitor.reset()
+-
+-        # 3. Purge radicale de self.__changes (votre méthode de nettoyage actuelle)
+-        if hasattr(self, "__changes"):
+-            log.debug(f"effacement de self.__changes={self.__changes}")
+-            self.__changes.clear()
+-
+-        # Nettoyage des dictionnaires locaux
+-        # Si la méthode changes() renvoie une copie ou un dictionnaire sous-jacent :
+-        if hasattr(self, "_TaskFile__changes") and self._TaskFile__changes:
+-            log.debug(
+-                f"effacement de self._TaskFile__changes={self._TaskFile__changes}"
+-            )
+-            self._TaskFile__changes.clear()
+-        if hasattr(self, "__changes") and self.__changes:
+-            self.__changes.clear()
+-        log.debug(
+-            "TaskFile.mergeDiskChanges : Fusion terminée et ChangeMonitor réaligné !"
+-        )
+-
+-    def saveas(self, filename):
+-        """
+-        Enregistrer le fichier de tâche sous un nouveau nom de fichier.
++            pub.sendMessage("taskfile.justSaved", taskFile=self)
+ 
+-        Args :
+-            filename (str) : Le nouveau nom de fichier sous lequel enregistrer.
+-        """
+-        if os.path.exists(filename):
+-            os.remove(filename)
+-        # if os.path.exists(filename + ".delta"):
+-        if os.path.exists(f"{filename}.delta"):
+-            # os.remove(filename + ".delta")
+-            os.remove(f"{filename}.delta")
+-        # Après le changement de nom :
+-        self.__lastFilename = filename
+-        self.setFilename(filename)
+-        self.save()
+-        self.markClean()
++    def mergeDiskChanges(self):
++        """Recharger uniquement si aucune modification locale ne risque d’être perdue."""
++        if self.needSave():
++            raise OSError("Modifications locales à conserver avant le rechargement")
++        if not self.exists():
++            raise FileNotFoundError(self.filename())
++        return self.load(self.filename())
+ 
+     def merge(self, filename):
+         """
+@@ -3300,123 +2416,22 @@ class LockedTaskFile(TaskFile):
+             if self.__lock_acquired:  # Vérifier avant relâche
+                 self.release_lock()
+ 
+-    def load(
+-        self, filename=None, lock=True, breakLock=False
+-    ):  # pylint: disable=W0221
+-        """Chargez le fichier de tâches à partir du disque, en acquérant un verrou si nécessaire.
+-
+-        Verrouillez le fichier avant de le charger, s'il n'est pas déjà verrouillé.
+-
+-        Args :
+-            filename (str | None) : (optional) Le nom du fichier à partir duquel charger. La valeur par défaut est Aucun.
+-            lock (bool) : (optional) S'il faut acquérir un verrou. La valeur par défaut est True.
+-            breakLock (bool) : (optional) S'il faut briser un verrou existant. La valeur par défaut est False.
+-        """
+-        log.info(
+-            f"LockedTaskFile.load : Appelé avec self={self}, filename={filename}, lock={lock}, breakLock={breakLock}"
+-        )
+-        filename = filename or self.filename()
+-        # log.debug(f"LockedTaskFile.load : Finalement filename={filename}")
+-        log.debug(f"LockedTaskFile.load : Finalement filename={filename}")
+-
+-        # Structure à revoir pour éviter les répétitions de code et les problèmes de verrouillage en cas d'erreur.
+-        # Revue le 09/11/2026
+-        try:
+-            if lock and filename:
+-                if breakLock:
+-                    log.debug(
+-                        f"LockedTaskFile.load : Brise le verrou de {filename}."
+-                    )
+-                    self.break_lock(filename)
+-                log.debug(
+-                    f"LockedTaskFile.load : Acquière un verrou pur {filename}.lock."
+-                )
+-                self.acquire_lock(filename)
+-            log.debug(f"LockedTaskFile.load : Charge le fichier {filename}.")
+-            # print(f"LockedTaskFile.load : Charge le fichier {filename}.")
+-            return super().load(filename)
+-        except Exception:
+-            log.error(
+-                f"LockedTaskFile.load : Erreur lors du chargement du fichier {filename}, le verrou restera en place pour éviter les problèmes de sécurité des données."
+-            )
+-            # # Release lock if load fails ! NON, sinon on peut perdre le verrou en cas d'erreur de parsing XML,
+-            # ce qui est très mauvais pour la sécurité des données. Laisser le verrou en place est plus sûr,
+-            # même si cela peut nécessiter une intervention manuelle pour briser le verrou en cas de problème.
+-            # self.release_lock()  # Reste pour les tests, mais ne doit pas être utilisé en production,
+-            # car cela peut entraîner une perte de données si le verrou est relâché alors que le fichier est dans un état incohérent.
+-            raise
+-        # Le verrou doit être maintenu tant que le fichier est ouvert.
+-        finally:  # <-- SUPPRIMER LE FINALLY qui relâche le verrou en cas de succès.
+-            log.debug("LockedTaskFile.load : Finalement relâche le verrou.")
+-            # print("LockedTaskFile.load : Finalement relâche le verrou.")
+-            if self.__lock_acquired:  # Vérifier avant relâche
+-                # self.release_lock()  # Cela relâche le verrou systématiquement à la fin du chargement.
+-                pass
+-            # C'est une erreur majeure si l'intention est de garder le fichier verrouillé
+-            # pendant toute la session (ce qui est le cas pour LockedTaskFile).
+-            # Si le verrou est relâché, rien n'empêche une autre instance
+-            # ou un autre processus de toucher au fichier.
+-            # Mais cela n'explique pas directement pourquoi le fichier est vidé par cette instance,
+-            # sauf si la sauvegarde écrase le fichier avec du vide.
+-
+-    def save(self, **kwargs):
+-        """Verrouillez le fichier avant de l'enregistrer, s'il n'est pas déjà verrouillé.
+-
+-        Enregistrez le fichier de tâche sur le disque, en acquérant un verrou si nécessaire.
+-
+-        Args :
+-            **kwargs : arguments de mots clés supplémentaires.
+-        """
+-        log.info(
+-            f"LockedTaskFile.save : Appelé avec self={self}, kwargs={kwargs}"
+-        )
+-
+-        # self.acquire_lock(self.filename())
+-        # We should already hold the lock from load()
+-        if not self.is_locked_by_me() and self.filename():
+-            log.debug(
+-                # print(
+-                f"LockedTaskFile.save : Acquière un verrou pour {self.filename()} avant de sauvegarder."
+-            )
+-            self.acquire_lock(self.filename())
+-            log.debug(
+-                f"LockedTaskFile.save : Verrou acquis pour {self.filename()}, maintenant en train de sauvegarder."
+-            )
++    def load(self, filename=None, lock=True, breakLock=False):
++        path = os.fspath(filename or self.filename())
++        if not path or not lock:
++            return super().load(path)
++        # Un verrou système est libéré à la fin du processus. Ne pas supprimer son inode.
++        self.acquire_lock(path)
+         try:
+-            return super().save(**kwargs)
+-        # Le problème :
+-        # Le finally qui suit toujours relâche le verrou après chaque sauvegarde (ligne 2418), mais :
+-        #
+-        # Philosophie incohérente : Si le verrou doit être maintenu pendant toute la session (comme expliqué dans load()), il ne faut jamais le relâcher automatiquement après save().
+-        # Impact : Une autre instance ou processus pourrait modifier le fichier pendant que la session est encore active mais que le verrou a été relâché.
++            return super().load(path)
+         finally:
+-            log.info(
+-                f"LockedTaskFile.save : Relâchement du verrou pour {self.filename()} après la sauvegarde !"
+-            )
+             self.release_lock()
+-        # return super().save(**kwargs)
+-        # # Ne pas relâcher le verrou - il doit rester pendant la session
+ 
+-    def mergeDiskChanges(self):
+-        """
+-        Fusionner les modifications du disque avec le fichier de tâches actuel, en acquérant un verrou si nécessaire.
+-        """
+-        # self.acquire_lock(self.filename())
+-        # try:
+-        #     super().mergeDiskChanges()
+-        # finally:
+-        #     self.release_lock()
+-        # We should already hold the lock from load()
++    def _save(self, destination=None, **kwargs):
++        path = destination or self.filename()
++        if path:
++            self.acquire_lock(path)
+         try:
+-            if not self.is_locked_by_me() and self.filename():
+-                log.debug(
+-                    f"LockedTaskFile.mergeDiskChanges : Acquière un verrou pour {self.filename()} avant de fusionner les changements du disque."
+-                )
+-                self.acquire_lock(self.filename())
+-            super().mergeDiskChanges()
++            return super()._save(destination=destination, **kwargs)
+         finally:
+-            log.debug(
+-                f"LockedTaskFile.mergeDiskChanges : Relâchement du verrou pour {self.filename()} après la fusion des changements du disque."
+-            )
+-            if self.__lock_acquired:  # Vérifier avant relâche
+-                self.release_lock()
++            self.release_lock()
+diff --git a/taskcoach/taskcoachlib/persistence/templatelist.py b/taskcoach/taskcoachlib/persistence/templatelist.py
+index e6daeac..5c14aa5 100644
+--- a/taskcoach/taskcoachlib/persistence/templatelist.py
++++ b/taskcoach/taskcoachlib/persistence/templatelist.py
+@@ -31,6 +31,7 @@ from pubsub import pub
+ # except ImportError:
+ #    from taskcoachlib.thirdparty.pubsub import pub
+ from taskcoachlib.persistence import xml
++from taskcoachlib.persistence.taskfile import SafeWriteFile
+ from taskcoachlib.persistence.xml import writer
+ from taskcoachlib.persistence.xml import reader
+ from taskcoachlib.persistence.xml.writer import TemplateXMLWriter
+@@ -249,18 +250,11 @@ class TemplateList(object):
+         #     [name for task, name in self._templates],
+         #     open(os.path.join(self._path, "list.pickle"), "wb"),
+         # )
+-        with open(os.path.join(self._path, "list.pickle"), "wb") as pickleFile:
+-            pickle.dump([name for task, name in self._templates], pickleFile)
+-
+         for task, name in self._templates:
+-            # # templateFile = file(os.path.join(self._path, name), "w")
+-            # templateFile = open(
+-            #     os.path.join(self._path, name), "w", encoding="utf-8"
+-            # )
+-            templateFile = open(os.path.join(self._path, name), "wb")
+-            writer = TemplateXMLWriter(templateFile)
+-            writer.write(task)
+-            templateFile.close()
++            with SafeWriteFile(os.path.join(self._path, name)) as stream:
++                TemplateXMLWriter(stream).write(task)
++        with SafeWriteFile(os.path.join(self._path, "list.pickle")) as stream:
++            pickle.dump([name for task, name in self._templates], stream)
+ 
+         for task, name in self._toDelete:
+             os.remove(os.path.join(self._path, name))
+diff --git a/taskcoach/taskcoachlib/persistence/xml/reader.py b/taskcoach/taskcoachlib/persistence/xml/reader.py
+index 8a2ab23..09bf15f 100644
+--- a/taskcoach/taskcoachlib/persistence/xml/reader.py
++++ b/taskcoach/taskcoachlib/persistence/xml/reader.py
+@@ -247,7 +247,7 @@ def parseAndAdjustDateTime(string, *timeDefaults):
+     ```python
+     date_time_str = "2023-10-27 23:59:00"
+     adjusted_datetime = parseAndAdjustDateTime(date_time_str)
+-    print(adjusted_datetime)  # Affichage : 2023-10-27 23:59:59.999999
++    log.debug(adjusted_datetime)  # Affichage : 2023-10-27 23:59:59.999999
+     """
+     dateTime = date.parseDateTime(string, *timeDefaults)
+     # log.debug(f"reader.parseAndAdjustDateTime : dateTime = {dateTime}")
+@@ -707,17 +707,10 @@ class XMLReader(object):  # nouvelle classe
+             ).GetPointSize()
+         elif GUI_NAME == "tk":
+             # Créer un objet police par défaut
+-            default_font = tkinter.font.Font(
+-                font=tkinter.font.nametofont("TkDefaultFont")
++            self.__default_font_size = (
++                tkinter.font.nametofont("TkDefaultFont").cget("size")
++                if tk._default_root is not None else 10
+             )
+-            # Obtenir la taille de la police par défaut
+-            self.__default_font_size = default_font.cget("size")
+-        # except Exception:
+-        #     self.__default_font_size = 10
+-        # log.debug(f"XMLReader.init : Création de self.__default_font_size = {self.__default_font_size}")
+-        # Dictionnaire des catégories :
+-        # log.debug("XMLReader.init : Création des dictionnaires self.categories, self.__modification_datetimes, self.__prerequisites et self.__categorizables")
+-        # self.categories = self.categories or {}
+         self.categories = dict()
+         # Dictionnaire des dates&heures de modification :
+         self.__modification_datetimes = dict()
+@@ -835,244 +828,23 @@ class XMLReader(object):  # nouvelle classe
+         # Vérification de self.__fd :
+         # content = self.__fd.read()
+         # if not self.__fd.getvalue().strip():
+-        if not isinstance(
+-            self.__fd,
+-            (
+-                io.StringIO,  # Tests ou debug
+-                io.BytesIO,  # Tests unitaires, trop restrictif !
+-                io.BufferedReader,  # Lecture fichier réel. Il faut accepter les 3 !
+-                io.TextIOWrapper,
+-                # gzip.GzipFile,
+-            ),
+-        ):  # Et si TextIOWrapper ?
+-            # if isinstance(self.__fd, (io.StringIO, io.BytesIO, io.TextIOWrapper)):  # ?
+-            # if isinstance(self.__fd, (io.BytesIO)):
+-            # wx.LogError(f"XMLReader.read : Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO ou io.BytesIO.")
+-            log.error(
+-                f"XMLReader.read : Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO ou io.BytesIO."
+-            )
+-            raise TypeError(
+-                f"Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO, io.BytesIO, io.BufferedReader ou io.TextIOWrapper."
+-            )
+-
+-            # REMPLACER CE BLOC :
+-            # # Vérifier plutôt l'interface. L'important est d'avoir read().
+-            # if not hasattr(self.__fd, "read"):
+-            #     raise TypeError(
+-            #         f"Objet fichier invalide : {type(self.__fd)}. "
+-            #         "Un objet possédant une méthode read() est attendu."
+-            #     )
+-            #
+-            # if self.__fd.readable():
+-            #     contenu = (
+-            #         self.__fd.read().strip()
+-            #     )  # io.BufferedIOBase.read() renvoie des bytes ! Lis tout le fichier.
+-            #     # wx.LogDebug(f"XMLReader.read : contenu = {contenu}")
+-            #     log.debug(f"XMLReader.read : contenu = {contenu}")
+-            #     if not contenu:
+-            #         # wx.LogInfo("XMLReader.read : Fichier XML vide.")
+-            #         log.info("XMLReader.read : Fichier XML vide.")
+-            #         # raise ValueError("Fichier XML vide, impossible de le charger.")
+-            #     self.__fd.seek(0)  # Remettre le pointeur du fichier au début
+-            #     # mais cela peut casser certains wrappers (gzip par exemple)
+-            # if (
+-            #     not self.__fd.getvalue().strip()
+-            # ):  # !!! Ne fonctionne que pour StringIO et BytesIO !!!
+-            #     # Les vrais fichiers n'ont pas getvalue().
+-            # PAR :
+-            # Vérifie si le fichier XML est vide
+-        if self._check_empty_stream():
+-            # print("XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides.")
+-            # wx.LogDebug("XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides.")
+-            log.debug(
+-                "XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides."
+-            )
+-            return (
+-                [],
+-                [],
+-                [],
+-                None,
+-                {},
+-                None,
+-            )  # Retourne des listes et objets vides
+-
+-        # if isinstance(content, bytes):
+-        #     content = content.decode('utf-8', errors='replace')  # Décode en UTF-8, remplace les erreurs
+-        #     # Recherche et suppression des lignes brisées (méthode à adapter si nécessaire)
+-        #     content = content.replace("><spds><sources><TaskCoach-\n", "")
+-
+-        # 1. Vérifie et corrige les sauts de ligne incorrects dans le fichier (spécifique à la version 24).
+-        # print("XMLReader.read : 1.Vérifie les sauts de ligne incorrects")
+-        # ATTENTION : Ne JAMAIS réutiliser un reader
+         unique_fd = self.__fd
+-        # self.__fd.seek(0)
+         unique_fd.seek(0)
+-        if self.__has_broken_lines():
+-            self.__fix_broken_lines()
+-            unique_fd = self.__fd
+-        # print("XMLReader.read : Sauts de ligne corrigés")
+-
+-        # Lire la première ligne du fichier pour récupérer l'instruction de traitement
+-        # self.__fd.seek(0)  # Revenir au début du fichier
+-        unique_fd.seek(0)  # Revenir au début du fichier
+-        # first_line = (
+-        #     self.__fd.readline().strip()
+-        # )  # Ici, first_line peut être str ou bytes. Si c'est str, re.search avec un pattern bytes (rb'...') va échouer ou lever une erreur.
+-        # plus robuste, lire un bloc de bytes suffisant
+-        # (les deux PI tiennent facilement dans les 256 premiers octets) :
+-        # header = self.__fd.read(256)  # lit les 256 premiers octets
+-        header = unique_fd.read(256)  # lit les 256 premiers octets
+-        log.debug(f"XMLReader.read : taille du header : {header}.")
+-        # self.__fd.seek(0)  # remet au début pour le parsing
+-        unique_fd.seek(0)  # remet au début pour le parsing
+-        # print(f"XMLReader.read : Première ligne de self.__fd = {first_line}")
+-
+-        # Extraire la version du fichier si présente
+-        tskversion = 1  # Valeur par défaut
+-        # if isinstance(first_line, str):
+-        if isinstance(header, str):
+-            # match = re.search(r'tskversion=[\'"](\d+)[\'"]', first_line)
+-            match = re.search(r'tskversion=[\'"](\d+)[\'"]', header)
+-        else:
+-            # match = re.search(rb'tskversion=[\'"](\d+)[\'"]', first_line)
+-            match = re.search(rb'tskversion=[\'"](\d+)[\'"]', header)
+-        log.info(f"XMLReader.read : Récupère la version du fichier = {match}")
+-        if match:
+-            tskversion = int(match.group(1))
+-
+-        log.debug(
+-            # print(
+-            f"✅ XMLReader.read : tskversion du fichier lu extrait avant parsing = {tskversion}"
+-        )
+-        #
+-        # # 2. Crée une instance de `PIParser` pour analyser les instructions de traitement (PI) spécifiques à Task Coach.
+-        # # print("XMLReader.read : 2.Création d'une instance de PIParser.")
+-        parser = PIParser()  # Revenir à PIParser pour récupérer la tskversion
+-        # parser = ET.XMLParser()
+-        # Le PIParser est la seule façon fiable d'extraire la version
+-        # de l'instruction de traitement <?taskcoach ...?>.
+-        # Sans lui, la version extraite manuellement par re.search (lignes 898–904)
+-        # peut fonctionner, mais elle est la seule source — il faut s'assurer
+-        # qu'elle est bien affectée à self.__tskversion
+-        # avant l'appel à __parse_category_nodes.
+-        # En regardant le flux, c'est le cas (ligne 1005), donc ce point est secondaire.
+-        # 3. Analyse l'arbre XML du fichier à l'aide de `ET.parse` et de l'analyseur `PIParser`.
+-        # try:
+-        # self.__fd.seek(0)  # Remet le curseur au début du fichier
+-        unique_fd.seek(0)  # Remet le curseur au début du fichier
+-        # wx.LogDebug(f"XMLReader.read : Contenu du fichier lu:\n{self.__fd.read()}")  # Vérifie le contenu lu. Ne s'affiche pas dans les tests !
+-        # log.debug(f"XMLReader.read : DEBUG - Contenu du fichier lu:\n{self.__fd.read()}")  # Vérifie le contenu lu. Ne s'affiche pas dans les tests !
+-        # log.debug(
+-        #     f"XMLReader.read : Contenu du fichier :\n{self.__fd.read()}"
+-        # )  # Vérifie le contenu lu
+-        log.debug(
+-            # print(
+-            f"XMLReader.read : Contenu du fichier :\n{unique_fd.read()}"
+-        )  # Vérifie le contenu lu
+-        # self.__fd.seek(0)  # Reviens au début avant parsing
+-        unique_fd.seek(0)  # Reviens au début avant parsing
+-        # print(f"XMLReader.read : 3. Valeur du fichier lu : self.__fd.getvalue = {self.__fd.getvalue()}")
+-        # # tree = eTree.parse(self.__fd, parser)
+-        # tree = ET.parse(self.__fd, parser)
+-        # Avec lxml, ET.parse() préfère fortement un flux binaire.
+-        # Si self.__fd est un TextIOWrapper,
+-        # lxml peut mal interpréter ou ne pas voir les PI (Processing Instructions),
+-        # et peut même ne pas parser correctement les enfants directs de la racine.
+-        # Il faut s'assurer que le fichier est ouvert en mode binaire ('rb'),
+-        # ou wrapper le flux :
+-        # Garantir que lxml reçoit toujours du binaire,
+-        # quelle que soit la façon dont le fichier a été ouvert :
+-        # content = self.__fd.read()
+         content = unique_fd.read()
+         if isinstance(content, str):
+             content = content.encode("utf-8")
++        content = content.replace(b"><spds><sources><TaskCoach-\n",
++                                  b"><spds><sources><TaskCoach-")
++        parser = ET.XMLParser(resolve_entities=False, no_network=True)
+         tree = ET.parse(io.BytesIO(content), parser)
+-        # print(f"XMLReader.read : Résultat de l'analyse de l'arbre par le parseur: tree = {tree}")
+-        # tree n'est pas iterable, ni utilisable en soi, attendre d'avoir root.
+         root = tree.getroot()
+-        # root = ET.fromstring(content.encode('utf-8')) # Parse depuis une chaîne UTF-8 encodée
+-        # root = ET.fromstring(self.__fd.read().encode('utf-8'))  # Parse depuis une chaîne UTF-8 encodée
+-        log.debug(f"XMLReader.read : root = {root}")
+-        # print(f"XMLReader.read : root.tag = {root.tag}")
+-        # print(f"XMLReader.read : Dictionnaire d'attributs root.attrib = {root.attrib}")
+-        # print(f"ET.dump(root) = {ET.dump(root)}")
+-        # ET.dump(root)
+-        # print("Vérification :")
+-        # for child in root.iter():
+-        #     print(f"enfant direct : {child.tag}: {child.attrib}")
+-        #     for sub_child in child:
+-        #         print(f"sous-enfants de {child.tag}: {sub_child.tag} {sub_child.attrib}")
+-        #         print("!!! Si c'est comme le fichier, c'est OK !!!")
+-        #     else:
+-        #         print("Aucun autre enfants.")
+-
+-        # La lecture doit se faire en binaire, vous devrez probablement
+-        # lire le contenu binaire et le parser avec ET.fromstring() :
+-        # allChanges = dict()
+-        # xml_content = self.__fd.read()
+-        # if not xml_content:
+-        #   return allChanges  # Fichier vide, retourne un dictionnaire vide
+-        # root = ET.fromstring(xml_content)
+-        # for devNode in root.findall("device"):
+-        # # ... (reste de la logique de parsing) ...
+-        # return allChanges
+-
+-        # 4. Extrait la version du fichier de tâches à partir de l'instruction de traitement "taskcoach".
+-        # # Récupérer l'instruction de traitement à partir de `docinfo`
+-        # tskversion = 1  # Valeur par défaut
+-        # pis = tree.getroot().xpath("//processing-instruction()")   # AttributeError: 'xml.etree.ElementTree.Element' object has no attribute 'xpath'
+-        pis = root.xpath(
+-            "//processing-instruction()"
+-        )  # AttributeError: 'xml.etree.ElementTree.Element' object has no attribute 'xpath'
+-        # pis = tree.getroot().findall("//processing-instruction()")
+-        # print(f"pis = {pis}")
+-        # print(f"Valeur de tskversion avant affectation : {tskversion}")
+-        for pi in pis:
+-            # if pi.target == "taskcoach":
+-            if pi == "taskcoach":
+-                # tskversion = int(pi.attrib.get("tskversion"))
+-                try:
+-                    # print(f"pi.attrib.get('tskversion') = {pi.attrib.get("tskversion")}")
+-                    tskversion = int(
+-                        pi.attrib.get("tskversion", "1")
+-                    )  # Utiliser "1" si absent
+-                    log.info(f"pis récupère tskversion={tskversion}.")
+-                except ValueError:
+-                    log.error(
+-                        f"Erreur : tskversion invalide '{pi.attrib.get('tskversion')}', utilisation de la valeur par défaut 1."
+-                    )
+-                    tskversion = 1
+-                break  # Sortir après la première occurrence trouvée
+-        # if tree.docinfo.internalDTD:
+-        #     for pi in tree.docinfo.internalDTD.externalEntities():
+-        #         if pi.name == "taskcoach":
+-        #             try:
+-        #                 tskversion = int(pi.system_url.split("tskversion=")[-1])  # Extraire la version
+-        #             except ValueError:
+-        #                 print(
+-        #                     f"Erreur : tskversion invalide dans '{pi.system_url}', utilisation de la valeur par défaut 1.")
+-        #                 tskversion = 1
+-        #             break
+-        # parser.tskversion = root.attrib.get('tskversion')  # Récupère la version depuis l'attribut de la racine
+-        # if parser.tskversion is not None:
+-        #     try:
+-        #         parser.tskversion = int(parser.tskversion)
+-        #     except ValueError:
+-        #         parser.tskversion = 0  # Ou une autre valeur par défaut en cas d'erreur de conversion
+-        #     if parser.tskversion > meta.data.tskversion:
+-        #         raise XMLReaderTooNewException
+-        # else:
+-        #     parser.tskversion = 0  # Si l'attribut est absent
+-
+-        # Affectation à l'attribut de l'instance
+-        # self.__tskversion = parser.tskversion  # pylint: disable=W0201
+-        self.__tskversion = (
+-            tskversion  # Gemini utilise plutôt parser.tskversion !
+-        )
+-
+-        # print(f"XMLReader.read : Valeur de tskversion après affectation : {tskversion}, pas self.tskversion {parser.tskversion}!")
+-        # 5. Vérifie si la version du fichier est compatible avec la version de l'application Task Coach.
+-        # print(f"Version de l'application meta.data.tskversion = {meta.data.tskversion}")
++        if root.tag != "tasks" or tree.docinfo.doctype:
++            raise ValueError("Document Task Coach invalide")
++        instructions = tree.xpath('/processing-instruction("taskcoach")')
++        if len(instructions) > 1:
++            raise ValueError("Plusieurs versions Task Coach")
++        version = instructions[0].get("tskversion", "1") if instructions else "1"
++        self.__tskversion = int(version)
+         if self.__tskversion > meta.data.tskversion:
+             # Version number of task file is too high
+             # wx.LogError("XMLReader.read : Version du fichier supérieur à celle de taskcoach !!!")
+@@ -1192,10 +964,11 @@ class XMLReader(object):  # nouvelle classe
+             the_object.setModificationDateTime(modification_datetime)
+ 
+         # changesName = self.__fd.name + ".delta"
+-        changesName = f"{unique_fd.name}.delta"
++        name = getattr(unique_fd, "name", None)
++        changesName = f"{name}.delta"
+         # print(f"XMLReader.read : Création du nom de fichier changesName = {changesName}")
+         # Si le chemin du fichier changesName existe, l'ouvrir en mode lecture :
+-        if os.path.exists(changesName):
++        if name and os.path.exists(changesName):
+             # file -> open ?
+             # changes = ChangesXMLReader(
+             #     open(self.__fd.name + ".delta", "r")
+@@ -2741,7 +2514,7 @@ class XMLReader(object):  # nouvelle classe
+                 exc_info=True,
+             )
+             self.__current_path.pop()
+-            return None
++            raise
+ 
+         log.debug(
+             f"DEBUG category ids : "
+@@ -3397,7 +3170,7 @@ class XMLReader(object):  # nouvelle classe
+             **kwargs
+         )  # ✅ Créer l'objet Note AVANT d'ajouter les enfants
+         for att in theNote.attachments():
+-            print(
++            log.debug(
+                 "ATTACHMENT %s, parent = %s",
+                 att,
+                 att.parent() if hasattr(att, "parent") else "NO PARENT",
+@@ -3536,7 +3309,7 @@ class XMLReader(object):  # nouvelle classe
+         """
+         # Construit le chemin vers le répertoire des pièces jointes en se basant sur le nom du fichier de tâches.
+         path, name = os.path.split(
+-            os.path.abspath(self.__fd.name)
++            os.path.abspath(getattr(self.__fd, "name", "memory.tsk"))
+         )  # pylint: disable=E1103
+         name = os.path.splitext(name)[0]
+         # attdir = os.path.normpath(os.path.join(path, name + "_attachments"))
+@@ -3746,7 +3519,7 @@ class XMLReader(object):  # nouvelle classe
+         # que le fichier temporaire soit supprimé après utilisation.
+         if self.__tskversion <= 22:
+             path, name = os.path.split(
+-                os.path.abspath(self.__fd.name)
++                os.path.abspath(getattr(self.__fd, "name", "memory.tsk"))
+             )  # pylint: disable=E1103
+             name, ext = os.path.splitext(name)
+             # attdir = os.path.normpath(
+@@ -3848,22 +3621,10 @@ class XMLReader(object):  # nouvelle classe
+         #     if text.endswith("\n"):
+         #         text = text[:-1]
+         # Nettoyage standard des espaces et retours ligne
+-        return (
+-            text.strip()
+-        )  # Supprime \n, espaces, tabulations en début et fin
+-        # Point important (architecture)
+-        #
+-        # Le champ __tskversion >= 24 dans ton code n’est probablement plus utile ici.
+-        #
+-        # 👉 Si tu gardes une condition de version, elle doit être justifiée par :
+-        #
+-        # compatibilité legacy XML
+-        # ou formats historiques différents
+-        #
+-        # Mais pas pour du simple trimming, sinon tu risques :
+-        #
+-        # des divergences de parsing selon versions
+-        # des bugs difficiles à reproduire
++        # flatten() encadre le texte d’un seul saut de ligne de chaque côté.
++        if self.__tskversion >= 24 and text.startswith("\n") and text.endswith("\n"):
++            return text[1:-1]
++        return text
+ 
+     @classmethod
+     def __parse_int_attribute(cls, node, attribute_name, default_value=0):
+@@ -4111,37 +3872,15 @@ class ChangesXMLReader(object):
+         # Création d'un dictionnaire de tous les changements à renvoyer :
+         allChanges = dict()
+         # Création du lecteur de fd :
+-        xml_content = self.__fd.read()
+-        if isinstance(xml_content, bytes):
+-            xml_content = xml_content.decode("utf-8", errors="replace")
+-        if not xml_content.strip():
+-            return allChanges  # Fichier vide, retourne un dictionnaire vide
+-        try:
+-            root = ET.fromstring(xml_content.encode("utf-8"))
+-            for devNode in root.findall("device"):
+-                id_ = devNode.attrib["guid"]
+-                mon = ChangeMonitor(id_)
+-                for objNode in devNode.findall("obj"):
+-                    if objNode.text:
+-                        changes = set(objNode.text.split(","))
+-                    else:
+-                        changes = set()
+-                    mon.setChanges(objNode.attrib["id"], changes)
+-                allChanges[id_] = mon
+-        # except ET.XMLSyntaxError:
+-        except SyntaxError:
+-            log.error(
+-                f"ChangesXMLReader.read : Fichier de changements delta corrompu ou vide: {self.__fd.name}"
+-            )
+-            return allChanges
+-        except Exception as e:
+-            log.exception(
+-                f"ChangesXMLReader.read : Erreur inattendue lors de la lecture du fichier delta '{self.__fd.name}': {e}"
+-            )
+-            return allChanges
+-        log.debug(
+-            f"ChangeXMLReader.read : retourne tout les changements du fichier {self.__fd} : {allChanges}."
+-        )
++        root = ET.fromstring(self.__fd.read(), ET.XMLParser(resolve_entities=False))
++        if root.tag != "changes":
++            raise ValueError("Fichier delta invalide")
++        for device in root.findall("device"):
++            key = device.attrib["guid"]
++            monitor = ChangeMonitor(key)
++            for obj in device.findall("obj"):
++                monitor.setChanges(obj.attrib["id"], set(filter(None, (obj.text or "").split(","))))
++            allChanges[key] = monitor
+         return allChanges
+ 
+ 
+diff --git a/taskcoach/taskcoachlib/persistence/xml/writer.py b/taskcoach/taskcoachlib/persistence/xml/writer.py
+index ce1f629..d88f304 100644
+--- a/taskcoach/taskcoachlib/persistence/xml/writer.py
++++ b/taskcoach/taskcoachlib/persistence/xml/writer.py
+@@ -308,81 +308,15 @@ class PIElementTree(eTree.ElementTree):
+         Returns :
+             None
+         """
+-        # Mais il est inutile d'ajouter **kwargs deux fois !
+-        if encoding is None:
+-            encoding = "utf-8"
+-        # Check if file is in binary mode or text mode
+-        # Default to binary if mode cannot be determined (for wrapped file objects)
+-        # is_binary = not (hasattr(file, "mode") and "b" not in file.mode)
+-        # Ancienne logique :
+-        # not (hasattr(file, "mode") and "b" not in file.mode)
+-        # → Considère StringIO comme binaire (car hasattr(file, "mode") est False).
+-        is_binary = hasattr(file, "mode") and "b" in file.mode
+-        # Nouvelle logique :
+-        # hasattr(file, "mode") and "b" in file.mode
+-        # → StringIO n'a pas de mode → is_binary = False (mode texte par défaut).
+-        # → BytesIO a un mode contenant "b" → is_binary = True.
+-        # Mode texte par défaut :
+-        # Si le flux n'a pas d'attribut mode (comme StringIO), il est traité comme texte.
+-        # Si le flux a un mode contenant "b" (comme BytesIO), il est traité comme binaire.
+-        if sys.version_info >= (2, 7):
+-            # file.write(f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(encoding), )
+-            # # file.write(f"<?xml version='1.0' encoding='{encoding}'?>\n")
+-            # # content = f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(encoding)
+-            # # file.write(content.decode(encoding))
+-            # # file.write((self.__pi + "\n").encode(encoding), )
+-            # # file.write(f"{self.__pi}\n")
+-            # file.write(f"{self.__pi}\n".encode(encoding), )
+-            # # content = (self.__pi + "\n").encode(encoding)
+-            # # file.write(content.decode(encoding))
+-            # Write XML declaration and processing instruction
+-            if is_binary:
+-                # Binary mode: write bytes
+-                try:
+-                    log.debug(
+-                        "PIElementTree.write : Essaie d'écrire l'instruction de traitement du fichier."
+-                    )
+-                    file.write(
+-                        f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(
+-                            encoding
+-                        )
+-                    )
+-                    file.write(f"{self.__pi}\n".encode(encoding))
+-                    kwargs["xml_declaration"] = False
+-                    eTree.ElementTree.write(
+-                        self, file, encoding, *args, **kwargs
+-                    )
+-                except UnicodeEncodeError as e:
+-                    log.exception(
+-                        f"PIElementTree.write : Erreur en écrivant l'instruction de traitement : {e}"
+-                    )
+-                    file.write(
+-                        f"<?xml version='1.0' encoding='utf-8'?>\n".encode(
+-                            "utf-8", errors="replace"
+-                        )
+-                    )
+-                    file.write(
+-                        f"{self.__pi}\n".encode("utf-8", errors="replace")
+-                    )
+-            else:
+-                # ✅ Écrire TOUT en mode texte (strings)
+-                # Text mode: write strings
+-                file.write('<?xml version="1.0" encoding="%s"?>\n' % encoding)
+-                file.write(self.__pi + "\n")
+-                # Désactiver la déclaration XML automatique de ElementTree
+-                kwargs["xml_declaration"] = False
+-                # Use 'unicode' encoding to write strings instead of bytes
+-                # ✅ Forcer ElementTree à écrire en mode texte avec "unicode"
+-                # ET.ElementTree.write(self, file, "unicode", *args, **kwargs)
+-                eTree.ElementTree.write(self, file, "unicode", *args, **kwargs)
+-
+-        #     kwargs["xml_declaration"] = False
+-        # eTree.ElementTree.write(self, file, encoding=encoding, *args, **kwargs)
+-        # # eTree.ElementTree.write(self, file, encoding="unicode", *args, **kwargs)
+-        # if isinstance(file, io.BytesIO):
+-        #     eTree.ElementTree.write(self, file, encoding="utf-8", *args, **kwargs)
+-        # else:
+-        #     eTree.ElementTree.write(self, file, encoding="unicode", *args, **kwargs)
++        encoding = encoding or "utf-8"
++        header = f'<?xml version="1.0" encoding="{encoding}"?>\n{self.__pi}\n'
++        body = eTree.tostring(self.getroot(), encoding="unicode", method=method,
++                              default_namespace=default_namespace,
++                              short_empty_elements=short_empty_elements)
++        data = header + body
++        encoded = data.encode(encoding)
++        eTree.fromstring(encoded)  # Refuser tout XML illisible avant publication.
++        file.write(data if isinstance(file, io.TextIOBase) else encoded)
+ 
+ 
+ def sortedById(objects):
+@@ -466,7 +400,7 @@ class XMLWriter(object):
+             Un fichier XML structuré contenant les tâches, catégories, notes, configuration SyncML et GUID, formaté de manière lisible.
+ 
+         """
+-        print(
++        log.debug(
+             f"XMLWriter.write : Lancé pour self={self} avec taskList={taskList}, categoryContainer={categoryContainer}, noteContainer={noteContainer}, syncMLConfig={syncMLConfig} et guid={guid}."
+         )
+         # Modifiez la méthode d’écriture pour s’assurer que
+@@ -527,7 +461,7 @@ class XMLWriter(object):
+ 
+         # Création de root l'élément de base XML avec le nom <tasks>.
+         root = eTree.Element("tasks")
+-        print(f"XMLWriter.write : Création de l'élément root = {root}.")
++        log.debug(f"XMLWriter.write : Création de l'élément root = {root}.")
+ 
+         # Sécurité au cas où rootItems() renvoie None
+         rootTasks = taskList.rootItems() or []
+@@ -546,12 +480,12 @@ class XMLWriter(object):
+         # Calculer ici les notes déjà incluses dans les tâches/catégories afin
+         # que taskNode puisse les écrire comme enfants des <task> si nécessaire.
+         ownedNotes = self.notesOwnedByNoteOwners(taskList, categoryContainer)
+-        print(
++        log.debug(
+             f"XMLWriter.write : récupère les notes déjà incluses dans les tâches/catégories : ownedNotes = {ownedNotes}."
+         )
+ 
+         for rootTask in sortedById(rootTasks):
+-            print(
++            log.debug(
+                 f"XMLWriter.write : Traitement de rootTasks trié {rootTask} avec id {rootTask.id()}."
+             )
+             # # Créer des attrinuts, les dictionnaires rootTask contenant les attributs de l'élément noeud "task" dans l'élément parent root.
+@@ -686,7 +620,7 @@ class XMLWriter(object):
+         # Il manque la déclaration XML, mais elle est écrite dans PIElementTree.write() et ne doit pas être ajoutée ici
+ 
+         # log.debug(f"XMLWriter.write : Après flatten, root = {root}")
+-        print(f"XMLWriter.write : Après flatten, root = {root}")
++        log.debug(f"XMLWriter.write : Après flatten, root = {root}")
+         # tree = eTree.ElementTree(root)
+         # log.debug(f"XMLWriter.write : tree = {tree}")
+         # print(f"XMLWriter.write : tree = {tree}")
+@@ -730,7 +664,7 @@ class XMLWriter(object):
+         # for noteOwners in collectionOfNoteOwners:
+         #     for noteOwner in noteOwners:
+         #         notes.extend(noteOwner.notes(recursive=True))
+-        print(
++        log.debug(
+             f"DEBUG: notesOwnedByNoteOwners called with collectionOfNoteOwners: {collectionOfNoteOwners}"
+         )
+         for (
+@@ -746,15 +680,15 @@ class XMLWriter(object):
+             ):  # Assuming TaskList and CategoryList are iterable and yield Task/Category objects
+                 if hasattr(item, "notes") and callable(item.notes):
+                     owner_notes = item.notes(recursive=True)
+-                    print(
++                    log.debug(
+                         f"DEBUG: item {item} (id: {item.id()}) returned notes: {owner_notes}"
+                     )
+                     notes.extend(owner_notes)
+                 else:
+-                    print(
++                    log.debug(
+                         f"DEBUG: item {item} does not have a callable 'notes' method."
+                     )
+-        print(f"DEBUG: notesOwnedByNoteOwners returning total notes: {notes}")
++        log.debug(f"DEBUG: notesOwnedByNoteOwners returning total notes: {notes}")
+         return notes
+ 
+     # def taskNode(self, parentNode, task):  # pylint: disable=W0621
+@@ -776,7 +710,7 @@ class XMLWriter(object):
+ 
+         """
+         # S'assurer que les notes sont correctement ajoutées en tant qu'enfants de l'élément <task>.
+-        print(
++        log.debug(
+             f"XMLWriter.taskNode : Appelé avec self={self}, parentNode={parentNode}, task={task}."
+         )
+         # vous avez déjà un nettoyage à la fin, mais il est préférable de s'assurer
+@@ -806,7 +740,7 @@ class XMLWriter(object):
+         )  # This already appends to parentNode
+         # node.attrib["id"] = str(task.id())
+         node.attrib["status"] = str(task.getStatus())
+-        print(f"XMLWriter.taskNode : a récupéré status = {task.getStatus()}")
++        log.debug(f"XMLWriter.taskNode : a récupéré status = {task.getStatus()}")
+         if task.plannedStartDateTime() != maxDateTime:
+             node.attrib["plannedstartdate"] = str(task.plannedStartDateTime())
+         if task.dueDateTime() != maxDateTime:
+@@ -1129,7 +1063,7 @@ class XMLWriter(object):
+             xml.etree.ElementTree.Element:
+                 Nœud XML représentant la note.
+         """
+-        print(f"XMLWriter.noteNode : Appelé pour note={note}.")
++        log.debug(f"XMLWriter.noteNode : Appelé pour note={note}.")
+ 
+         # # # Usine locale pour aiguiller les enfants de la note
+         # # def noteChildFactory(node, child, *args):
+@@ -1193,7 +1127,7 @@ class XMLWriter(object):
+         # # # La solution la plus propre et standard dans TaskCoach pour noteNode est de créer le nœud de base, puis de forcer l'écriture de ses pièces jointes sur son propre nœud
+         # # # On crée le nœud de la note attaché au parentNode (la tâche ou la racine)
+         # # node = self.__baseNode(parentNode, note, "note")
+-        print(f"XMLWriter.noteNode : crée le noeud de base {node}.")
++        log.debug(f"XMLWriter.noteNode : crée le noeud de base {node}.")
+         # # Ajout au parent AVANT traitement des enfants (important pour la stabilité)
+         # parentNode.append(node)  # NON, cela est déjà fait par baseCompositeNode
+         # # On écrit ses attributs
+@@ -1219,13 +1153,13 @@ class XMLWriter(object):
+         # On les ajoute explicitement ICI, attachées au 'node' de la note qui vient d'être créé.
+         # CORRECTION : On traite explicitement les pièces jointes de la note,
+         # car elles ne sont pas incluses dans note.children() !
+-        print(
++        log.debug(
+             f"XMLWriter.noteNode : NOTE {note} : attachments={note.attachments()}"
+         )
+         # Parcourt les pièces jointes directement associées à la note.
+         # Écrit explicitement les pièces jointes (attachments) de la note.
+         for attachment in sortedById(note.attachments()):
+-            print(
++            log.debug(
+                 f"XMLWriter.noteNode : crée le noeud de pièce jointe {attachment} sous note."
+             )
+             # Sérialise la pièce jointe dans le nœud XML de la note.
+@@ -1237,7 +1171,7 @@ class XMLWriter(object):
+         # if hasattr(note, "notes"):
+         #     for subNote in sortedById(note.notes()):
+         #         self.noteNode(node, subNote)
+-        print(f"XMLWriter.noteNode : retourne node {node}.")
++        log.debug(f"XMLWriter.noteNode : retourne node {node}.")
+         # Retourne le nœud XML créé complètement construit.
+         return node
+         # Si vous devez absolument utiliser baseCompositeNode
+@@ -1281,7 +1215,7 @@ class XMLWriter(object):
+                              et les dates de création, de modification, le sujet et la description.
+ 
+         """
+-        print(
++        log.debug(
+             f"XMLWriter.__baseNode : appelé avec parentNode={parentNode}, item={item}, nodeName={nodeName}."
+         )
+         # attrs = {}
+@@ -1368,7 +1302,7 @@ class XMLWriter(object):
+     ):
+         """Identique à baseNode, mais crée également des nœuds enfants au moyen de
+         childNodeFactory."""
+-        print(
++        log.debug(
+             f"XMLWriter.baseCompositeNode : appelé avec parentNode={parentNode}, item={item}, nodeName={nodeName}, childNodeFactory={childNodeFactory} et childNodeFactoryArgs={childNodeFactoryArgs}"
+         )
+         # node = self.__baseNode(parentNode, item, nodeName)
+@@ -1392,7 +1326,7 @@ class XMLWriter(object):
+             )
+         # Appelle taskNode/noteNode pour chaque enfant !
+         for child in sortedById(item.children()):
+-            print(
++            log.debug(
+                 f"XMLWriter.baseCompositeNode : Création du noeud composite pour l'enfant {child} dans node={node} avec childNodeFactoryArgs={childNodeFactoryArgs}."
+             )
+             childNodeFactory(
+@@ -1471,13 +1405,13 @@ class XMLWriter(object):
+             None
+         """
+         for name, value in cfg.properties():
+-            print(
++            log.debug(
+                 f"XMLWriter.__syncMLNode : Ajout de la propriété SyncML {name} avec valeur {value} au nœud {node.tag}."
+             )
+             eTree.SubElement(node, "property", dict(name=name)).text = value
+ 
+         for childCfg in cfg.children():
+-            print(
++            log.debug(
+                 f"XMLWriter.__syncMLNode : Traitement de l'enfant SyncML {childCfg.name} du nœud {node.tag}."
+             )
+             child = eTree.SubElement(node, childCfg.name)
+@@ -1570,86 +1504,8 @@ class ChangesXMLWriter(object):
+                         )
+                         # pass
+ 
+-        tree = eTree.ElementTree(root)
+-        # # tree.write(self.__fd)
+-        # # tree.write(self.__fd, encoding="unicode")  # Sauf que ce n'est pas de l'unicode mais de l'utf-8 !
+-        # # tree.write(self.__fd, encoding="utf-8")
+-        log.info(
+-            f"ChangesXMLWriter.write : Écriture du fichier {self.__fd.name}."
+-        )
+-        # tree.write(self.__fd)  # Essayer avec tostring !
+-        # log.debug(f"ChangesXMLWriter.write : DEBUG - Contenu du fichier écrit:\n{self.__fd.getvalue()}")
+-        # tree_as_bytes = eTree.tostring(root, encoding="utf-8")
+-        # xml_bytes = eTree.tostring(tree.getroot(), encoding='utf-8', xml_declaration=False)
+-        # tree_str = eTree.tostring(tree.getroot(), encoding='utf-8', xml_declaration=False).decode('utf-8')
+-        tree_str = eTree.tostring(
+-            tree.getroot(), encoding="utf-8", xml_declaration=False
+-        )
+-        # self.__fd.write(tree_as_bytes)
+-        # self.__fd.write(xml_bytes)
+-        # self.__fd.write(tree_str)
+-        # # Il est nécessaire d'encoder la chaîne tree_str en bytes avant de l'écrire dans le fichier
+-        # self.__fd.write(tree_str.encode('utf-8'))
+-        # # L'erreur AttributeError: 'bytes' object has no attribute 'encode'. Did you mean: 'decode'? indique que vous essayez d'encoder un objet qui est déjà de type bytes. Cela se produit à la ligne 813 du fichier persistence/xml/writer.py 1 2.
+-        # # Cela suggère que tree_str est de type bytes au lieu de str à ce moment-là.
+-        # Cependant, cette modification pourrait ne pas être suffisante, car elle ne prend pas en compte le mode d'ouverture du fichier (self.__fd).
+-        # if isinstance(self.__fd, io.TextIOWrapper):
+-        #     # tree_str = tree_str.decode('utf-8')
+-        #     # self.__fd.write(tree_str)
+-        #     # Cette modification décode tree_str en utilisant l'encodage UTF-8 seulement si self.__fd est un fichier texte.
+-        #     self.__fd.write(tree_str.decode("utf-8"))
+-        # else:
+-        #     self.__fd.write(tree_str)
+-        # Cette modification vérifie si le fichier a été ouvert en mode texte ou binaire. Si c'est un fichier texte, alors on décode tree_str avant d'écrire. Sinon, on écrit directement les bytes.
+-        # De plus, il est important de vérifier le mode d'ouverture du fichier dans taskfile.py. Il faut s'assurer que les fichiers .delta sont ouverts en mode texte ("w") avec l'encodage UTF-8 lors de l'écriture des changements.
+-        try:
+-            # Essayer d'écrire des bytes directement (cas binaire)
+-            self.__fd.write(tree_str)  # Plante ici !
+-        # except TypeError:
+-        #     # Si ça échoue (attendu str, reçu bytes), alors décoder et écrire
+-        #     self.__fd.write(tree_str.decode("utf-8"))
+-        except Exception as e:
+-            # On logue l'erreur réelle 'e' pour comprendre pourquoi l'écriture a échoué
+-            log.error(
+-                f"ChangesXMLWriter.write : Erreur lors de la sérialisation/écriture : {e}"
+-            )
+-
+-        log.info(
+-            f"ChangesXMLWriter.write : Tentative de lecture du fichier {self.__fd.name} :"
+-        )
+-        if hasattr(self.__fd, "getvalue"):  # StringIO ou BytesIO
+-            log.debug(
+-                f"ChangesXMLWriter.write : Contenu du fichier écrit valeurs:\n{self.__fd.getvalue()}"
+-            )
+-        # else:  # Fichier ouvert en mode écriture
+-        # elif "r" in self.__fd.mode or "+" in self.__fd.mode:  # Si le fichier supporte la lecture
+-        elif hasattr(self.__fd, "mode") and (
+-            "r" in self.__fd.mode or "+" in self.__fd.mode
+-        ):  # Si le fichier supporte la lecture
+-            # AttributeError: 'SafeWriteFile' object has no attribute 'mode'
+-            self.__fd.seek(0)  # Repositionne le curseur au début
+-            log.debug(
+-                f"ChangesXMLWriter.write : Contenu du fichier écrit:\n{self.__fd.read()}"
+-            )
+-            self.__fd.seek(0)  # Remet le curseur au début du fichier
+-        # Au lieu de tester si le fichier est lisible (ce qui échoue en mode 'w'),
+-        # on vérifie juste s'il est ouvert.
+-        elif not hasattr(self.__fd, "write"):
+-            log.error(
+-                f"ChangesXMLWriter.write : Le descripteur n'est pas prêt pour l'écriture."
+-            )
+-            return
+-        # Supprimez ou commentez la vérification qui déclenche le Warning :
+-        # if not self.__fd.readable(): <--- C'est ça qui pose problème
+-        else:
+-            # log.warning(
+-            #     f"ChangesXMLWriter.write : ⚠️ Impossible de lire {self.__fd.name}, mode : {self.__fd.mode}"
+-            # )
+-            fd_name = getattr(self.__fd, "name", "Unknown")
+-            fd_mode = getattr(self.__fd, "mode", "Unknown")
+-            log.warning(
+-                f"ChangesXMLWriter.write : ⚠️ Impossible de lire {fd_name}, mode : {fd_mode}"
+-            )
++        data = eTree.tostring(root, encoding="utf-8")
++        self.__fd.write(data.decode() if isinstance(self.__fd, io.TextIOBase) else data)
+ 
+ 
+ class TemplateXMLWriter(XMLWriter):
+diff --git a/taskcoach/taskcoachlib/thirdparty/deltaTime.py b/taskcoach/taskcoachlib/thirdparty/deltaTime.py
+index caac7b1..fbee09b 100644
+--- a/taskcoach/taskcoachlib/thirdparty/deltaTime.py
++++ b/taskcoach/taskcoachlib/thirdparty/deltaTime.py
+@@ -87,13 +87,16 @@ def convertToDay(toks):
+ def convertToAbsTime(toks):
+     now = datetime.now()
+     if "dayRef" in toks:
+-        day = toks.dayRef.absTime
++        day = toks.dayRef.absTime or toks.absTime
+         day = datetime(day.year, day.month, day.day)
+     else:
+         day = datetime(now.year, now.month, now.day)
+     if "timeOfDay" in toks:
+         # if isinstance(toks.timeOfDay, basestring):
+-        if isinstance(toks.timeOfDay, str):
++        value = toks.timeOfDay
++        if not isinstance(value, str) and not toks.timeparts:
++            value = value[0]
++        if isinstance(value, str):
+             timeOfDay = {
+                 "now": timedelta(
+                     0,
+@@ -102,7 +105,7 @@ def convertToAbsTime(toks):
+                 ),
+                 "noon": timedelta(0, 0, 0, 0, 0, 12),
+                 "midnight": timedelta(),
+-            }[toks.timeOfDay]
++            }[value]
+         else:
+             hhmmss = toks.timeparts
+             if hhmmss.miltime:
+@@ -114,7 +117,7 @@ def convertToAbsTime(toks):
+                     mm = 0
+                 if not ss:
+                     ss = 0
+-                if toks.timeOfDay.ampm == "pm":
++                if hhmmss.ampm == "pm":
+                     hh += 12
+             timeOfDay = timedelta(0, (hh * 60 + mm) * 60 + ss, 0)
+     else:
+diff --git a/taskcoach/test_xml_integrity.py b/taskcoach/test_xml_integrity.py
+new file mode 100644
+index 0000000..4242175
+--- /dev/null
++++ b/taskcoach/test_xml_integrity.py
+@@ -0,0 +1,264 @@
++"""Depuis taskcoach/ lancer python test_xml_integrity.py -v."""
++import io
++import os
++import tempfile
++import unittest
++from pathlib import Path
++from unittest.mock import patch, Mock
++from xml.etree import ElementTree as ET
++
++from taskcoachlib import persistence as p, config
++from taskcoachlib.domain import task, category, note, effort, date, attachment
++
++
++class Integrity(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        task.Task.settings = config.Settings(load=False)
++
++    def setUp(self):
++        tmp = tempfile.TemporaryDirectory()
++        self.addCleanup(tmp.cleanup)
++        self.path = Path(tmp.name) / "été.tsk"
++        self.other = self.path.with_name("autre.tsk")
++        self.enterContext(patch.object(p.taskfile, "TaskCoachFilesystemPollerNotifier"))
++        self.f = p.LockedTaskFile(poll=True)
++        self.t = task.Task(subject="Été & <Lune> 🌙", description="  a\nb  ")
++        self.f.tasks().append(self.t)
++
++    def save(self):
++        self.f.saveas(str(self.path))
++        self.assertFalse(self.f.needSave())
++
++    def test_roundtrip(self):
++        child = task.Task(subject="Enfant", priority=7)
++        self.t.addChild(child)
++        self.t.addNote(note.Note(subject="Note liée"))
++        self.f.notes().append(note.Note(subject="Indépendante"))
++        cat = category.Category(subject="Catégorie")
++        self.f.categories().append(cat)
++        self.t.addCategory(cat)
++        cat.addCategorizable(self.t)
++        self.t.addAttachment(attachment.FileAttachment("test.pdf"))
++        e = effort.Effort(self.t, start=date.DateTime(2026,1,1,10), stop=date.DateTime(2026,1,1,11))
++        self.t.addEffort(e)
++        guid = self.f.guid()
++        self.save()
++        for i in range(2):
++            self.f.close()
++            self.f.load(str(self.path))
++            self.assertFalse(self.f.needSave())
++            self.assertEqual(guid, self.f.guid())
++            root, = self.f.tasks().rootItems()
++            self.assertEqual(self.t.id(), root.id())
++            self.assertEqual(self.t.subject(), root.subject())
++            self.assertEqual(self.t.description(), root.description())
++            self.assertEqual(7, root.children()[0].priority())
++            self.assertEqual(["Note liée"], [n.subject() for n in root.notes()])
++            self.assertEqual(["Indépendante"], [n.subject() for n in self.f.notes()])
++            self.assertEqual([cat.id()], [c.id() for c in root.categories()])
++            self.assertEqual(["test.pdf"], [a.location() for a in root.attachments()])
++            self.assertEqual([e.getStart()], [x.getStart() for x in root.efforts()])
++            self.f.save()
++
++    def test_last_deleted(self):
++        self.save()
++        self.f.tasks().remove(self.t)
++        self.assertTrue(self.f.needSave())
++        self.f.save()
++        self.assertIsNone(ET.parse(self.path).find("task"))
++        self.assertIsNotNone(ET.parse(str(self.path)+".bak").find("task"))
++
++    def test_update(self):
++        self.save()
++        self.t.setSubject("Révisé")
++        self.assertTrue(self.f.needSave())
++        self.f.save()
++        self.assertEqual("Révisé", ET.parse(self.path).find("task").get("subject"))
++
++    def test_failure(self):
++        self.save()
++        original = self.path.read_bytes()
++        self.t.setSubject("Non sauvegardé")
++        for target in [p.XMLWriter, p.ChangesXMLWriter]:
++            with patch.object(target,"write",side_effect=OSError("disque plein")), patch.object(p.taskfile.pub,"sendMessage") as pub:
++                with self.assertRaises(OSError):
++                    self.f.save()
++                self.assertNotIn("taskfile.justSaved", [c.args[0] for c in pub.call_args_list])
++            self.assertTrue(self.f.needSave())
++            self.assertFalse(self.f.is_locked_by_me())
++            self.assertEqual(original, self.path.read_bytes())
++        self.f.save()
++        self.assertFalse(self.f.needSave())
++
++    def test_saveas_failure(self):
++        self.save()
++        self.other.write_bytes(b"original")
++        for func in ["fsync","replace"]:
++            with patch.object(os,func,side_effect=OSError("erreur")):
++                with self.assertRaises(OSError):
++                    self.f.saveas(str(self.other))
++            self.assertEqual(b"original", self.other.read_bytes())
++            self.assertEqual(str(self.path), self.f.filename())
++
++    def test_abort(self):
++        self.path.write_bytes(b"original")
++        with self.assertRaises(RuntimeError):
++            with p.taskfile.SafeWriteFile(self.path) as stream:
++                stream.write(b"<tasks>")
++                raise RuntimeError
++        self.assertEqual(b"original", self.path.read_bytes())
++        self.assertEqual([self.path], list(self.path.parent.iterdir()))
++
++    def test_conflict(self):
++        self.save()
++        self.path.write_bytes(b"externe")
++        with self.assertRaises(OSError):
++            self.f.save()
++        self.assertEqual(b"externe", self.path.read_bytes())
++
++    def test_bad_input(self):
++        self.save()
++        self.t.setSubject("modifié")
++        for data in [b"", b"<tasks>", b"<other/>", b" "*320+b'<?taskcoach tskversion="999"?><tasks/>',
++                     b'<?taskcoach tskversion="38"?><tasks><task id="X"/><task id="X"/></tasks>']:
++            with self.subTest(data=data):
++                self.other.write_bytes(data)
++                with self.assertRaises((SyntaxError, ValueError, p.xml.reader.XMLReaderTooNewException)):
++                    self.f.load(str(self.other))
++                self.assertEqual(str(self.path), self.f.filename())
++                self.assertTrue(self.f.needSave())
++                self.assertIn(self.t,self.f.tasks())
++
++    def test_delta(self):
++        self.save()
++        delta = Path(str(self.path)+".delta")
++        delta.write_bytes(b"<changes>")
++        with self.assertRaises(SyntaxError):
++            self.f.save()
++        self.assertEqual(b"<changes>",delta.read_bytes())
++
++    def test_streams(self):
++        for stream in (io.StringIO(), io.BytesIO()):
++            p.XMLWriter(stream).write(self.f.tasks(),self.f.categories(),self.f.notes(),None,self.f.guid())
++            self.assertEqual(self.t.subject(),p.XMLReader(stream).read()[0][0].subject())
++
++    def test_templates(self):
++        for name,data in p.getDefaultTemplates():
++            with self.subTest(name=name):
++                self.assertTrue(p.TemplateXMLReader(io.BytesIO(data)).read().subject())
++
++    def test_todo(self):
++        source = Path(__file__).with_name("TODO.tsk")
++        self.path.write_bytes(source.read_bytes())
++        def snapshot():
++            return {x.get("id"): (x.tag, dict(x.attrib), x.findtext("description"))
++                    for x in ET.parse(self.path).iter() if x.get("id")}
++        initial = snapshot()
++        self.assertTrue(initial)
++        for _ in range(3):
++            self.f.load(str(self.path))
++            self.f.save()
++            after = snapshot()
++            self.assertEqual(initial.keys(), after.keys())
++            for key, (kind, attrs, description) in initial.items():
++                self.assertEqual(kind, after[key][0])
++                self.assertTrue(attrs.items() <= after[key][1].items())
++                self.assertEqual(description, after[key][2])
++
++    def test_autosave(self):
++        self.save()
++        root, settings = Mock(), Mock()
++        settings.getboolean.return_value = True
++        autosave = p.AutoSaver(settings, root)
++        self.t.setSubject("Automatique")
++        root.after_idle.assert_called_once_with(autosave.on_idle)
++        autosave.on_idle()
++        self.assertEqual("Automatique", ET.parse(self.path).find("task").get("subject"))
++
++    def test_prerequisite(self):
++        other = task.Task(subject="Suite")
++        self.f.tasks().append(other)
++        other.addPrerequisites([self.t])
++        self.save()
++        self.f.load(str(self.path))
++        obj = next(t for t in self.f.tasks() if t.subject()=="Suite")
++        self.assertEqual([self.t.id()], [t.id() for t in obj.prerequisites()])
++
++    def test_invalid_character(self):
++        self.save()
++        original = self.path.read_bytes()
++        self.t.setSubject("X\x01Y")
++        with self.assertRaises((ValueError,SyntaxError)):
++            self.f.save()
++        self.assertTrue(self.f.needSave())
++        self.assertEqual(original, self.path.read_bytes())
++
++    def test_template_output(self):
++        stream = io.BytesIO()
++        p.TemplateXMLWriter(stream).write(self.t)
++        self.assertEqual(self.t.subject(),p.TemplateXMLReader(stream).read().subject())
++
++    def test_replace_main_failure(self):
++        self.save()
++        original = self.path.read_bytes()
++        self.t.setSubject("X")
++        replace = os.replace
++        def fail(src, dest):
++            if Path(dest) == self.path:
++                raise OSError("remplacement refusé")
++            replace(src,dest)
++        with patch.object(os,"replace",fail):
++            with self.assertRaises(OSError):
++                self.f.save()
++        self.assertTrue(self.f.needSave())
++        self.assertEqual(original, self.path.read_bytes())
++
++    def test_failed_install(self):
++        self.save()
++        self.other.write_bytes(self.path.read_bytes())
++        self.t.setSubject("modification")
++        with patch.object(self.f.notes(), "extend", side_effect=[RuntimeError("test"),None]):
++            with self.assertRaises(RuntimeError):
++                self.f.load(str(self.other))
++        self.assertEqual(str(self.path), self.f.filename())
++        self.assertIn(self.t,self.f.tasks())
++        self.assertTrue(self.f.needSave())
++
++    def test_controller(self):
++        from taskcoachlib.guitk.iocontrollertk import IOController
++        controller = IOController.__new__(IOController)
++        for name in ("updateDefaultPath","showGenericErrorMessage","addRecentFile","showSaveMessage","messageCallback"):
++            setattr(controller,"_IOController__"+name,Mock())
++        controller._IOController__taskFile = self.f
++        controller._IOController__splash = None
++        error = Mock()
++        self.assertTrue(controller.saveas(filename=str(self.path),showerror=error))
++        self.other.write_bytes(b"<tasks>")
++        controller.open(str(self.other),showerror=error)
++        controller._IOController__showGenericErrorMessage.assert_called_once()
++        self.assertIn(self.t,self.f.tasks())
++        with patch.object(p.XMLWriter,"write",side_effect=OSError("test")):
++            self.assertFalse(controller.save(showerror=error))
++        error.assert_called_once()
++
++    def test_io_balance(self):
++        self.save()
++        self.other.write_bytes(b"<tasks>")
++        events = []
++        def begin(taskFile):
++            events.append("begin")
++        def failed(taskFile):
++            events.append("failed")
++        for listener, topic in [(begin,"taskfile.aboutToRead"),(begin,"taskfile.aboutToSave"),(failed,"taskfile.ioFailed")]:
++            p.taskfile.pub.subscribe(listener,topic)
++            self.addCleanup(p.taskfile.pub.unsubscribe,listener,topic)
++        with self.assertRaises(SyntaxError):
++            self.f.load(str(self.other))
++        with patch.object(p.XMLWriter,"write",side_effect=OSError("test")):
++            with self.assertRaises(OSError):
++                self.f.save()
++        self.assertEqual(["begin","failed"]*2,events)
++
++if __name__ == "__main__":
++    unittest.main()

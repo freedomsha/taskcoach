@@ -1,0 +1,59 @@
+/workspace/scratch/974e69c5ea7c/finalcheck/taskcoach/taskcoachlib/domain/task/task.py:62: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.
+It will be compatible before version 2.0.0.
+  from authlib.jose.rfc7518.jws_algs import NoneAlgorithm
+--- Settings.__init__ : Début ---
+Settings.initializeWithDefaults : Initialisation des paramètres avec les valeurs par défaut.
+Settings.set : patterns.Event pour window.splash et self=<taskcoachlib.config.settings.Settings object at 0x7fe1fb2049e0>, value=False.
+Settings.set : patterns.Event pour window.tips et self=<taskcoachlib.config.settings.Settings object at 0x7fe1fb2049e0>, value=False.
+Settings.set : patterns.Event pour window.starticonized et self=<taskcoachlib.config.settings.Settings object at 0x7fe1fb2049e0>, value=Always.
+Settings.__init__ terminé avec succès !
+test_abort (__main__.Integrity.test_abort) ... ok
+test_autosave (__main__.Integrity.test_autosave) ... ok
+test_bad_input (__main__.Integrity.test_bad_input) ... XMLReader.read : Version du fichier supérieur à celle de taskcoach !!!
+======================================================================
+WARNING: Duplicate IDs found in task file: /tmp/tmp76jokq4g/autre.tsk
+This may cause sync issues or data integrity problems.
+
+To fix: Either manually edit the .tsk XML file to
+assign unique IDs, or delete and recreate the affected
+items in Task Coach.
+
+Duplicate IDs and their locations:
+
+  ID: X
+    - Task: 
+    - Task: 
+======================================================================
+ok
+test_conflict (__main__.Integrity.test_conflict) ... ok
+test_controller (__main__.Integrity.test_controller) ... ok
+test_delta (__main__.Integrity.test_delta) ... ok
+test_failed_install (__main__.Integrity.test_failed_install) ... ok
+test_failure (__main__.Integrity.test_failure) ... ok
+test_invalid_character (__main__.Integrity.test_invalid_character) ... ok
+test_io_balance (__main__.Integrity.test_io_balance) ... ok
+test_last_deleted (__main__.Integrity.test_last_deleted) ... ok
+test_prerequisite (__main__.Integrity.test_prerequisite) ... ok
+test_replace_main_failure (__main__.Integrity.test_replace_main_failure) ... ok
+test_roundtrip (__main__.Integrity.test_roundtrip) ... ok
+test_saveas_failure (__main__.Integrity.test_saveas_failure) ... ok
+test_streams (__main__.Integrity.test_streams) ... ok
+test_template_output (__main__.Integrity.test_template_output) ... ok
+test_templates (__main__.Integrity.test_templates) ... /workspace/scratch/974e69c5ea7c/finalcheck/taskcoach/taskcoachlib/persistence/xml/reader.py:3973: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'
+  nlTimeExpression.parseString(value, parseAll=True).calculatedTime
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/pyparsing/util.py:466: PyparsingDeprecationWarning: 'parseAll' argument is deprecated, use 'parse_all'
+  return fn(self, *args, **kwargs)
+ok
+test_todo (__main__.Integrity.test_todo) ... ok
+test_update (__main__.Integrity.test_update) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.459s
+
+OK
+DEBUG - Attachment.__init__() appelé avec location=test.pdf, args=(), kwargs={}
+DEBUG - Attachment.__init__() terminé avec location=test.pdf
+DEBUG - Attachment.__init__() appelé avec location=test.pdf, args=(), kwargs={'id': 'e3df3d58-f6a8-11f1-90ca-2df24aa68f05', 'creationDateTime': DateTime(2026, 12, 13, 4, 54, 26, 319303), 'modificationDateTime': DateTime(1, 1, 1, 0, 0), 'subject': 'test.pdf', 'description': '', 'fgColor': None, 'bgColor': None, 'font': None, 'icon': '', 'selectedIcon': '', 'ordering': 0, 'status': 1, 'notes': []}
+DEBUG - Attachment.__init__() terminé avec location=test.pdf
+DEBUG - Attachment.__init__() appelé avec location=test.pdf, args=(), kwargs={'id': 'e3df3d58-f6a8-11f1-90ca-2df24aa68f05', 'creationDateTime': DateTime(2026, 12, 13, 4, 54, 26, 319303), 'modificationDateTime': DateTime(1, 1, 1, 0, 0), 'subject': 'test.pdf', 'description': '', 'fgColor': None, 'bgColor': None, 'font': None, 'icon': '', 'selectedIcon': '', 'ordering': 0, 'status': 1, 'notes': []}
+DEBUG - Attachment.__init__() terminé avec location=test.pdf

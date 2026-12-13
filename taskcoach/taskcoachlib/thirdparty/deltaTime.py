@@ -87,13 +87,16 @@ def convertToDay(toks):
 def convertToAbsTime(toks):
     now = datetime.now()
     if "dayRef" in toks:
-        day = toks.dayRef.absTime
+        day = toks.dayRef.absTime or toks.absTime
         day = datetime(day.year, day.month, day.day)
     else:
         day = datetime(now.year, now.month, now.day)
     if "timeOfDay" in toks:
         # if isinstance(toks.timeOfDay, basestring):
-        if isinstance(toks.timeOfDay, str):
+        value = toks.timeOfDay
+        if not isinstance(value, str) and not toks.timeparts:
+            value = value[0]
+        if isinstance(value, str):
             timeOfDay = {
                 "now": timedelta(
                     0,
@@ -102,7 +105,7 @@ def convertToAbsTime(toks):
                 ),
                 "noon": timedelta(0, 0, 0, 0, 0, 12),
                 "midnight": timedelta(),
-            }[toks.timeOfDay]
+            }[value]
         else:
             hhmmss = toks.timeparts
             if hhmmss.miltime:
@@ -114,7 +117,7 @@ def convertToAbsTime(toks):
                     mm = 0
                 if not ss:
                     ss = 0
-                if toks.timeOfDay.ampm == "pm":
+                if hhmmss.ampm == "pm":
                     hh += 12
             timeOfDay = timedelta(0, (hh * 60 + mm) * 60 + ss, 0)
     else:

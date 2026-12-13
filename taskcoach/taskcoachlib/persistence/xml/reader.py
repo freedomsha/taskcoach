@@ -247,7 +247,7 @@ def parseAndAdjustDateTime(string, *timeDefaults):
     ```python
     date_time_str = "2023-10-27 23:59:00"
     adjusted_datetime = parseAndAdjustDateTime(date_time_str)
-    print(adjusted_datetime)  # Affichage : 2023-10-27 23:59:59.999999
+    log.debug(adjusted_datetime)  # Affichage : 2023-10-27 23:59:59.999999
     """
     dateTime = date.parseDateTime(string, *timeDefaults)
     # log.debug(f"reader.parseAndAdjustDateTime : dateTime = {dateTime}")
@@ -707,17 +707,10 @@ class XMLReader(object):  # nouvelle classe
             ).GetPointSize()
         elif GUI_NAME == "tk":
             # Créer un objet police par défaut
-            default_font = tkinter.font.Font(
-                font=tkinter.font.nametofont("TkDefaultFont")
+            self.__default_font_size = (
+                tkinter.font.nametofont("TkDefaultFont").cget("size")
+                if tk._default_root is not None else 10
             )
-            # Obtenir la taille de la police par défaut
-            self.__default_font_size = default_font.cget("size")
-        # except Exception:
-        #     self.__default_font_size = 10
-        # log.debug(f"XMLReader.init : Création de self.__default_font_size = {self.__default_font_size}")
-        # Dictionnaire des catégories :
-        # log.debug("XMLReader.init : Création des dictionnaires self.categories, self.__modification_datetimes, self.__prerequisites et self.__categorizables")
-        # self.categories = self.categories or {}
         self.categories = dict()
         # Dictionnaire des dates&heures de modification :
         self.__modification_datetimes = dict()
@@ -835,244 +828,23 @@ class XMLReader(object):  # nouvelle classe
         # Vérification de self.__fd :
         # content = self.__fd.read()
         # if not self.__fd.getvalue().strip():
-        if not isinstance(
-            self.__fd,
-            (
-                io.StringIO,  # Tests ou debug
-                io.BytesIO,  # Tests unitaires, trop restrictif !
-                io.BufferedReader,  # Lecture fichier réel. Il faut accepter les 3 !
-                io.TextIOWrapper,
-                # gzip.GzipFile,
-            ),
-        ):  # Et si TextIOWrapper ?
-            # if isinstance(self.__fd, (io.StringIO, io.BytesIO, io.TextIOWrapper)):  # ?
-            # if isinstance(self.__fd, (io.BytesIO)):
-            # wx.LogError(f"XMLReader.read : Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO ou io.BytesIO.")
-            log.error(
-                f"XMLReader.read : Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO ou io.BytesIO."
-            )
-            raise TypeError(
-                f"Type de self.__fd inattendu : {type(self.__fd)}. Attendu io.StringIO, io.BytesIO, io.BufferedReader ou io.TextIOWrapper."
-            )
-
-            # REMPLACER CE BLOC :
-            # # Vérifier plutôt l'interface. L'important est d'avoir read().
-            # if not hasattr(self.__fd, "read"):
-            #     raise TypeError(
-            #         f"Objet fichier invalide : {type(self.__fd)}. "
-            #         "Un objet possédant une méthode read() est attendu."
-            #     )
-            #
-            # if self.__fd.readable():
-            #     contenu = (
-            #         self.__fd.read().strip()
-            #     )  # io.BufferedIOBase.read() renvoie des bytes ! Lis tout le fichier.
-            #     # wx.LogDebug(f"XMLReader.read : contenu = {contenu}")
-            #     log.debug(f"XMLReader.read : contenu = {contenu}")
-            #     if not contenu:
-            #         # wx.LogInfo("XMLReader.read : Fichier XML vide.")
-            #         log.info("XMLReader.read : Fichier XML vide.")
-            #         # raise ValueError("Fichier XML vide, impossible de le charger.")
-            #     self.__fd.seek(0)  # Remettre le pointeur du fichier au début
-            #     # mais cela peut casser certains wrappers (gzip par exemple)
-            # if (
-            #     not self.__fd.getvalue().strip()
-            # ):  # !!! Ne fonctionne que pour StringIO et BytesIO !!!
-            #     # Les vrais fichiers n'ont pas getvalue().
-            # PAR :
-            # Vérifie si le fichier XML est vide
-        if self._check_empty_stream():
-            # print("XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides.")
-            # wx.LogDebug("XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides.")
-            log.debug(
-                "XMLReader.read : ⚠️ Le fichier XML est vide, retour de valeurs vides."
-            )
-            return (
-                [],
-                [],
-                [],
-                None,
-                {},
-                None,
-            )  # Retourne des listes et objets vides
-
-        # if isinstance(content, bytes):
-        #     content = content.decode('utf-8', errors='replace')  # Décode en UTF-8, remplace les erreurs
-        #     # Recherche et suppression des lignes brisées (méthode à adapter si nécessaire)
-        #     content = content.replace("><spds><sources><TaskCoach-\n", "")
-
-        # 1. Vérifie et corrige les sauts de ligne incorrects dans le fichier (spécifique à la version 24).
-        # print("XMLReader.read : 1.Vérifie les sauts de ligne incorrects")
-        # ATTENTION : Ne JAMAIS réutiliser un reader
         unique_fd = self.__fd
-        # self.__fd.seek(0)
         unique_fd.seek(0)
-        if self.__has_broken_lines():
-            self.__fix_broken_lines()
-            unique_fd = self.__fd
-        # print("XMLReader.read : Sauts de ligne corrigés")
-
-        # Lire la première ligne du fichier pour récupérer l'instruction de traitement
-        # self.__fd.seek(0)  # Revenir au début du fichier
-        unique_fd.seek(0)  # Revenir au début du fichier
-        # first_line = (
-        #     self.__fd.readline().strip()
-        # )  # Ici, first_line peut être str ou bytes. Si c'est str, re.search avec un pattern bytes (rb'...') va échouer ou lever une erreur.
-        # plus robuste, lire un bloc de bytes suffisant
-        # (les deux PI tiennent facilement dans les 256 premiers octets) :
-        # header = self.__fd.read(256)  # lit les 256 premiers octets
-        header = unique_fd.read(256)  # lit les 256 premiers octets
-        log.debug(f"XMLReader.read : taille du header : {header}.")
-        # self.__fd.seek(0)  # remet au début pour le parsing
-        unique_fd.seek(0)  # remet au début pour le parsing
-        # print(f"XMLReader.read : Première ligne de self.__fd = {first_line}")
-
-        # Extraire la version du fichier si présente
-        tskversion = 1  # Valeur par défaut
-        # if isinstance(first_line, str):
-        if isinstance(header, str):
-            # match = re.search(r'tskversion=[\'"](\d+)[\'"]', first_line)
-            match = re.search(r'tskversion=[\'"](\d+)[\'"]', header)
-        else:
-            # match = re.search(rb'tskversion=[\'"](\d+)[\'"]', first_line)
-            match = re.search(rb'tskversion=[\'"](\d+)[\'"]', header)
-        log.info(f"XMLReader.read : Récupère la version du fichier = {match}")
-        if match:
-            tskversion = int(match.group(1))
-
-        log.debug(
-            # print(
-            f"✅ XMLReader.read : tskversion du fichier lu extrait avant parsing = {tskversion}"
-        )
-        #
-        # # 2. Crée une instance de `PIParser` pour analyser les instructions de traitement (PI) spécifiques à Task Coach.
-        # # print("XMLReader.read : 2.Création d'une instance de PIParser.")
-        parser = PIParser()  # Revenir à PIParser pour récupérer la tskversion
-        # parser = ET.XMLParser()
-        # Le PIParser est la seule façon fiable d'extraire la version
-        # de l'instruction de traitement <?taskcoach ...?>.
-        # Sans lui, la version extraite manuellement par re.search (lignes 898–904)
-        # peut fonctionner, mais elle est la seule source — il faut s'assurer
-        # qu'elle est bien affectée à self.__tskversion
-        # avant l'appel à __parse_category_nodes.
-        # En regardant le flux, c'est le cas (ligne 1005), donc ce point est secondaire.
-        # 3. Analyse l'arbre XML du fichier à l'aide de `ET.parse` et de l'analyseur `PIParser`.
-        # try:
-        # self.__fd.seek(0)  # Remet le curseur au début du fichier
-        unique_fd.seek(0)  # Remet le curseur au début du fichier
-        # wx.LogDebug(f"XMLReader.read : Contenu du fichier lu:\n{self.__fd.read()}")  # Vérifie le contenu lu. Ne s'affiche pas dans les tests !
-        # log.debug(f"XMLReader.read : DEBUG - Contenu du fichier lu:\n{self.__fd.read()}")  # Vérifie le contenu lu. Ne s'affiche pas dans les tests !
-        # log.debug(
-        #     f"XMLReader.read : Contenu du fichier :\n{self.__fd.read()}"
-        # )  # Vérifie le contenu lu
-        log.debug(
-            # print(
-            f"XMLReader.read : Contenu du fichier :\n{unique_fd.read()}"
-        )  # Vérifie le contenu lu
-        # self.__fd.seek(0)  # Reviens au début avant parsing
-        unique_fd.seek(0)  # Reviens au début avant parsing
-        # print(f"XMLReader.read : 3. Valeur du fichier lu : self.__fd.getvalue = {self.__fd.getvalue()}")
-        # # tree = eTree.parse(self.__fd, parser)
-        # tree = ET.parse(self.__fd, parser)
-        # Avec lxml, ET.parse() préfère fortement un flux binaire.
-        # Si self.__fd est un TextIOWrapper,
-        # lxml peut mal interpréter ou ne pas voir les PI (Processing Instructions),
-        # et peut même ne pas parser correctement les enfants directs de la racine.
-        # Il faut s'assurer que le fichier est ouvert en mode binaire ('rb'),
-        # ou wrapper le flux :
-        # Garantir que lxml reçoit toujours du binaire,
-        # quelle que soit la façon dont le fichier a été ouvert :
-        # content = self.__fd.read()
         content = unique_fd.read()
         if isinstance(content, str):
             content = content.encode("utf-8")
+        content = content.replace(b"><spds><sources><TaskCoach-\n",
+                                  b"><spds><sources><TaskCoach-")
+        parser = ET.XMLParser(resolve_entities=False, no_network=True)
         tree = ET.parse(io.BytesIO(content), parser)
-        # print(f"XMLReader.read : Résultat de l'analyse de l'arbre par le parseur: tree = {tree}")
-        # tree n'est pas iterable, ni utilisable en soi, attendre d'avoir root.
         root = tree.getroot()
-        # root = ET.fromstring(content.encode('utf-8')) # Parse depuis une chaîne UTF-8 encodée
-        # root = ET.fromstring(self.__fd.read().encode('utf-8'))  # Parse depuis une chaîne UTF-8 encodée
-        log.debug(f"XMLReader.read : root = {root}")
-        # print(f"XMLReader.read : root.tag = {root.tag}")
-        # print(f"XMLReader.read : Dictionnaire d'attributs root.attrib = {root.attrib}")
-        # print(f"ET.dump(root) = {ET.dump(root)}")
-        # ET.dump(root)
-        # print("Vérification :")
-        # for child in root.iter():
-        #     print(f"enfant direct : {child.tag}: {child.attrib}")
-        #     for sub_child in child:
-        #         print(f"sous-enfants de {child.tag}: {sub_child.tag} {sub_child.attrib}")
-        #         print("!!! Si c'est comme le fichier, c'est OK !!!")
-        #     else:
-        #         print("Aucun autre enfants.")
-
-        # La lecture doit se faire en binaire, vous devrez probablement
-        # lire le contenu binaire et le parser avec ET.fromstring() :
-        # allChanges = dict()
-        # xml_content = self.__fd.read()
-        # if not xml_content:
-        #   return allChanges  # Fichier vide, retourne un dictionnaire vide
-        # root = ET.fromstring(xml_content)
-        # for devNode in root.findall("device"):
-        # # ... (reste de la logique de parsing) ...
-        # return allChanges
-
-        # 4. Extrait la version du fichier de tâches à partir de l'instruction de traitement "taskcoach".
-        # # Récupérer l'instruction de traitement à partir de `docinfo`
-        # tskversion = 1  # Valeur par défaut
-        # pis = tree.getroot().xpath("//processing-instruction()")   # AttributeError: 'xml.etree.ElementTree.Element' object has no attribute 'xpath'
-        pis = root.xpath(
-            "//processing-instruction()"
-        )  # AttributeError: 'xml.etree.ElementTree.Element' object has no attribute 'xpath'
-        # pis = tree.getroot().findall("//processing-instruction()")
-        # print(f"pis = {pis}")
-        # print(f"Valeur de tskversion avant affectation : {tskversion}")
-        for pi in pis:
-            # if pi.target == "taskcoach":
-            if pi == "taskcoach":
-                # tskversion = int(pi.attrib.get("tskversion"))
-                try:
-                    # print(f"pi.attrib.get('tskversion') = {pi.attrib.get("tskversion")}")
-                    tskversion = int(
-                        pi.attrib.get("tskversion", "1")
-                    )  # Utiliser "1" si absent
-                    log.info(f"pis récupère tskversion={tskversion}.")
-                except ValueError:
-                    log.error(
-                        f"Erreur : tskversion invalide '{pi.attrib.get('tskversion')}', utilisation de la valeur par défaut 1."
-                    )
-                    tskversion = 1
-                break  # Sortir après la première occurrence trouvée
-        # if tree.docinfo.internalDTD:
-        #     for pi in tree.docinfo.internalDTD.externalEntities():
-        #         if pi.name == "taskcoach":
-        #             try:
-        #                 tskversion = int(pi.system_url.split("tskversion=")[-1])  # Extraire la version
-        #             except ValueError:
-        #                 print(
-        #                     f"Erreur : tskversion invalide dans '{pi.system_url}', utilisation de la valeur par défaut 1.")
-        #                 tskversion = 1
-        #             break
-        # parser.tskversion = root.attrib.get('tskversion')  # Récupère la version depuis l'attribut de la racine
-        # if parser.tskversion is not None:
-        #     try:
-        #         parser.tskversion = int(parser.tskversion)
-        #     except ValueError:
-        #         parser.tskversion = 0  # Ou une autre valeur par défaut en cas d'erreur de conversion
-        #     if parser.tskversion > meta.data.tskversion:
-        #         raise XMLReaderTooNewException
-        # else:
-        #     parser.tskversion = 0  # Si l'attribut est absent
-
-        # Affectation à l'attribut de l'instance
-        # self.__tskversion = parser.tskversion  # pylint: disable=W0201
-        self.__tskversion = (
-            tskversion  # Gemini utilise plutôt parser.tskversion !
-        )
-
-        # print(f"XMLReader.read : Valeur de tskversion après affectation : {tskversion}, pas self.tskversion {parser.tskversion}!")
-        # 5. Vérifie si la version du fichier est compatible avec la version de l'application Task Coach.
-        # print(f"Version de l'application meta.data.tskversion = {meta.data.tskversion}")
+        if root.tag != "tasks" or tree.docinfo.doctype:
+            raise ValueError("Document Task Coach invalide")
+        instructions = tree.xpath('/processing-instruction("taskcoach")')
+        if len(instructions) > 1:
+            raise ValueError("Plusieurs versions Task Coach")
+        version = instructions[0].get("tskversion", "1") if instructions else "1"
+        self.__tskversion = int(version)
         if self.__tskversion > meta.data.tskversion:
             # Version number of task file is too high
             # wx.LogError("XMLReader.read : Version du fichier supérieur à celle de taskcoach !!!")
@@ -1192,10 +964,11 @@ class XMLReader(object):  # nouvelle classe
             the_object.setModificationDateTime(modification_datetime)
 
         # changesName = self.__fd.name + ".delta"
-        changesName = f"{unique_fd.name}.delta"
+        name = getattr(unique_fd, "name", None)
+        changesName = f"{name}.delta"
         # print(f"XMLReader.read : Création du nom de fichier changesName = {changesName}")
         # Si le chemin du fichier changesName existe, l'ouvrir en mode lecture :
-        if os.path.exists(changesName):
+        if name and os.path.exists(changesName):
             # file -> open ?
             # changes = ChangesXMLReader(
             #     open(self.__fd.name + ".delta", "r")
@@ -2741,7 +2514,7 @@ class XMLReader(object):  # nouvelle classe
                 exc_info=True,
             )
             self.__current_path.pop()
-            return None
+            raise
 
         log.debug(
             f"DEBUG category ids : "
@@ -3397,7 +3170,7 @@ class XMLReader(object):  # nouvelle classe
             **kwargs
         )  # ✅ Créer l'objet Note AVANT d'ajouter les enfants
         for att in theNote.attachments():
-            print(
+            log.debug(
                 "ATTACHMENT %s, parent = %s",
                 att,
                 att.parent() if hasattr(att, "parent") else "NO PARENT",
@@ -3536,7 +3309,7 @@ class XMLReader(object):  # nouvelle classe
         """
         # Construit le chemin vers le répertoire des pièces jointes en se basant sur le nom du fichier de tâches.
         path, name = os.path.split(
-            os.path.abspath(self.__fd.name)
+            os.path.abspath(getattr(self.__fd, "name", "memory.tsk"))
         )  # pylint: disable=E1103
         name = os.path.splitext(name)[0]
         # attdir = os.path.normpath(os.path.join(path, name + "_attachments"))
@@ -3746,7 +3519,7 @@ class XMLReader(object):  # nouvelle classe
         # que le fichier temporaire soit supprimé après utilisation.
         if self.__tskversion <= 22:
             path, name = os.path.split(
-                os.path.abspath(self.__fd.name)
+                os.path.abspath(getattr(self.__fd, "name", "memory.tsk"))
             )  # pylint: disable=E1103
             name, ext = os.path.splitext(name)
             # attdir = os.path.normpath(
@@ -3848,22 +3621,10 @@ class XMLReader(object):  # nouvelle classe
         #     if text.endswith("\n"):
         #         text = text[:-1]
         # Nettoyage standard des espaces et retours ligne
-        return (
-            text.strip()
-        )  # Supprime \n, espaces, tabulations en début et fin
-        # Point important (architecture)
-        #
-        # Le champ __tskversion >= 24 dans ton code n’est probablement plus utile ici.
-        #
-        # 👉 Si tu gardes une condition de version, elle doit être justifiée par :
-        #
-        # compatibilité legacy XML
-        # ou formats historiques différents
-        #
-        # Mais pas pour du simple trimming, sinon tu risques :
-        #
-        # des divergences de parsing selon versions
-        # des bugs difficiles à reproduire
+        # flatten() encadre le texte d’un seul saut de ligne de chaque côté.
+        if self.__tskversion >= 24 and text.startswith("\n") and text.endswith("\n"):
+            return text[1:-1]
+        return text
 
     @classmethod
     def __parse_int_attribute(cls, node, attribute_name, default_value=0):
@@ -4111,37 +3872,15 @@ class ChangesXMLReader(object):
         # Création d'un dictionnaire de tous les changements à renvoyer :
         allChanges = dict()
         # Création du lecteur de fd :
-        xml_content = self.__fd.read()
-        if isinstance(xml_content, bytes):
-            xml_content = xml_content.decode("utf-8", errors="replace")
-        if not xml_content.strip():
-            return allChanges  # Fichier vide, retourne un dictionnaire vide
-        try:
-            root = ET.fromstring(xml_content.encode("utf-8"))
-            for devNode in root.findall("device"):
-                id_ = devNode.attrib["guid"]
-                mon = ChangeMonitor(id_)
-                for objNode in devNode.findall("obj"):
-                    if objNode.text:
-                        changes = set(objNode.text.split(","))
-                    else:
-                        changes = set()
-                    mon.setChanges(objNode.attrib["id"], changes)
-                allChanges[id_] = mon
-        # except ET.XMLSyntaxError:
-        except SyntaxError:
-            log.error(
-                f"ChangesXMLReader.read : Fichier de changements delta corrompu ou vide: {self.__fd.name}"
-            )
-            return allChanges
-        except Exception as e:
-            log.exception(
-                f"ChangesXMLReader.read : Erreur inattendue lors de la lecture du fichier delta '{self.__fd.name}': {e}"
-            )
-            return allChanges
-        log.debug(
-            f"ChangeXMLReader.read : retourne tout les changements du fichier {self.__fd} : {allChanges}."
-        )
+        root = ET.fromstring(self.__fd.read(), ET.XMLParser(resolve_entities=False))
+        if root.tag != "changes":
+            raise ValueError("Fichier delta invalide")
+        for device in root.findall("device"):
+            key = device.attrib["guid"]
+            monitor = ChangeMonitor(key)
+            for obj in device.findall("obj"):
+                monitor.setChanges(obj.attrib["id"], set(filter(None, (obj.text or "").split(","))))
+            allChanges[key] = monitor
         return allChanges
 
 

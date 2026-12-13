@@ -274,6 +274,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
         pub.subscribe(self.onEndIO, "taskfile.justRead")
         pub.subscribe(self.onEndIO, "taskfile.justCleared")
         pub.subscribe(self.onEndIO, "taskfile.justSaved")
+        pub.subscribe(self.onEndIO, "taskfile.ioFailed")
         # Subscribe to bulk operation signals to freeze/thaw during batch updates
         pub.subscribe(self.onBeginBulkOperation, "command.aboutToBulkModify")
         pub.subscribe(self.onEndBulkOperation, "command.justBulkModified")
@@ -512,6 +513,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
         pub.unsubscribe(self.onEndIO, "taskfile.justRead")
         pub.unsubscribe(self.onEndIO, "taskfile.justCleared")
         pub.unsubscribe(self.onEndIO, "taskfile.justSaved")
+        pub.unsubscribe(self.onEndIO, "taskfile.ioFailed")
         pub.unsubscribe(self.onBeginBulkOperation, "command.aboutToBulkModify")
         pub.unsubscribe(self.onEndBulkOperation, "command.justBulkModified")
 

@@ -308,81 +308,15 @@ class PIElementTree(eTree.ElementTree):
         Returns :
             None
         """
-        # Mais il est inutile d'ajouter **kwargs deux fois !
-        if encoding is None:
-            encoding = "utf-8"
-        # Check if file is in binary mode or text mode
-        # Default to binary if mode cannot be determined (for wrapped file objects)
-        # is_binary = not (hasattr(file, "mode") and "b" not in file.mode)
-        # Ancienne logique :
-        # not (hasattr(file, "mode") and "b" not in file.mode)
-        # → Considère StringIO comme binaire (car hasattr(file, "mode") est False).
-        is_binary = hasattr(file, "mode") and "b" in file.mode
-        # Nouvelle logique :
-        # hasattr(file, "mode") and "b" in file.mode
-        # → StringIO n'a pas de mode → is_binary = False (mode texte par défaut).
-        # → BytesIO a un mode contenant "b" → is_binary = True.
-        # Mode texte par défaut :
-        # Si le flux n'a pas d'attribut mode (comme StringIO), il est traité comme texte.
-        # Si le flux a un mode contenant "b" (comme BytesIO), il est traité comme binaire.
-        if sys.version_info >= (2, 7):
-            # file.write(f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(encoding), )
-            # # file.write(f"<?xml version='1.0' encoding='{encoding}'?>\n")
-            # # content = f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(encoding)
-            # # file.write(content.decode(encoding))
-            # # file.write((self.__pi + "\n").encode(encoding), )
-            # # file.write(f"{self.__pi}\n")
-            # file.write(f"{self.__pi}\n".encode(encoding), )
-            # # content = (self.__pi + "\n").encode(encoding)
-            # # file.write(content.decode(encoding))
-            # Write XML declaration and processing instruction
-            if is_binary:
-                # Binary mode: write bytes
-                try:
-                    log.debug(
-                        "PIElementTree.write : Essaie d'écrire l'instruction de traitement du fichier."
-                    )
-                    file.write(
-                        f"<?xml version='1.0' encoding='{encoding}'?>\n".encode(
-                            encoding
-                        )
-                    )
-                    file.write(f"{self.__pi}\n".encode(encoding))
-                    kwargs["xml_declaration"] = False
-                    eTree.ElementTree.write(
-                        self, file, encoding, *args, **kwargs
-                    )
-                except UnicodeEncodeError as e:
-                    log.exception(
-                        f"PIElementTree.write : Erreur en écrivant l'instruction de traitement : {e}"
-                    )
-                    file.write(
-                        f"<?xml version='1.0' encoding='utf-8'?>\n".encode(
-                            "utf-8", errors="replace"
-                        )
-                    )
-                    file.write(
-                        f"{self.__pi}\n".encode("utf-8", errors="replace")
-                    )
-            else:
-                # ✅ Écrire TOUT en mode texte (strings)
-                # Text mode: write strings
-                file.write('<?xml version="1.0" encoding="%s"?>\n' % encoding)
-                file.write(self.__pi + "\n")
-                # Désactiver la déclaration XML automatique de ElementTree
-                kwargs["xml_declaration"] = False
-                # Use 'unicode' encoding to write strings instead of bytes
-                # ✅ Forcer ElementTree à écrire en mode texte avec "unicode"
-                # ET.ElementTree.write(self, file, "unicode", *args, **kwargs)
-                eTree.ElementTree.write(self, file, "unicode", *args, **kwargs)
-
-        #     kwargs["xml_declaration"] = False
-        # eTree.ElementTree.write(self, file, encoding=encoding, *args, **kwargs)
-        # # eTree.ElementTree.write(self, file, encoding="unicode", *args, **kwargs)
-        # if isinstance(file, io.BytesIO):
-        #     eTree.ElementTree.write(self, file, encoding="utf-8", *args, **kwargs)
-        # else:
-        #     eTree.ElementTree.write(self, file, encoding="unicode", *args, **kwargs)
+        encoding = encoding or "utf-8"
+        header = f'<?xml version="1.0" encoding="{encoding}"?>\n{self.__pi}\n'
+        body = eTree.tostring(self.getroot(), encoding="unicode", method=method,
+                              default_namespace=default_namespace,
+                              short_empty_elements=short_empty_elements)
+        data = header + body
+        encoded = data.encode(encoding)
+        eTree.fromstring(encoded)  # Refuser tout XML illisible avant publication.
+        file.write(data if isinstance(file, io.TextIOBase) else encoded)
 
 
 def sortedById(objects):
@@ -466,7 +400,7 @@ class XMLWriter(object):
             Un fichier XML structuré contenant les tâches, catégories, notes, configuration SyncML et GUID, formaté de manière lisible.
 
         """
-        print(
+        log.debug(
             f"XMLWriter.write : Lancé pour self={self} avec taskList={taskList}, categoryContainer={categoryContainer}, noteContainer={noteContainer}, syncMLConfig={syncMLConfig} et guid={guid}."
         )
         # Modifiez la méthode d’écriture pour s’assurer que
@@ -527,7 +461,7 @@ class XMLWriter(object):
 
         # Création de root l'élément de base XML avec le nom <tasks>.
         root = eTree.Element("tasks")
-        print(f"XMLWriter.write : Création de l'élément root = {root}.")
+        log.debug(f"XMLWriter.write : Création de l'élément root = {root}.")
 
         # Sécurité au cas où rootItems() renvoie None
         rootTasks = taskList.rootItems() or []
@@ -546,12 +480,12 @@ class XMLWriter(object):
         # Calculer ici les notes déjà incluses dans les tâches/catégories afin
         # que taskNode puisse les écrire comme enfants des <task> si nécessaire.
         ownedNotes = self.notesOwnedByNoteOwners(taskList, categoryContainer)
-        print(
+        log.debug(
             f"XMLWriter.write : récupère les notes déjà incluses dans les tâches/catégories : ownedNotes = {ownedNotes}."
         )
 
         for rootTask in sortedById(rootTasks):
-            print(
+            log.debug(
                 f"XMLWriter.write : Traitement de rootTasks trié {rootTask} avec id {rootTask.id()}."
             )
             # # Créer des attrinuts, les dictionnaires rootTask contenant les attributs de l'élément noeud "task" dans l'élément parent root.
@@ -686,7 +620,7 @@ class XMLWriter(object):
         # Il manque la déclaration XML, mais elle est écrite dans PIElementTree.write() et ne doit pas être ajoutée ici
 
         # log.debug(f"XMLWriter.write : Après flatten, root = {root}")
-        print(f"XMLWriter.write : Après flatten, root = {root}")
+        log.debug(f"XMLWriter.write : Après flatten, root = {root}")
         # tree = eTree.ElementTree(root)
         # log.debug(f"XMLWriter.write : tree = {tree}")
         # print(f"XMLWriter.write : tree = {tree}")
@@ -730,7 +664,7 @@ class XMLWriter(object):
         # for noteOwners in collectionOfNoteOwners:
         #     for noteOwner in noteOwners:
         #         notes.extend(noteOwner.notes(recursive=True))
-        print(
+        log.debug(
             f"DEBUG: notesOwnedByNoteOwners called with collectionOfNoteOwners: {collectionOfNoteOwners}"
         )
         for (
@@ -746,15 +680,15 @@ class XMLWriter(object):
             ):  # Assuming TaskList and CategoryList are iterable and yield Task/Category objects
                 if hasattr(item, "notes") and callable(item.notes):
                     owner_notes = item.notes(recursive=True)
-                    print(
+                    log.debug(
                         f"DEBUG: item {item} (id: {item.id()}) returned notes: {owner_notes}"
                     )
                     notes.extend(owner_notes)
                 else:
-                    print(
+                    log.debug(
                         f"DEBUG: item {item} does not have a callable 'notes' method."
                     )
-        print(f"DEBUG: notesOwnedByNoteOwners returning total notes: {notes}")
+        log.debug(f"DEBUG: notesOwnedByNoteOwners returning total notes: {notes}")
         return notes
 
     # def taskNode(self, parentNode, task):  # pylint: disable=W0621
@@ -776,7 +710,7 @@ class XMLWriter(object):
 
         """
         # S'assurer que les notes sont correctement ajoutées en tant qu'enfants de l'élément <task>.
-        print(
+        log.debug(
             f"XMLWriter.taskNode : Appelé avec self={self}, parentNode={parentNode}, task={task}."
         )
         # vous avez déjà un nettoyage à la fin, mais il est préférable de s'assurer
@@ -806,7 +740,7 @@ class XMLWriter(object):
         )  # This already appends to parentNode
         # node.attrib["id"] = str(task.id())
         node.attrib["status"] = str(task.getStatus())
-        print(f"XMLWriter.taskNode : a récupéré status = {task.getStatus()}")
+        log.debug(f"XMLWriter.taskNode : a récupéré status = {task.getStatus()}")
         if task.plannedStartDateTime() != maxDateTime:
             node.attrib["plannedstartdate"] = str(task.plannedStartDateTime())
         if task.dueDateTime() != maxDateTime:
@@ -1129,7 +1063,7 @@ class XMLWriter(object):
             xml.etree.ElementTree.Element:
                 Nœud XML représentant la note.
         """
-        print(f"XMLWriter.noteNode : Appelé pour note={note}.")
+        log.debug(f"XMLWriter.noteNode : Appelé pour note={note}.")
 
         # # # Usine locale pour aiguiller les enfants de la note
         # # def noteChildFactory(node, child, *args):
@@ -1193,7 +1127,7 @@ class XMLWriter(object):
         # # # La solution la plus propre et standard dans TaskCoach pour noteNode est de créer le nœud de base, puis de forcer l'écriture de ses pièces jointes sur son propre nœud
         # # # On crée le nœud de la note attaché au parentNode (la tâche ou la racine)
         # # node = self.__baseNode(parentNode, note, "note")
-        print(f"XMLWriter.noteNode : crée le noeud de base {node}.")
+        log.debug(f"XMLWriter.noteNode : crée le noeud de base {node}.")
         # # Ajout au parent AVANT traitement des enfants (important pour la stabilité)
         # parentNode.append(node)  # NON, cela est déjà fait par baseCompositeNode
         # # On écrit ses attributs
@@ -1219,13 +1153,13 @@ class XMLWriter(object):
         # On les ajoute explicitement ICI, attachées au 'node' de la note qui vient d'être créé.
         # CORRECTION : On traite explicitement les pièces jointes de la note,
         # car elles ne sont pas incluses dans note.children() !
-        print(
+        log.debug(
             f"XMLWriter.noteNode : NOTE {note} : attachments={note.attachments()}"
         )
         # Parcourt les pièces jointes directement associées à la note.
         # Écrit explicitement les pièces jointes (attachments) de la note.
         for attachment in sortedById(note.attachments()):
-            print(
+            log.debug(
                 f"XMLWriter.noteNode : crée le noeud de pièce jointe {attachment} sous note."
             )
             # Sérialise la pièce jointe dans le nœud XML de la note.
@@ -1237,7 +1171,7 @@ class XMLWriter(object):
         # if hasattr(note, "notes"):
         #     for subNote in sortedById(note.notes()):
         #         self.noteNode(node, subNote)
-        print(f"XMLWriter.noteNode : retourne node {node}.")
+        log.debug(f"XMLWriter.noteNode : retourne node {node}.")
         # Retourne le nœud XML créé complètement construit.
         return node
         # Si vous devez absolument utiliser baseCompositeNode
@@ -1281,7 +1215,7 @@ class XMLWriter(object):
                              et les dates de création, de modification, le sujet et la description.
 
         """
-        print(
+        log.debug(
             f"XMLWriter.__baseNode : appelé avec parentNode={parentNode}, item={item}, nodeName={nodeName}."
         )
         # attrs = {}
@@ -1368,7 +1302,7 @@ class XMLWriter(object):
     ):
         """Identique à baseNode, mais crée également des nœuds enfants au moyen de
         childNodeFactory."""
-        print(
+        log.debug(
             f"XMLWriter.baseCompositeNode : appelé avec parentNode={parentNode}, item={item}, nodeName={nodeName}, childNodeFactory={childNodeFactory} et childNodeFactoryArgs={childNodeFactoryArgs}"
         )
         # node = self.__baseNode(parentNode, item, nodeName)
@@ -1392,7 +1326,7 @@ class XMLWriter(object):
             )
         # Appelle taskNode/noteNode pour chaque enfant !
         for child in sortedById(item.children()):
-            print(
+            log.debug(
                 f"XMLWriter.baseCompositeNode : Création du noeud composite pour l'enfant {child} dans node={node} avec childNodeFactoryArgs={childNodeFactoryArgs}."
             )
             childNodeFactory(
@@ -1471,13 +1405,13 @@ class XMLWriter(object):
             None
         """
         for name, value in cfg.properties():
-            print(
+            log.debug(
                 f"XMLWriter.__syncMLNode : Ajout de la propriété SyncML {name} avec valeur {value} au nœud {node.tag}."
             )
             eTree.SubElement(node, "property", dict(name=name)).text = value
 
         for childCfg in cfg.children():
-            print(
+            log.debug(
                 f"XMLWriter.__syncMLNode : Traitement de l'enfant SyncML {childCfg.name} du nœud {node.tag}."
             )
             child = eTree.SubElement(node, childCfg.name)
@@ -1570,86 +1504,8 @@ class ChangesXMLWriter(object):
                         )
                         # pass
 
-        tree = eTree.ElementTree(root)
-        # # tree.write(self.__fd)
-        # # tree.write(self.__fd, encoding="unicode")  # Sauf que ce n'est pas de l'unicode mais de l'utf-8 !
-        # # tree.write(self.__fd, encoding="utf-8")
-        log.info(
-            f"ChangesXMLWriter.write : Écriture du fichier {self.__fd.name}."
-        )
-        # tree.write(self.__fd)  # Essayer avec tostring !
-        # log.debug(f"ChangesXMLWriter.write : DEBUG - Contenu du fichier écrit:\n{self.__fd.getvalue()}")
-        # tree_as_bytes = eTree.tostring(root, encoding="utf-8")
-        # xml_bytes = eTree.tostring(tree.getroot(), encoding='utf-8', xml_declaration=False)
-        # tree_str = eTree.tostring(tree.getroot(), encoding='utf-8', xml_declaration=False).decode('utf-8')
-        tree_str = eTree.tostring(
-            tree.getroot(), encoding="utf-8", xml_declaration=False
-        )
-        # self.__fd.write(tree_as_bytes)
-        # self.__fd.write(xml_bytes)
-        # self.__fd.write(tree_str)
-        # # Il est nécessaire d'encoder la chaîne tree_str en bytes avant de l'écrire dans le fichier
-        # self.__fd.write(tree_str.encode('utf-8'))
-        # # L'erreur AttributeError: 'bytes' object has no attribute 'encode'. Did you mean: 'decode'? indique que vous essayez d'encoder un objet qui est déjà de type bytes. Cela se produit à la ligne 813 du fichier persistence/xml/writer.py 1 2.
-        # # Cela suggère que tree_str est de type bytes au lieu de str à ce moment-là.
-        # Cependant, cette modification pourrait ne pas être suffisante, car elle ne prend pas en compte le mode d'ouverture du fichier (self.__fd).
-        # if isinstance(self.__fd, io.TextIOWrapper):
-        #     # tree_str = tree_str.decode('utf-8')
-        #     # self.__fd.write(tree_str)
-        #     # Cette modification décode tree_str en utilisant l'encodage UTF-8 seulement si self.__fd est un fichier texte.
-        #     self.__fd.write(tree_str.decode("utf-8"))
-        # else:
-        #     self.__fd.write(tree_str)
-        # Cette modification vérifie si le fichier a été ouvert en mode texte ou binaire. Si c'est un fichier texte, alors on décode tree_str avant d'écrire. Sinon, on écrit directement les bytes.
-        # De plus, il est important de vérifier le mode d'ouverture du fichier dans taskfile.py. Il faut s'assurer que les fichiers .delta sont ouverts en mode texte ("w") avec l'encodage UTF-8 lors de l'écriture des changements.
-        try:
-            # Essayer d'écrire des bytes directement (cas binaire)
-            self.__fd.write(tree_str)  # Plante ici !
-        # except TypeError:
-        #     # Si ça échoue (attendu str, reçu bytes), alors décoder et écrire
-        #     self.__fd.write(tree_str.decode("utf-8"))
-        except Exception as e:
-            # On logue l'erreur réelle 'e' pour comprendre pourquoi l'écriture a échoué
-            log.error(
-                f"ChangesXMLWriter.write : Erreur lors de la sérialisation/écriture : {e}"
-            )
-
-        log.info(
-            f"ChangesXMLWriter.write : Tentative de lecture du fichier {self.__fd.name} :"
-        )
-        if hasattr(self.__fd, "getvalue"):  # StringIO ou BytesIO
-            log.debug(
-                f"ChangesXMLWriter.write : Contenu du fichier écrit valeurs:\n{self.__fd.getvalue()}"
-            )
-        # else:  # Fichier ouvert en mode écriture
-        # elif "r" in self.__fd.mode or "+" in self.__fd.mode:  # Si le fichier supporte la lecture
-        elif hasattr(self.__fd, "mode") and (
-            "r" in self.__fd.mode or "+" in self.__fd.mode
-        ):  # Si le fichier supporte la lecture
-            # AttributeError: 'SafeWriteFile' object has no attribute 'mode'
-            self.__fd.seek(0)  # Repositionne le curseur au début
-            log.debug(
-                f"ChangesXMLWriter.write : Contenu du fichier écrit:\n{self.__fd.read()}"
-            )
-            self.__fd.seek(0)  # Remet le curseur au début du fichier
-        # Au lieu de tester si le fichier est lisible (ce qui échoue en mode 'w'),
-        # on vérifie juste s'il est ouvert.
-        elif not hasattr(self.__fd, "write"):
-            log.error(
-                f"ChangesXMLWriter.write : Le descripteur n'est pas prêt pour l'écriture."
-            )
-            return
-        # Supprimez ou commentez la vérification qui déclenche le Warning :
-        # if not self.__fd.readable(): <--- C'est ça qui pose problème
-        else:
-            # log.warning(
-            #     f"ChangesXMLWriter.write : ⚠️ Impossible de lire {self.__fd.name}, mode : {self.__fd.mode}"
-            # )
-            fd_name = getattr(self.__fd, "name", "Unknown")
-            fd_mode = getattr(self.__fd, "mode", "Unknown")
-            log.warning(
-                f"ChangesXMLWriter.write : ⚠️ Impossible de lire {fd_name}, mode : {fd_mode}"
-            )
+        data = eTree.tostring(root, encoding="utf-8")
+        self.__fd.write(data.decode() if isinstance(self.__fd, io.TextIOBase) else data)
 
 
 class TemplateXMLWriter(XMLWriter):
