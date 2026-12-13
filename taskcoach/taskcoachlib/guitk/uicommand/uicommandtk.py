@@ -3236,9 +3236,12 @@ class TaskNewFromTemplateButton(
         """
         from taskcoachlib.guitk import menutk
 
+        root = _tk_parent(self.mainWindow())
+
         return menutk.TaskTemplateMenu(
-            # self, self.mainWindow(), self.taskList, self.settings
-            _tk_parent(self.mainWindow()), self.mainWindow(), self.taskList, self.settings
+            # # self, self.mainWindow(), self.taskList, self.settings
+            # _tk_parent(self.mainWindow()), self.mainWindow(), self.taskList, self.settings
+            root, root, self.taskList, self.settings
         )
 
     def getMenuText(self):

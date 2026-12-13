@@ -10,7 +10,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-from uicommandcontainertk import UICommandContainerMixin, assert_valid_parent_window
+from taskcoachlib.guitk.uicommand.uicommandcontainertk import UICommandContainerMixin, assert_valid_parent_window
 
 
 class Command:

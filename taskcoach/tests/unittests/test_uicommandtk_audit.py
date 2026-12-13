@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import logging
 
-SOURCE = pathlib.Path(sys.argv.pop(1)) if len(sys.argv)>1 else pathlib.Path(__file__).with_name('uicommandtk_audite.py')
+SOURCE = pathlib.Path(sys.argv.pop(1)) if len(sys.argv)>1 else pathlib.Path(__file__).with_name('uicommandtk.py')
 TREE = ast.parse(SOURCE.read_text(encoding='utf-8'))
 NAMESPACE = {'tk': tk, 'ttk': ttk, '_': lambda x:x, 'log':logging.getLogger(__name__)}
 for node in TREE.body:
