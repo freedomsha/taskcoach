@@ -23,6 +23,7 @@ import codecs
 from contextlib import nullcontext
 import gc
 import logging
+from time import perf_counter
 import os
 import sys
 import traceback
@@ -377,7 +378,10 @@ class IOController(object):
                     # Le fermer.
                     self.__splash.destroy()  # Remplacer par la méthode de destruction de la fenêtre tkinter
                 # Chargez le fichier de tâche à partir du disque.
+                started = perf_counter()
                 self.__taskFile.load(filename, lock=lock, breakLock=breakLock)
+                log.info("Chargement terminé | tâches=%d | %.1f ms",
+                         len(self.__taskFile.tasks()), (perf_counter() - started) * 1000)
                 patterns.CommandHistory().clear()
                 self.__addRecentFile(filename)
             # Cas d'erreurs obsolètes !
@@ -389,6 +393,7 @@ class IOController(object):
                 self.__showTooNewErrorMessage(filename, showerror)
                 return
             except Exception:
+                log.exception("Échec du chargement")
                 self.__showGenericErrorMessage(
                     filename, showerror, showBackups=True
                 )
@@ -592,6 +597,7 @@ class IOController(object):
             else:
                 filename = taskFile.filename()
                 taskFile.save()
+            log.info("Enregistrement terminé")
             self.__showSaveMessage(taskFile)
             self.__addRecentFile(filename)
             return True
@@ -602,6 +608,7 @@ class IOController(object):
             showerror(_("%s file error") % meta.name, errorMessage)
             return False
         except Exception as reason:
+            log.exception("Échec de l’enregistrement")
             errorMessage = _("Cannot save %s\n%s") % (
                 filename,
                 ExceptionAsUnicode(reason),

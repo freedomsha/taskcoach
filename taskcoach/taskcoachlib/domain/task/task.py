@@ -1689,14 +1689,7 @@ class Task(
                 self.__task_status = mod_status.active
             # Don't call prerequisite.completed() because it will lead to infinite
             # recursion in the case of circular dependencies:
-            elif any(
-                [
-                    prerequisite.completionDateTime() == self.maxDateTime
-                    for prerequisite in self.prerequisites(
-                        recursive=True, upwards=True
-                    )
-                ]
-            ):
+            elif self._has_incomplete_prerequisite():
                 # print("Task.status :    ✅ Statut = inactive (0) (à cause des prérequis)")
                 self.__task_status = mod_status.inactive
             elif self.plannedStartDateTime() < now:
@@ -1800,12 +1793,7 @@ class Task(
         Fires statusChangedEventType if status actually changed.
         """
         # Check prerequisites
-        hasIncompletePrereqs = any(
-            prerequisite.completionDateTime() == self.maxDateTime
-            for prerequisite in self.prerequisites(
-                recursive=True, upwards=True
-            )
-        )
+        hasIncompletePrereqs = self._has_incomplete_prerequisite()
 
         # Call the single source of truth
         newStatus, newSource = self.computeStatus(
@@ -3061,17 +3049,32 @@ class Task(
                              (si recursive est True),
                              sinon inclure les prérequis des enfants.
         """
-        prerequisites = set(self.__prerequisites)
-        if recursive and upwards and self.parent() is not None:
-            prerequisites |= self.parent().prerequisites(
-                recursive=True, upwards=True
-            )
-        elif recursive and not upwards:
-            for child in self.children(recursive=True):
-                prerequisites |= child.prerequisites()
-        log.debug("Task.prerequisites recursive=%s upwards=%s count=%d",
-                  recursive, upwards, len(prerequisites))
-        return prerequisites
+        result = set(self.__prerequisites)
+        if recursive:
+            if upwards:
+                node = self.parent()
+                while node is not None:
+                    result.update(node.__prerequisites)
+                    node = node.parent()
+            else:
+                for child in self.children(recursive=True):
+                    result.update(child.__prerequisites)
+        return result
+
+    def _has_incomplete_prerequisite(self):
+        """Examine les liens directs et hérités sans construire leur union.
+
+        Ne suit jamais les liens entre prérequis. Une dépendance circulaire
+        ne doit pas déclencher un second calcul de statut.
+        """
+        node = self
+        while node is not None:
+            if node.__prerequisites:
+                for prerequisite in node.__prerequisites:
+                    if prerequisite.completionDateTime() == self.maxDateTime:
+                        return True
+            node = node.parent()
+        return False
 
     def setPrerequisites(self, prerequisites):
         prerequisites = set(prerequisites)
@@ -3105,13 +3108,11 @@ class Task(
         Args :
             prerequisites (iterable): Les prérequis à ajouter.
         """
-        log.info(
-            f"DEBUG - Task.addPrerequisites called with prerequisites={prerequisites} for task={self}"
-        )
         prerequisites = set(prerequisites)
-        if prerequisites <= self.prerequisites():
+        current = set(self.__prerequisites)
+        if prerequisites <= current:
             return
-        self.__prerequisites = WeakSet(prerequisites | self.prerequisites())
+        self.__prerequisites = WeakSet(current | prerequisites)
         self.setActualStartDateTime(self.maxDateTime, recursive=True)
         self.recomputeAppearance(recursive=True)
         pub.sendMessage(
@@ -3119,26 +3120,19 @@ class Task(
             newValue=self.prerequisites(),
             sender=self,
         )
-        log.debug(
-            f"DEBUG - Task.addPrerequisites updated prerequisites={self.prerequisites()} for task={self} !"
-        )
 
     def removePrerequisites(self, prerequisites):
-        log.debug(
-            f"DEBUG - Task.removePrerequisites called with prerequisites={prerequisites} for task={self}"
-        )
+        """Ne publie un événement que pour une suppression effective."""
         prerequisites = set(prerequisites)
-        if self.prerequisites().isdisjoint(prerequisites):
+        current = set(self.__prerequisites)
+        if current.isdisjoint(prerequisites):
             return
-        self.__prerequisites = WeakSet(self.prerequisites() - prerequisites)
+        self.__prerequisites = WeakSet(current - prerequisites)
         self.recomputeAppearance(recursive=True)
         pub.sendMessage(
             self.prerequisitesChangedEventType(),
             newValue=self.prerequisites(),
             sender=self,
-        )
-        log.debug(
-            f"DEBUG - Task.removePrerequisites updated prerequisites={self.prerequisites()} for task={self} !"
         )
 
     def addTaskAsDependencyOf(self, prerequisites):

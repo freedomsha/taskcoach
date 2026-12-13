@@ -94,3 +94,13 @@ def format_traceback(frame):
     for line in context:
         result.append(line[:-1])
     return "\n".join(result) + "\n"
+
+
+def log_step(*args, prefix="DEBUG", exc=False, stack=False):
+    """API du projet wx, relayée par les sorties configurées du lanceur."""
+    import logging
+    logger = logging.getLogger(sys._getframe(1).f_globals.get("__name__", __name__))
+    logger.log(logging.ERROR if exc else logging.INFO,
+               " ".join(map(str, args)), extra={"area": prefix},
+               exc_info=exc and sys.exc_info()[0] is not None,
+               stack_info=stack, stacklevel=2)

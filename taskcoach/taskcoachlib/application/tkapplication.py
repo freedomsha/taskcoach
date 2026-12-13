@@ -73,6 +73,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
     """Coordonne le démarrage et délègue la validation des éditeurs à MainWindow."""
 
     def __init__(self, options=None, args=None, **kwargs):
+        self._started_at = time.perf_counter()
         self._options, self._args = options, args
         self._resources = ExitStack()
         self._events = queue.SimpleQueue()
@@ -87,6 +88,10 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         try:
             self.root = RootWindow()
             self.root.title(meta.name)
+            log.info("Task Coach %s | Tcl %s | Tk %s | %s",
+                     getattr(meta, "version", "?"), self.root.tk.call("info", "patchlevel"),
+                     self.root.tk.call("package", "provide", "Tk"),
+                     self.root.tk.call("tk", "windowingsystem"), extra={"area": "DISPLAY"})
             self.root.bind("<Destroy>", self._destroyed, add="+")
             self.init(**kwargs)
         except BaseException:
@@ -123,7 +128,9 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         if loadSettings:
             settings.acquire_ini_lock()
             self._release(settings.release_ini_lock)
-        i18n.Translator(self.determine_language(self._options, settings))
+        language = self.determine_language(self._options, settings)
+        i18n.Translator(language)
+        log.info("Langue : %s", os.path.basename(language), extra={"area": "i18n"})
         self._release(calendar.setfirstweekday, calendar.firstweekday())
         calendar.setfirstweekday(calendar.SUNDAY if settings.get("view", "weekstart") == "sunday"
                                  else calendar.MONDAY)
@@ -161,6 +168,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         self.idle_controller = guitk.idlecontrollertk.IdleController(
             mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
         self._release(self._stop_idle)
+        log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
         self._close_splash()
         if not settings.getboolean("file", "inifileloaded"):
             messagebox.showerror(meta.name, _("Could not load settings.\n%s") %
@@ -170,6 +178,8 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             self.iocontroller.openAfterStart(self._args)
         self._init_session()
         self.initialized = True
+        log.info("Interface initialisée en %.1f ms | ouverture demandée=%s",
+                 1000 * (time.perf_counter() - self._started_at), loadTaskFile)
 
     def _copy_default_templates(self):
         """Installe les modèles fournis uniquement dans un répertoire vide."""
@@ -330,7 +340,9 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         self._closing = True
         try:
             with self._autosaver.paused():
+                log.info("Demande de fermeture | force=%s", force)
                 if not self.iocontroller.close(force=force):
+                    log.info("Fermeture interrompue, application maintenue")
                     return False
                 # Une erreur de disposition ne doit pas empêcher l’écriture
                 # du dernier fichier ni des préférences déjà en mémoire.
@@ -379,5 +391,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             _cleanup(self.root.after_cancel, handle)
         self._pending.clear()
         self._resources.close()
+        log.info("Nettoyage terminé | durée de session %.2f s",
+                 time.perf_counter() - self._started_at)
         if getattr(self.root, "_taskcoach_application", None) is self:
             del self.root._taskcoach_application

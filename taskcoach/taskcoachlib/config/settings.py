@@ -378,10 +378,9 @@ class Settings(CachingConfigParser):
             self.add_section(section)
             for key, value in list(settings.items()):
                 # Don't Notify observers while we are initializing
-                log.info(
-                    f"Settings.initializeWithDefaults : Initialisation de la section '{section}', paramètre '{key}' avec la valeur par défaut '{value}'."
-                )
                 super().set(section, key, value)
+        log.info("Valeurs par défaut chargées | sections=%d paramètres=%d",
+                 len(defaults.defaults), sum(map(len, defaults.defaults.values())))
 
     def setLoadStatus(self, message):
         """

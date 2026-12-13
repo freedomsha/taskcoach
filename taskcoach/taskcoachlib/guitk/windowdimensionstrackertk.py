@@ -149,39 +149,83 @@ class WindowSizeAndPositionTracker(_Tracker):
     def __init__(self, window, settings, section):
         super().__init__(settings, section)
         self._window = window
+        self._job = None
+        self._last = {}
+        self._pending = {}
+        self._disposed = False
         self.__set_dimensions()
-        # Bindings Tkinter pour suivre les changements de dimension et de position
-        self._window.bind("<Configure>", self.on_change_dimensions, add="+")
-        self._window.bind("<Unmap>", self.on_iconify, add="+")
+        window.bind("<Configure>", self.on_change_dimensions, add="+")
+        window.bind("<Unmap>", self.on_iconify, add="+")
+        window.bind("<Destroy>", self._destroy, add="+")
 
-    def on_change_dimensions(self, event):
-        """Ignore les enfants, les fenêtres retirées et les tailles provisoires."""
-        if event.widget is not self._window:
-            return
-        state = self._window.state()
+    def _cancel(self):
+        job, self._job = self._job, None
+        if job is not None:
+            try:
+                self._window.after_cancel(job)
+            except tk.TclError:
+                pass
+
+    def _destroy(self, event):
+        if event.widget is self._window:
+            self._disposed = True
+            self._cancel()
+            self._pending.clear()
+
+    def _capture(self):
+        """Conserve la dernière géométrie normale même avant maximisation."""
+        w = self._window
+        state = w.state()
         if state == "iconic":
-            self.set_setting("iconized", True)
+            self._pending["iconized"] = True
             return
         if state not in ("normal", "zoomed"):
             return
-        size = self._window.winfo_width(), self._window.winfo_height()
+        size = w.winfo_width(), w.winfo_height()
         if min(size) <= 1:
             return
         maximized = state == "zoomed"
         if not maximized:
             try:
-                maximized = self._window.tk.getboolean(self._window.attributes("-zoomed"))
+                maximized = w.tk.getboolean(w.attributes("-zoomed"))
             except tk.TclError:
                 pass
-        self.set_setting("iconized", False)
-        self.set_setting("maximized", maximized)
+        self._pending.update(iconized=False, maximized=maximized)
         if not maximized:
-            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
-            self.set_setting("size", size)
+            self._pending.update(position=(w.winfo_rootx(), w.winfo_rooty()), size=size)
+
+    def _flush(self):
+        self._job = None
+        if self._disposed:
+            return
+        pending, self._pending = self._pending, {}
+        for key, value in pending.items():
+            if self._last.get(key) != value:
+                self.set_setting(key, value)
+                self._last[key] = value
+
+    def on_change_dimensions(self, event):
+        """Écrit le premier état puis regroupe les déplacements sur 180 ms."""
+        if event.widget is not self._window or self._disposed:
+            return
+        self._capture()
+        if not self._pending:
+            return
+        if not self._last:
+            self._flush()
+            return
+        self._cancel()
+        if any(self._last.get(k) != v for k, v in self._pending.items()):
+            self._job = self._window.after(180, self._flush)
+        else:
+            self._pending.clear()
 
     def on_iconify(self, event):
-        if event.widget is self._window and self._window.state() == "iconic":
-            self.set_setting("iconized", True)
+        if (event.widget is self._window and not self._disposed
+                and self._window.state() == "iconic"):
+            self._cancel()
+            self._pending["iconized"] = True
+            self._flush()
 
     def __set_dimensions(self) -> None:
         """ Définit la position et la taille de la fenêtre en fonction des paramètres. """
@@ -191,6 +235,7 @@ class WindowSizeAndPositionTracker(_Tracker):
         # Tkinter utilise 'widthxheight+x+y' pour geometry()
         if x < 0 or y < 0:
             x, y = 50, 50
+        log.info("Restauration | taille=%sx%s position=(%s,%s)", width, height, x, y)
         self._window.geometry(f"{width}x{height}+{x}+{y}")
         if self.get_setting("maximized"):
             try:
@@ -224,10 +269,11 @@ class WindowDimensionsTracker(WindowSizeAndPositionTracker):
         return self.get_setting("iconized")
 
     def save_position(self) -> None:
-        """ Sauvegarde la position de la fenêtre dans les paramètres. """
-        if self._window.state() == "normal" and not self.get_setting("maximized"):
-            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
-        self.set_setting("iconized", self._window.state() == "iconic")
+        """Synchronise les préférences avant settings.save(), même en rafale."""
+        if not self._disposed:
+            self._cancel()
+            self._capture()
+            self._flush()
 
 
 if __name__ == '__main__':

@@ -32,6 +32,7 @@ class LoggingTests(unittest.TestCase):
             self.files = [p.name for p in files]
             self.content = "".join(p.read_text(encoding="utf-8") for p in files)
             self.console = result.stderr
+            self.stdout = result.stdout
 
     def test_normal(self):
         self.launch('task.debug("secret"); log.info("été"); task.warning("alerte")')
@@ -67,18 +68,44 @@ class LoggingTests(unittest.TestCase):
         self.launch("""
 handler = next(h for h in logging.getLogger().handlers if hasattr(h, "maxBytes"))
 handler.maxBytes = 180
-for i in range(20):
+for i in range(80):
     log.info("rotation-%d", i)
 """, TASKCOACH_LOG_DIR="essai/logs")
         self.assertEqual(len(self.files), 6)
         self.assertTrue(any(f.endswith(".log.1") for f in self.files))
         self.assertNotIn(".log.1.log", "".join(self.files))
-        self.assertIn("rotation-19", self.content)
+        self.assertIn("rotation-79", self.content)
 
     def test_reconfigure(self):
         self.launch('configure(); log.warning("unique")')
         self.assertEqual(self.content.count("unique"), 1)
         self.assertEqual(self.console.count("unique"), 1)
+
+    def test_report_and_areas(self):
+        self.launch('logging.getLogger("taskcoachlib.persistence.taskfile").info("ouvrir")')
+        self.assertIn("=== Task Coach", self.stdout)
+        self.assertIn("Python  :", self.content)
+        self.assertRegex(self.stdout, r"\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[FILE\] ouvrir")
+
+    def test_quiet_keeps_file_and_errors(self):
+        self.launch('log.info("trace"); log.error("incident")', TASKCOACH_CONSOLE="quiet")
+        self.assertFalse(self.stdout)
+        self.assertIn("trace", self.content)
+        self.assertIn("incident", self.console)
+
+    def test_step_api(self):
+        self.launch("""
+from pathlib import Path
+step = runpy.run_path(str(Path(sys.argv[1]).parent / "taskcoachlib/meta/debug.py"))["log_step"]
+step("test", 42, prefix="GEOMETRY")
+try:
+    raise ValueError("exemple")
+except ValueError:
+    step("incident", prefix="LOCK", exc=True)
+""")
+        self.assertIn("[GEOMETRY] test 42", self.stdout)
+        self.assertIn("[LOCK] [ERROR]", self.content)
+        self.assertIn("ValueError: exemple", self.content)
 
     def test_tk_callback(self):
         self.launch("""

@@ -53,6 +53,58 @@ from datetime import datetime
 log = logging.getLogger(__name__)
 
 
+class StepFormatter(logging.Formatter):
+    """Horodatage wx à la milliseconde avec source pour les diagnostics."""
+    areas = {
+        "settings": "SETTINGS", "taskfile": "FILE", "iocontrollertk": "FILE",
+        "reader": "XML", "writer": "XML", "scheduler": "SCHEDULER",
+        "windowdimensionstrackertk": "GEOMETRY", "mainwindowtk": "WINDOW",
+        "idlecontrollertk": "IDLE", "idletk": "IDLE", "fs_poller": "FILE",
+        "menutk": "MENU", "factorytk": "VIEW", "tkapplication": "APP",
+        "autosaver": "FILE", "autobackup": "BACKUP", "__main__": "APP",
+    }
+
+    def format(self, record):
+        message = super().format(record)
+        if getattr(record, "report", False):
+            return message
+        area = getattr(record, "area", None) or self.areas.get(
+            record.name.rsplit(".", 1)[-1], record.name.rsplit(".", 1)[-1].upper())
+        stamp = self.formatTime(record, "%H:%M:%S")
+        detail = ""
+        if record.levelno != logging.INFO:
+            detail = (f"[{record.levelname}] [{record.threadName}] "
+                      f"{record.name}:{record.lineno} ")
+        return f"[{stamp}.{int(record.msecs):03d}] [{area}] {detail}{message}"
+
+
+def startup_report(level):
+    """Rapport initial, sans arguments, données de tâches ni chemin utilisateur."""
+    import locale
+    import platform
+    from importlib import metadata
+    system = platform.system()
+    if system == "Linux":
+        try:
+            system = platform.freedesktop_os_release().get("PRETTY_NAME", system)
+        except OSError:
+            pass
+    packages = []
+    for package in ("PyPubSub", "fasteners", "tkinterdnd2"):
+        try:
+            packages.append(f"{package} {metadata.version(package)}")
+        except metadata.PackageNotFoundError:
+            packages.append(f"{package} (version inconnue)")
+    log.info("=== Task Coach | %s | PID %d ===\n"
+             "Systeme : %s | %s | %s\nPython  : %s | %s\n"
+             "Locale  : %s | session %s\nModules : %s\nNiveau  : %s",
+             datetime.now().isoformat(timespec="seconds"), os.getpid(),
+             system, platform.release(), platform.machine(),
+             sys.version.split()[0], platform.python_implementation(),
+             locale.setlocale(locale.LC_CTYPE), os.getenv("XDG_SESSION_TYPE", "-"),
+             ", ".join(packages), logging.getLevelName(level), extra={"report": True})
+
+
 def configure_logging():
     """Configure les sorties du lanceur sans supprimer les handlers externes."""
     root = logging.getLogger()
@@ -71,9 +123,7 @@ def configure_logging():
     for name in map(str.strip, modules.split(",")):
         if name.startswith("taskcoachlib."):
             logging.getLogger(name).setLevel(logging.DEBUG)
-    formatter = logging.Formatter(
-        "%(asctime)s [%(levelname)s] [%(threadName)s] %(name)s:%(lineno)d %(message)s"
-    )
+    formatter = StepFormatter()
 
     def attach(handler, threshold):
         handler._taskcoach_owned = True
@@ -83,6 +133,10 @@ def configure_logging():
 
     if sys.stderr is not None:
         attach(logging.StreamHandler(), max(level, logging.WARNING))
+    if sys.stdout is not None and os.getenv("TASKCOACH_CONSOLE") != "quiet":
+        console = logging.StreamHandler(sys.stdout)
+        console.addFilter(lambda record: record.levelno < logging.WARNING)
+        attach(console, logging.DEBUG if modules.strip() else level)
     directory = os.getenv("TASKCOACH_LOG_DIR") or "."
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
@@ -99,8 +153,8 @@ def configure_logging():
         attach(output, logging.DEBUG if modules.strip() else level)
     if requested not in levels:
         log.warning("TASKCOACH_LOG_LEVEL invalide, niveau INFO utilisé")
-    log.info("Démarrage Task Coach | Python %s | PID %d | niveau %s",
-             sys.version.split()[0], os.getpid(), logging.getLevelName(level))
+    if level <= logging.INFO:
+        startup_report(level)
 
 
 def install_tk_logging(root):

@@ -516,7 +516,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         """Mémorise la dernière taille utile, sans programmer de rappel Tk."""
         if event is not None and event.widget is not self.parent:
             return
-        size = self.parent.winfo_width(), self.parent.winfo_height()
+        size = (event.width, event.height) if event is not None else (
+            self.parent.winfo_width(), self.parent.winfo_height())
         if min(size) > 1:
             self._last_size = size
 

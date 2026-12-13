@@ -1,0 +1,822 @@
+diff --git a/taskcoach/taskcoach.py b/taskcoach/taskcoach.py
+index b6c5eb9..21efdce 100644
+--- a/taskcoach/taskcoach.py
++++ b/taskcoach/taskcoach.py
+@@ -53,6 +53,58 @@ from datetime import datetime
+ log = logging.getLogger(__name__)
+ 
+ 
++class StepFormatter(logging.Formatter):
++    """Horodatage wx à la milliseconde avec source pour les diagnostics."""
++    areas = {
++        "settings": "SETTINGS", "taskfile": "FILE", "iocontrollertk": "FILE",
++        "reader": "XML", "writer": "XML", "scheduler": "SCHEDULER",
++        "windowdimensionstrackertk": "GEOMETRY", "mainwindowtk": "WINDOW",
++        "idlecontrollertk": "IDLE", "idletk": "IDLE", "fs_poller": "FILE",
++        "menutk": "MENU", "factorytk": "VIEW", "tkapplication": "APP",
++        "autosaver": "FILE", "autobackup": "BACKUP", "__main__": "APP",
++    }
++
++    def format(self, record):
++        message = super().format(record)
++        if getattr(record, "report", False):
++            return message
++        area = getattr(record, "area", None) or self.areas.get(
++            record.name.rsplit(".", 1)[-1], record.name.rsplit(".", 1)[-1].upper())
++        stamp = self.formatTime(record, "%H:%M:%S")
++        detail = ""
++        if record.levelno != logging.INFO:
++            detail = (f"[{record.levelname}] [{record.threadName}] "
++                      f"{record.name}:{record.lineno} ")
++        return f"[{stamp}.{int(record.msecs):03d}] [{area}] {detail}{message}"
++
++
++def startup_report(level):
++    """Rapport initial, sans arguments, données de tâches ni chemin utilisateur."""
++    import locale
++    import platform
++    from importlib import metadata
++    system = platform.system()
++    if system == "Linux":
++        try:
++            system = platform.freedesktop_os_release().get("PRETTY_NAME", system)
++        except OSError:
++            pass
++    packages = []
++    for package in ("PyPubSub", "fasteners", "tkinterdnd2"):
++        try:
++            packages.append(f"{package} {metadata.version(package)}")
++        except metadata.PackageNotFoundError:
++            packages.append(f"{package} (version inconnue)")
++    log.info("=== Task Coach | %s | PID %d ===\n"
++             "Systeme : %s | %s | %s\nPython  : %s | %s\n"
++             "Locale  : %s | session %s\nModules : %s\nNiveau  : %s",
++             datetime.now().isoformat(timespec="seconds"), os.getpid(),
++             system, platform.release(), platform.machine(),
++             sys.version.split()[0], platform.python_implementation(),
++             locale.setlocale(locale.LC_CTYPE), os.getenv("XDG_SESSION_TYPE", "-"),
++             ", ".join(packages), logging.getLevelName(level), extra={"report": True})
++
++
+ def configure_logging():
+     """Configure les sorties du lanceur sans supprimer les handlers externes."""
+     root = logging.getLogger()
+@@ -71,9 +123,7 @@ def configure_logging():
+     for name in map(str.strip, modules.split(",")):
+         if name.startswith("taskcoachlib."):
+             logging.getLogger(name).setLevel(logging.DEBUG)
+-    formatter = logging.Formatter(
+-        "%(asctime)s [%(levelname)s] [%(threadName)s] %(name)s:%(lineno)d %(message)s"
+-    )
++    formatter = StepFormatter()
+ 
+     def attach(handler, threshold):
+         handler._taskcoach_owned = True
+@@ -83,6 +133,10 @@ def configure_logging():
+ 
+     if sys.stderr is not None:
+         attach(logging.StreamHandler(), max(level, logging.WARNING))
++    if sys.stdout is not None and os.getenv("TASKCOACH_CONSOLE") != "quiet":
++        console = logging.StreamHandler(sys.stdout)
++        console.addFilter(lambda record: record.levelno < logging.WARNING)
++        attach(console, logging.DEBUG if modules.strip() else level)
+     directory = os.getenv("TASKCOACH_LOG_DIR") or "."
+     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+     filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
+@@ -99,8 +153,8 @@ def configure_logging():
+         attach(output, logging.DEBUG if modules.strip() else level)
+     if requested not in levels:
+         log.warning("TASKCOACH_LOG_LEVEL invalide, niveau INFO utilisé")
+-    log.info("Démarrage Task Coach | Python %s | PID %d | niveau %s",
+-             sys.version.split()[0], os.getpid(), logging.getLevelName(level))
++    if level <= logging.INFO:
++        startup_report(level)
+ 
+ 
+ def install_tk_logging(root):
+diff --git a/taskcoach/taskcoachlib/application/tkapplication.py b/taskcoach/taskcoachlib/application/tkapplication.py
+index 98d55de..00bd611 100644
+--- a/taskcoach/taskcoachlib/application/tkapplication.py
++++ b/taskcoach/taskcoachlib/application/tkapplication.py
+@@ -73,6 +73,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+     """Coordonne le démarrage et délègue la validation des éditeurs à MainWindow."""
+ 
+     def __init__(self, options=None, args=None, **kwargs):
++        self._started_at = time.perf_counter()
+         self._options, self._args = options, args
+         self._resources = ExitStack()
+         self._events = queue.SimpleQueue()
+@@ -87,6 +88,10 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+         try:
+             self.root = RootWindow()
+             self.root.title(meta.name)
++            log.info("Task Coach %s | Tcl %s | Tk %s | %s",
++                     getattr(meta, "version", "?"), self.root.tk.call("info", "patchlevel"),
++                     self.root.tk.call("package", "provide", "Tk"),
++                     self.root.tk.call("tk", "windowingsystem"), extra={"area": "DISPLAY"})
+             self.root.bind("<Destroy>", self._destroyed, add="+")
+             self.init(**kwargs)
+         except BaseException:
+@@ -123,7 +128,9 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+         if loadSettings:
+             settings.acquire_ini_lock()
+             self._release(settings.release_ini_lock)
+-        i18n.Translator(self.determine_language(self._options, settings))
++        language = self.determine_language(self._options, settings)
++        i18n.Translator(language)
++        log.info("Langue : %s", os.path.basename(language), extra={"area": "i18n"})
+         self._release(calendar.setfirstweekday, calendar.firstweekday())
+         calendar.setfirstweekday(calendar.SUNDAY if settings.get("view", "weekstart") == "sunday"
+                                  else calendar.MONDAY)
+@@ -161,6 +168,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+         self.idle_controller = guitk.idlecontrollertk.IdleController(
+             mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
+         self._release(self._stop_idle)
++        log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
+         self._close_splash()
+         if not settings.getboolean("file", "inifileloaded"):
+             messagebox.showerror(meta.name, _("Could not load settings.\n%s") %
+@@ -170,6 +178,8 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+             self.iocontroller.openAfterStart(self._args)
+         self._init_session()
+         self.initialized = True
++        log.info("Interface initialisée en %.1f ms | ouverture demandée=%s",
++                 1000 * (time.perf_counter() - self._started_at), loadTaskFile)
+ 
+     def _copy_default_templates(self):
+         """Installe les modèles fournis uniquement dans un répertoire vide."""
+@@ -330,7 +340,9 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+         self._closing = True
+         try:
+             with self._autosaver.paused():
++                log.info("Demande de fermeture | force=%s", force)
+                 if not self.iocontroller.close(force=force):
++                    log.info("Fermeture interrompue, application maintenue")
+                     return False
+                 # Une erreur de disposition ne doit pas empêcher l’écriture
+                 # du dernier fichier ni des préférences déjà en mémoire.
+@@ -379,5 +391,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+             _cleanup(self.root.after_cancel, handle)
+         self._pending.clear()
+         self._resources.close()
++        log.info("Nettoyage terminé | durée de session %.2f s",
++                 time.perf_counter() - self._started_at)
+         if getattr(self.root, "_taskcoach_application", None) is self:
+             del self.root._taskcoach_application
+diff --git a/taskcoach/taskcoachlib/config/settings.py b/taskcoach/taskcoachlib/config/settings.py
+index 12a6165..94e25f5 100644
+--- a/taskcoach/taskcoachlib/config/settings.py
++++ b/taskcoach/taskcoachlib/config/settings.py
+@@ -378,10 +378,9 @@ class Settings(CachingConfigParser):
+             self.add_section(section)
+             for key, value in list(settings.items()):
+                 # Don't Notify observers while we are initializing
+-                log.info(
+-                    f"Settings.initializeWithDefaults : Initialisation de la section '{section}', paramètre '{key}' avec la valeur par défaut '{value}'."
+-                )
+                 super().set(section, key, value)
++        log.info("Valeurs par défaut chargées | sections=%d paramètres=%d",
++                 len(defaults.defaults), sum(map(len, defaults.defaults.values())))
+ 
+     def setLoadStatus(self, message):
+         """
+diff --git a/taskcoach/taskcoachlib/domain/task/task.py b/taskcoach/taskcoachlib/domain/task/task.py
+index 5ab6d63..fe15425 100644
+--- a/taskcoach/taskcoachlib/domain/task/task.py
++++ b/taskcoach/taskcoachlib/domain/task/task.py
+@@ -1689,14 +1689,7 @@ class Task(
+                 self.__task_status = mod_status.active
+             # Don't call prerequisite.completed() because it will lead to infinite
+             # recursion in the case of circular dependencies:
+-            elif any(
+-                [
+-                    prerequisite.completionDateTime() == self.maxDateTime
+-                    for prerequisite in self.prerequisites(
+-                        recursive=True, upwards=True
+-                    )
+-                ]
+-            ):
++            elif self._has_incomplete_prerequisite():
+                 # print("Task.status :    ✅ Statut = inactive (0) (à cause des prérequis)")
+                 self.__task_status = mod_status.inactive
+             elif self.plannedStartDateTime() < now:
+@@ -1800,12 +1793,7 @@ class Task(
+         Fires statusChangedEventType if status actually changed.
+         """
+         # Check prerequisites
+-        hasIncompletePrereqs = any(
+-            prerequisite.completionDateTime() == self.maxDateTime
+-            for prerequisite in self.prerequisites(
+-                recursive=True, upwards=True
+-            )
+-        )
++        hasIncompletePrereqs = self._has_incomplete_prerequisite()
+ 
+         # Call the single source of truth
+         newStatus, newSource = self.computeStatus(
+@@ -3061,17 +3049,32 @@ class Task(
+                              (si recursive est True),
+                              sinon inclure les prérequis des enfants.
+         """
+-        prerequisites = set(self.__prerequisites)
+-        if recursive and upwards and self.parent() is not None:
+-            prerequisites |= self.parent().prerequisites(
+-                recursive=True, upwards=True
+-            )
+-        elif recursive and not upwards:
+-            for child in self.children(recursive=True):
+-                prerequisites |= child.prerequisites()
+-        log.debug("Task.prerequisites recursive=%s upwards=%s count=%d",
+-                  recursive, upwards, len(prerequisites))
+-        return prerequisites
++        result = set(self.__prerequisites)
++        if recursive:
++            if upwards:
++                node = self.parent()
++                while node is not None:
++                    result.update(node.__prerequisites)
++                    node = node.parent()
++            else:
++                for child in self.children(recursive=True):
++                    result.update(child.__prerequisites)
++        return result
++
++    def _has_incomplete_prerequisite(self):
++        """Examine les liens directs et hérités sans construire leur union.
++
++        Ne suit jamais les liens entre prérequis. Une dépendance circulaire
++        ne doit pas déclencher un second calcul de statut.
++        """
++        node = self
++        while node is not None:
++            if node.__prerequisites:
++                for prerequisite in node.__prerequisites:
++                    if prerequisite.completionDateTime() == self.maxDateTime:
++                        return True
++            node = node.parent()
++        return False
+ 
+     def setPrerequisites(self, prerequisites):
+         prerequisites = set(prerequisites)
+@@ -3105,13 +3108,11 @@ class Task(
+         Args :
+             prerequisites (iterable): Les prérequis à ajouter.
+         """
+-        log.info(
+-            f"DEBUG - Task.addPrerequisites called with prerequisites={prerequisites} for task={self}"
+-        )
+         prerequisites = set(prerequisites)
+-        if prerequisites <= self.prerequisites():
++        current = set(self.__prerequisites)
++        if prerequisites <= current:
+             return
+-        self.__prerequisites = WeakSet(prerequisites | self.prerequisites())
++        self.__prerequisites = WeakSet(current | prerequisites)
+         self.setActualStartDateTime(self.maxDateTime, recursive=True)
+         self.recomputeAppearance(recursive=True)
+         pub.sendMessage(
+@@ -3119,27 +3120,20 @@ class Task(
+             newValue=self.prerequisites(),
+             sender=self,
+         )
+-        log.debug(
+-            f"DEBUG - Task.addPrerequisites updated prerequisites={self.prerequisites()} for task={self} !"
+-        )
+ 
+     def removePrerequisites(self, prerequisites):
+-        log.debug(
+-            f"DEBUG - Task.removePrerequisites called with prerequisites={prerequisites} for task={self}"
+-        )
++        """Ne publie un événement que pour une suppression effective."""
+         prerequisites = set(prerequisites)
+-        if self.prerequisites().isdisjoint(prerequisites):
++        current = set(self.__prerequisites)
++        if current.isdisjoint(prerequisites):
+             return
+-        self.__prerequisites = WeakSet(self.prerequisites() - prerequisites)
++        self.__prerequisites = WeakSet(current - prerequisites)
+         self.recomputeAppearance(recursive=True)
+         pub.sendMessage(
+             self.prerequisitesChangedEventType(),
+             newValue=self.prerequisites(),
+             sender=self,
+         )
+-        log.debug(
+-            f"DEBUG - Task.removePrerequisites updated prerequisites={self.prerequisites()} for task={self} !"
+-        )
+ 
+     def addTaskAsDependencyOf(self, prerequisites):
+         for prerequisite in prerequisites:
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index 845d234..d2a1743 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -23,6 +23,7 @@ import codecs
+ from contextlib import nullcontext
+ import gc
+ import logging
++from time import perf_counter
+ import os
+ import sys
+ import traceback
+@@ -377,7 +378,10 @@ class IOController(object):
+                     # Le fermer.
+                     self.__splash.destroy()  # Remplacer par la méthode de destruction de la fenêtre tkinter
+                 # Chargez le fichier de tâche à partir du disque.
++                started = perf_counter()
+                 self.__taskFile.load(filename, lock=lock, breakLock=breakLock)
++                log.info("Chargement terminé | tâches=%d | %.1f ms",
++                         len(self.__taskFile.tasks()), (perf_counter() - started) * 1000)
+                 patterns.CommandHistory().clear()
+                 self.__addRecentFile(filename)
+             # Cas d'erreurs obsolètes !
+@@ -389,6 +393,7 @@ class IOController(object):
+                 self.__showTooNewErrorMessage(filename, showerror)
+                 return
+             except Exception:
++                log.exception("Échec du chargement")
+                 self.__showGenericErrorMessage(
+                     filename, showerror, showBackups=True
+                 )
+@@ -592,6 +597,7 @@ class IOController(object):
+             else:
+                 filename = taskFile.filename()
+                 taskFile.save()
++            log.info("Enregistrement terminé")
+             self.__showSaveMessage(taskFile)
+             self.__addRecentFile(filename)
+             return True
+@@ -602,6 +608,7 @@ class IOController(object):
+             showerror(_("%s file error") % meta.name, errorMessage)
+             return False
+         except Exception as reason:
++            log.exception("Échec de l’enregistrement")
+             errorMessage = _("Cannot save %s\n%s") % (
+                 filename,
+                 ExceptionAsUnicode(reason),
+diff --git a/taskcoach/taskcoachlib/guitk/mainwindowtk.py b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+index 2fd2b25..8875a3f 100644
+--- a/taskcoach/taskcoachlib/guitk/mainwindowtk.py
++++ b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+@@ -516,7 +516,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
+         """Mémorise la dernière taille utile, sans programmer de rappel Tk."""
+         if event is not None and event.widget is not self.parent:
+             return
+-        size = self.parent.winfo_width(), self.parent.winfo_height()
++        size = (event.width, event.height) if event is not None else (
++            self.parent.winfo_width(), self.parent.winfo_height())
+         if min(size) > 1:
+             self._last_size = size
+ 
+diff --git a/taskcoach/taskcoachlib/guitk/windowdimensionstrackertk.py b/taskcoach/taskcoachlib/guitk/windowdimensionstrackertk.py
+index 40e2fb5..8803c60 100644
+--- a/taskcoach/taskcoachlib/guitk/windowdimensionstrackertk.py
++++ b/taskcoach/taskcoachlib/guitk/windowdimensionstrackertk.py
+@@ -149,39 +149,83 @@ class WindowSizeAndPositionTracker(_Tracker):
+     def __init__(self, window, settings, section):
+         super().__init__(settings, section)
+         self._window = window
++        self._job = None
++        self._last = {}
++        self._pending = {}
++        self._disposed = False
+         self.__set_dimensions()
+-        # Bindings Tkinter pour suivre les changements de dimension et de position
+-        self._window.bind("<Configure>", self.on_change_dimensions, add="+")
+-        self._window.bind("<Unmap>", self.on_iconify, add="+")
++        window.bind("<Configure>", self.on_change_dimensions, add="+")
++        window.bind("<Unmap>", self.on_iconify, add="+")
++        window.bind("<Destroy>", self._destroy, add="+")
+ 
+-    def on_change_dimensions(self, event):
+-        """Ignore les enfants, les fenêtres retirées et les tailles provisoires."""
+-        if event.widget is not self._window:
+-            return
+-        state = self._window.state()
++    def _cancel(self):
++        job, self._job = self._job, None
++        if job is not None:
++            try:
++                self._window.after_cancel(job)
++            except tk.TclError:
++                pass
++
++    def _destroy(self, event):
++        if event.widget is self._window:
++            self._disposed = True
++            self._cancel()
++            self._pending.clear()
++
++    def _capture(self):
++        """Conserve la dernière géométrie normale même avant maximisation."""
++        w = self._window
++        state = w.state()
+         if state == "iconic":
+-            self.set_setting("iconized", True)
++            self._pending["iconized"] = True
+             return
+         if state not in ("normal", "zoomed"):
+             return
+-        size = self._window.winfo_width(), self._window.winfo_height()
++        size = w.winfo_width(), w.winfo_height()
+         if min(size) <= 1:
+             return
+         maximized = state == "zoomed"
+         if not maximized:
+             try:
+-                maximized = self._window.tk.getboolean(self._window.attributes("-zoomed"))
++                maximized = w.tk.getboolean(w.attributes("-zoomed"))
+             except tk.TclError:
+                 pass
+-        self.set_setting("iconized", False)
+-        self.set_setting("maximized", maximized)
++        self._pending.update(iconized=False, maximized=maximized)
+         if not maximized:
+-            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
+-            self.set_setting("size", size)
++            self._pending.update(position=(w.winfo_rootx(), w.winfo_rooty()), size=size)
++
++    def _flush(self):
++        self._job = None
++        if self._disposed:
++            return
++        pending, self._pending = self._pending, {}
++        for key, value in pending.items():
++            if self._last.get(key) != value:
++                self.set_setting(key, value)
++                self._last[key] = value
++
++    def on_change_dimensions(self, event):
++        """Écrit le premier état puis regroupe les déplacements sur 180 ms."""
++        if event.widget is not self._window or self._disposed:
++            return
++        self._capture()
++        if not self._pending:
++            return
++        if not self._last:
++            self._flush()
++            return
++        self._cancel()
++        if any(self._last.get(k) != v for k, v in self._pending.items()):
++            self._job = self._window.after(180, self._flush)
++        else:
++            self._pending.clear()
+ 
+     def on_iconify(self, event):
+-        if event.widget is self._window and self._window.state() == "iconic":
+-            self.set_setting("iconized", True)
++        if (event.widget is self._window and not self._disposed
++                and self._window.state() == "iconic"):
++            self._cancel()
++            self._pending["iconized"] = True
++            self._flush()
+ 
+     def __set_dimensions(self) -> None:
+         """ Définit la position et la taille de la fenêtre en fonction des paramètres. """
+@@ -191,6 +235,7 @@ class WindowSizeAndPositionTracker(_Tracker):
+         # Tkinter utilise 'widthxheight+x+y' pour geometry()
+         if x < 0 or y < 0:
+             x, y = 50, 50
++        log.info("Restauration | taille=%sx%s position=(%s,%s)", width, height, x, y)
+         self._window.geometry(f"{width}x{height}+{x}+{y}")
+         if self.get_setting("maximized"):
+             try:
+@@ -224,10 +269,11 @@ class WindowDimensionsTracker(WindowSizeAndPositionTracker):
+         return self.get_setting("iconized")
+ 
+     def save_position(self) -> None:
+-        """ Sauvegarde la position de la fenêtre dans les paramètres. """
+-        if self._window.state() == "normal" and not self.get_setting("maximized"):
+-            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
+-        self.set_setting("iconized", self._window.state() == "iconic")
++        """Synchronise les préférences avant settings.save(), même en rafale."""
++        if not self._disposed:
++            self._cancel()
++            self._capture()
++            self._flush()
+ 
+ 
+ if __name__ == '__main__':
+diff --git a/taskcoach/taskcoachlib/meta/debug.py b/taskcoach/taskcoachlib/meta/debug.py
+index 3bd1495..44fef28 100644
+--- a/taskcoach/taskcoachlib/meta/debug.py
++++ b/taskcoach/taskcoachlib/meta/debug.py
+@@ -94,3 +94,13 @@ def format_traceback(frame):
+     for line in context:
+         result.append(line[:-1])
+     return "\n".join(result) + "\n"
++
++
++def log_step(*args, prefix="DEBUG", exc=False, stack=False):
++    """API du projet wx, relayée par les sorties configurées du lanceur."""
++    import logging
++    logger = logging.getLogger(sys._getframe(1).f_globals.get("__name__", __name__))
++    logger.log(logging.ERROR if exc else logging.INFO,
++               " ".join(map(str, args)), extra={"area": prefix},
++               exc_info=exc and sys.exc_info()[0] is not None,
++               stack_info=stack, stacklevel=2)
+diff --git a/taskcoach/tests/test_task_prerequisites_tk.py b/taskcoach/tests/test_task_prerequisites_tk.py
+new file mode 100644
+index 0000000..5937c4a
+--- /dev/null
++++ b/taskcoach/tests/test_task_prerequisites_tk.py
+@@ -0,0 +1,130 @@
++"""Exerce les méthodes de Task sans exiger les bibliothèques graphiques."""
++import ast
++import gc
++from pathlib import Path
++from types import SimpleNamespace
++import unittest
++from unittest.mock import Mock
++from weakref import WeakSet
++
++
++def task_methods(path):
++    tree = ast.parse(path.read_text(encoding="utf-8"))
++    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Task")
++    cls.bases, cls.keywords, cls.decorator_list = [], [], []
++    names = {"prerequisites", "_has_incomplete_prerequisite", "addPrerequisites",
++             "removePrerequisites", "setPrerequisites", "status", "computeStoredStatus"}
++    cls.body = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
++    env = dict(WeakSet=WeakSet, pub=Mock(), log=Mock(), date=SimpleNamespace(Now=lambda: 10),
++               mod_status=SimpleNamespace(inactive="inactive", late="late"))
++    exec(compile(ast.Module([cls], type_ignores=[]), str(path), "exec"), env)
++    return env["Task"], env["pub"]
++
++
++Task, pub = task_methods(Path(__file__).resolve().parents[1]/"taskcoachlib/domain/task/task.py")
++
++
++class Node(Task):
++    maxDateTime = 100
++
++    def __init__(self, parent=None):
++        self._Task__prerequisites = WeakSet()
++        self.owner = parent
++        self.descendants = []
++        self.done = False
++        if parent:
++            parent.descendants.append(self)
++
++    def parent(self):
++        return self.owner
++
++    def children(self, recursive=False):
++        for child in self.descendants:
++            yield child
++            if recursive:
++                yield from child.children(True)
++
++    def completionDateTime(self):
++        return 1 if self.done else self.maxDateTime
++
++
++class TestLinks(unittest.TestCase):
++    def setUp(self):
++        self.a = Node()
++        self.b = Node(self.a)
++        self.c = Node(self.b)
++        self.x, self.y = Node(), Node()
++        self.a._Task__prerequisites.add(self.x)
++        self.c._Task__prerequisites.update([self.x, self.y])
++
++    def test_directions(self):
++        self.assertEqual(self.b.prerequisites(False, True), set())
++        self.assertEqual(self.b.prerequisites(True, True), {self.x})
++        self.assertEqual(self.b.prerequisites(True), {self.x, self.y})
++        self.assertEqual(self.a.prerequisites(True), {self.x, self.y})
++
++    def test_independent_result(self):
++        self.a.prerequisites().clear()
++        self.assertEqual(self.a.prerequisites(), {self.x})
++
++    def test_live_and_reparented(self):
++        self.assertTrue(self.b._has_incomplete_prerequisite())
++        self.x.done = True
++        self.assertFalse(self.b._has_incomplete_prerequisite())
++        self.x.done = False
++        self.b.owner = None
++        self.assertFalse(self.b._has_incomplete_prerequisite())
++
++    def test_no_strong_cache(self):
++        self.assertTrue(self.b._has_incomplete_prerequisite())
++        del self.x
++        gc.collect()
++        self.assertFalse(self.b._has_incomplete_prerequisite())
++
++    def test_cycle_and_short_circuit(self):
++        self.x._Task__prerequisites.add(self.a)
++        self.a.parent = Mock(side_effect=AssertionError("parcours superflu"))
++        self.assertTrue(self.a._has_incomplete_prerequisite())
++
++    def test_deep_tree(self):
++        leaf = self.a
++        for _ in range(1500):
++            leaf = Node(leaf)
++        self.assertEqual(leaf.prerequisites(True, True), {self.x})
++        self.assertTrue(leaf._has_incomplete_prerequisite())
++
++    def test_events(self):
++        pub.reset_mock()
++        a = self.a
++        a.recomputeAppearance = Mock()
++        a.setActualStartDateTime = Mock()
++        a.prerequisitesChangedEventType = lambda: "links"
++        a.addPrerequisites([self.x])
++        a.addPrerequisites(iter([self.y]))
++        a.removePrerequisites([self.x])
++        a.removePrerequisites([self.x])
++        self.assertEqual(a.prerequisites(), {self.y})
++        self.assertEqual(pub.sendMessage.call_count, 2)
++        self.assertEqual(a.recomputeAppearance.call_count, 2)
++        pub.reset_mock()
++
++    def test_status_paths(self):
++        b = self.b
++        b._Task__dueSoonHours = 2
++        b.dueDateTime = b.actualStartDateTime = lambda: 100
++        b.plannedStartDateTime = lambda: 1
++        b.timeLeft = lambda: SimpleNamespace(hours=lambda: 90)
++        b.prerequisites = Mock(side_effect=AssertionError("union inutile"))
++        self.assertEqual(b.status(), "inactive")
++        b._Task__computed_status = None
++        b.settings = Mock()
++        b._themedSection = lambda key: key
++        b.computeStatus = Mock(return_value=(SimpleNamespace(pluralLabel="Inactive tasks"), "link"))
++        b.computeStoredStatus()
++        self.assertTrue(b.computeStatus.call_args.kwargs["hasIncompletePrerequisites"])
++        self.x.done = True
++        self.assertEqual(b.status(), "late")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/taskcoach/tests/test_taskcoach_logging.py b/taskcoach/tests/test_taskcoach_logging.py
+index be044cf..27a7286 100644
+--- a/taskcoach/tests/test_taskcoach_logging.py
++++ b/taskcoach/tests/test_taskcoach_logging.py
+@@ -32,6 +32,7 @@ class LoggingTests(unittest.TestCase):
+             self.files = [p.name for p in files]
+             self.content = "".join(p.read_text(encoding="utf-8") for p in files)
+             self.console = result.stderr
++            self.stdout = result.stdout
+ 
+     def test_normal(self):
+         self.launch('task.debug("secret"); log.info("été"); task.warning("alerte")')
+@@ -67,19 +68,45 @@ class LoggingTests(unittest.TestCase):
+         self.launch("""
+ handler = next(h for h in logging.getLogger().handlers if hasattr(h, "maxBytes"))
+ handler.maxBytes = 180
+-for i in range(20):
++for i in range(80):
+     log.info("rotation-%d", i)
+ """, TASKCOACH_LOG_DIR="essai/logs")
+         self.assertEqual(len(self.files), 6)
+         self.assertTrue(any(f.endswith(".log.1") for f in self.files))
+         self.assertNotIn(".log.1.log", "".join(self.files))
+-        self.assertIn("rotation-19", self.content)
++        self.assertIn("rotation-79", self.content)
+ 
+     def test_reconfigure(self):
+         self.launch('configure(); log.warning("unique")')
+         self.assertEqual(self.content.count("unique"), 1)
+         self.assertEqual(self.console.count("unique"), 1)
+ 
++    def test_report_and_areas(self):
++        self.launch('logging.getLogger("taskcoachlib.persistence.taskfile").info("ouvrir")')
++        self.assertIn("=== Task Coach", self.stdout)
++        self.assertIn("Python  :", self.content)
++        self.assertRegex(self.stdout, r"\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[FILE\] ouvrir")
++
++    def test_quiet_keeps_file_and_errors(self):
++        self.launch('log.info("trace"); log.error("incident")', TASKCOACH_CONSOLE="quiet")
++        self.assertFalse(self.stdout)
++        self.assertIn("trace", self.content)
++        self.assertIn("incident", self.console)
++
++    def test_step_api(self):
++        self.launch("""
++from pathlib import Path
++step = runpy.run_path(str(Path(sys.argv[1]).parent / "taskcoachlib/meta/debug.py"))["log_step"]
++step("test", 42, prefix="GEOMETRY")
++try:
++    raise ValueError("exemple")
++except ValueError:
++    step("incident", prefix="LOCK", exc=True)
++""")
++        self.assertIn("[GEOMETRY] test 42", self.stdout)
++        self.assertIn("[LOCK] [ERROR]", self.content)
++        self.assertIn("ValueError: exemple", self.content)
++
+     def test_tk_callback(self):
+         self.launch("""
+ import tkinter
+diff --git a/taskcoach/tests/test_windowdimensionstrackertk.py b/taskcoach/tests/test_windowdimensionstrackertk.py
+new file mode 100644
+index 0000000..a9b511d
+--- /dev/null
++++ b/taskcoach/tests/test_windowdimensionstrackertk.py
+@@ -0,0 +1,103 @@
++"""Rafales Configure avec minuteries Tcl réelles et fenêtre simulée."""
++from pathlib import Path
++import runpy
++import sys
++import tkinter as tk
++from types import SimpleNamespace
++import unittest
++from unittest.mock import Mock, patch
++
++SOURCE = Path(__file__).resolve().parents[1]/"taskcoachlib/guitk/windowdimensionstrackertk.py"
++with patch.dict(sys.modules, taskcoachlib=SimpleNamespace(operating_system=Mock())):
++    Tracker = runpy.run_path(str(SOURCE))["WindowDimensionsTracker"]
++
++
++class Dimensions(unittest.TestCase):
++    def setUp(self):
++        self.tcl = tk.Tcl()
++        w = self.w = Mock()
++        w.after, w.after_cancel = self.tcl.after, self.tcl.after_cancel
++        w.tk = self.tcl.tk
++        w.attributes.return_value = "0"
++        w.state.return_value = "normal"
++        w.winfo_width.return_value, w.winfo_height.return_value = 800, 600
++        w.winfo_rootx.return_value, w.winfo_rooty.return_value = 10, 20
++        self.values = dict(size=(800, 600), position=(10, 20), maximized=False)
++        self.settings = Mock()
++        self.settings.get.return_value = "Never"
++        self.settings.getvalue.side_effect = lambda section, key: self.values[key]
++        self.settings.setvalue.side_effect = lambda section, key, v: self.values.update({key:v})
++        self.tracker = Tracker(w, self.settings)
++        self.event = SimpleNamespace(widget=w)
++        self.addCleanup(self.tracker._destroy, self.event)
++
++    def move(self, x):
++        self.w.winfo_rootx.return_value = x
++        self.tracker.on_change_dimensions(self.event)
++
++    def test_burst(self):
++        for x in range(106):
++            self.move(x)
++        self.assertEqual(len(self.tcl.tk.call("after", "info")), 1)
++        self.tcl.eval("after 240 {set done 1}; vwait done")
++        self.assertEqual(self.values["position"], (105, 20))
++        self.assertEqual(self.settings.setvalue.call_count, 5)
++        self.assertFalse(self.tcl.tk.call("after", "info"))
++
++    def test_flush_at_close(self):
++        self.move(22)
++        self.w.winfo_width.return_value = 901
++        self.move(32)
++        self.tracker.save_position()
++        self.assertEqual(self.values["size"], (901, 600))
++        self.assertEqual(self.values["position"], (32, 20))
++        self.assertFalse(self.tcl.tk.call("after", "info"))
++
++    def test_maximize(self):
++        self.move(20)
++        self.move(42)
++        self.w.attributes.return_value = "1"
++        self.move(0)
++        self.tracker.save_position()
++        self.assertEqual(self.values["position"], (42, 20))
++        self.assertTrue(self.values["maximized"])
++
++    def test_iconify(self):
++        self.move(18)
++        self.move(55)
++        self.w.state.return_value = "iconic"
++        self.tracker.on_iconify(self.event)
++        self.assertTrue(self.values["iconized"])
++        self.assertEqual(self.values["position"], (55, 20))
++        self.assertFalse(self.tcl.tk.call("after", "info"))
++
++    def test_ignore(self):
++        self.tracker.on_change_dimensions(SimpleNamespace(widget=Mock()))
++        self.w.state.return_value = "withdrawn"
++        self.move(39)
++        self.w.state.return_value = "normal"
++        self.w.winfo_width.return_value = 1
++        self.move(52)
++        self.settings.setvalue.assert_not_called()
++
++    def test_return_to_start(self):
++        self.move(10)
++        self.move(15)
++        self.move(10)
++        self.tracker.save_position()
++        self.assertEqual(self.settings.setvalue.call_count, 4)
++        self.assertFalse(self.tcl.tk.call("after", "info"))
++
++    def test_destroy(self):
++        self.move(10)
++        self.move(15)
++        self.tracker._destroy(SimpleNamespace(widget=Mock()))
++        self.assertTrue(self.tcl.tk.call("after", "info"))
++        self.tracker._destroy(self.event)
++        self.move(22)
++        self.assertFalse(self.tcl.tk.call("after", "info"))
++        self.assertEqual(self.values["position"], (10, 20))
++
++
++if __name__ == "__main__":
++    unittest.main()
