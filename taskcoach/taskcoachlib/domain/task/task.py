@@ -2529,9 +2529,6 @@ class Task(
                 )
             except AttributeError:
                 myIcon = self.__computeRecursiveIcon()
-                log.exception(
-                    f"Task.icon : a récupéré l'icône {myIcon} de la méthode self.__computeRecursiveIcon()."
-                )
         # Retourne l'icône au pluriel ou au singulier selon que l'objet a ou non des enfants.
         return self.pluralOrSingularIcon(myIcon, native=super().icon() == "")
 

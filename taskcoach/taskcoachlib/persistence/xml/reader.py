@@ -3233,7 +3233,9 @@ class XMLReader(object):  # nouvelle classe
             bgColor=self.__parse_tuple(
                 node.attrib.get(bg_color_attribute, ""), None
             ),
-            font=self.__parse_font_description(node.attrib.get("font", "")),
+            font=self.__parse_font_description(
+                node.attrib.get("font", ""), extra=node.get("tkFont")
+            ),
             icon=self.__parse_icon(node.attrib.get("icon", "")),
             selectedIcon=self.__parse_icon(
                 node.attrib.get("selectedIcon", "")
@@ -3650,79 +3652,17 @@ class XMLReader(object):  # nouvelle classe
         """
         return cls.__parse(text, date.parseDateTime, None)
 
-    def __parse_font_description(self, text, default_value=None):
-        """Analyser une police du texte. En cas d'échec, renvoyez la valeur par défaut
-
-        * Parse une description de police à partir du texte.
-        * Crée un objet `wx.Font` à partir de la description.
-        * Ajuste la taille de la police si elle est inférieure à 4.
-        * Retourne la police ou la valeur par défaut en cas d'échec.
-        """
-
-        def convert_wx_font_string_to_tk(font_string):
-            # Exemple de parsing d'une chaîne de style "Arial 10 bold"
-            parts = font_string.split()
-            if not parts:
-                return None
-            family = parts[0]
-            # size = int(parts[1]) if (parts[1] != "Sans") else ""
-            # Supposait que le 2nd élément de la chaîne était toujours un nombre.
-            # Quand parts[1] valait "Sans", elle retournait une chaîne vide "",
-            # ce qui provoquait l'erreur invalid literal for int(): 'Sans' lors de la création de la police tkinter.
-            # Trouver la taille - chercher le premier élément numérique
-            size = None
-            for part in parts[1:]:
-                if part.isdigit():
-                    size = int(part)
-                    break
-
-            # Si aucune taille trouvée, utiliser une taille par défaut de 10
-            if size is None:
-                size = 10  # Taille par défaut
-
-            style = tkinter.font.ROMAN
-            weight = tkinter.font.NORMAL
-
-            if "bold" in parts:
-                weight = tkinter.font.BOLD
-            if "italic" in parts:
-                style = tkinter.font.ITALIC
-
-            return tkinter.font.Font(
-                family=family, size=size, weight=weight, slant=style
-            )
-            # return tkinter.font.Font(family=parts[0], size=int(parts[1]), weight=tkinter.font.BOLD if "bold" in parts else tkinter.font.NORMAL, slant=tkinter.font.ITALIC if "italic" in parts else tkinter.font.NORMAL)
-
-        if text:
-            # Séparation des logiques wx et tk.
-            if GUI_NAME == "wx":
-                # font = wxadv.FontFromNativeInfoString(text)  # Obsolète
-                font = wx.Font(text)
-                if font and font.IsOk():
-                    if font.GetPointSize() < 4:
-                        font.SetPointSize(self.__default_font_size)
-                    return font
-            elif GUI_NAME == "tk":
-                font = convert_wx_font_string_to_tk(text)  # pour tkinter
-                if font is not None:
-                    try:
-                        # Utilisation de font.cget('size') pour vérifier la taille.
-                        current_size = font.cget('size')
-                        if current_size < 4:
-                            # Recrée la police avec self.__default_font_size
-                            font = tkinter.font.Font(
-                                family=font.cget('family'),
-                                size=self.__default_font_size,
-                                weight=font.cget('weight'),
-                                slant=font.cget('slant')
-                            )
-                    except:
-                        pass  # Garde la police telle quelle en cas d'erreur
-                    return font
-            # if font and font.IsOk():
-            #     if font.GetPointSize() < 4:
-            #         font.SetPointSize(self.__default_font_size)
-            #     return font
+    def __parse_font_description(self, text, default_value=None, extra=None):
+        """Lire les descriptions natives ou les options Tk conservées."""
+        if text and GUI_NAME == "wx":
+            font = wx.Font(text)
+            if font and font.IsOk():
+                if font.GetPointSize() < 4:
+                    font.SetPointSize(self.__default_font_size)
+                return font
+        elif text and GUI_NAME == "tk":
+            from .fontcodec import decode_tk_font
+            return decode_tk_font(text, extra, self.__default_font_size)
         return default_value
 
     # Mapping of removed/renamed icon names to their replacements
@@ -3970,7 +3910,7 @@ class TemplateXMLReader(XMLReader):
                     else new_name
                 )
                 task_node.attrib[date_name] = str(
-                    nlTimeExpression.parseString(value, parseAll=True).calculatedTime
+                    nlTimeExpression.parse_string(value, parse_all=True).calculatedTime
                 )
             elif new_name not in attrs:
                 attrs[new_name] = None

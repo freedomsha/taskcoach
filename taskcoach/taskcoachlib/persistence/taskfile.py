@@ -2436,6 +2436,10 @@ class LockedTaskFile(TaskFile):
                 log.debug(
                     f"LockedTaskFile.acquire_lock : Échec de l'acquisition du verrou pour {filename}, le fichier est verrouillé par un autre processus."
                 )
+                # fasteners 0.20 conserve le flux ouvert après expiration.
+                handle = getattr(self.__lock, "lockfile", None)
+                if handle is not None and not handle.closed:
+                    handle.close()
                 self.__lock = None
                 raise LockTimeout(f"File is locked: {filename}")
             log.debug(
@@ -2443,7 +2447,7 @@ class LockedTaskFile(TaskFile):
             )
             self.__lock_acquired = True
         except LockTimeout:
-            log.exception(
+            log.debug(
                 f"LockedTaskFile.acquire_lock : LockTimeout : Le fichier {filename} est verrouillé par un autre processus, verrou non acquis."
             )
             self.__lock_acquired = False

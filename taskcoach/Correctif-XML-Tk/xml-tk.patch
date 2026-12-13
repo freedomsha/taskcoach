@@ -1,0 +1,424 @@
+diff --git a/taskcoach/taskcoachlib/command/base.py b/taskcoach/taskcoachlib/command/base.py
+index 4d774f5..398053d 100644
+--- a/taskcoach/taskcoachlib/command/base.py
++++ b/taskcoach/taskcoachlib/command/base.py
+@@ -164,11 +164,9 @@ class BaseCommand(patterns.Command):
+         Returns:
+             Le résultat de l'appel à la méthode, ou None si la méthode n'existe pas.
+         """
+-        try:
+-            method = getattr(super(), method_name)
+-        except AttributeError as e:
+-            log.error(f"AttributeError: {e}", exc_info=True)
+-            return None  # no 'method' in any super class
++        method = getattr(super(), method_name, None)
++        if method is None:
++            return None
+         return method(*args, **kwargs)
+ 
+     def do_command(self):
+diff --git a/taskcoach/taskcoachlib/domain/task/task.py b/taskcoach/taskcoachlib/domain/task/task.py
+index 76d5e89..83cd4d8 100644
+--- a/taskcoach/taskcoachlib/domain/task/task.py
++++ b/taskcoach/taskcoachlib/domain/task/task.py
+@@ -2529,9 +2529,6 @@ class Task(
+                 )
+             except AttributeError:
+                 myIcon = self.__computeRecursiveIcon()
+-                log.exception(
+-                    f"Task.icon : a récupéré l'icône {myIcon} de la méthode self.__computeRecursiveIcon()."
+-                )
+         # Retourne l'icône au pluriel ou au singulier selon que l'objet a ou non des enfants.
+         return self.pluralOrSingularIcon(myIcon, native=super().icon() == "")
+ 
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index b40d83c..9d33994 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -683,11 +683,12 @@ class IOController(object):
+             if force:
+                 # No user interaction, since we're forced to Close right Now.
+                 if self.__taskFile.filename():
+-                    self._saveSave(
++                    if not self._saveSave(
+                         self.__taskFile, lambda *args, **kwargs: None
+-                    )
++                    ):
++                        return False
+                 else:
+-                    pass  # No filename, we cannot ask, give up...
++                    return False
+             else:
+                 if not self.__saveUnsavedChanges():
+                     return False
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/containertk.py b/taskcoach/taskcoachlib/guitk/viewer/containertk.py
+index 477a0bd..26ee256 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/containertk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/containertk.py
+@@ -329,9 +329,16 @@ class ViewerContainer(ttk.LabelFrame):
+         self.activateViewer(visible_viewers[new_index])
+ 
+     def isViewerContainer(self):
+-        """Indique s'il s'agit d'un conteneur de visionneuse."""
+         return True
+ 
++    def size(self):
++        """Nombre de lignes du viewer actif. Tk définit size comme grid_size."""
++        viewer = self.activeViewer()
++        if viewer is None:
++            return 0
++        count = viewer.size()
++        return count if isinstance(count, int) else len(viewer.presentation())
++
+     def isTreeViewer(self):
+         """
+         Indique si le viewer/la visionneuse actif est un TreeViewer/une visionneuse arborescente.
+diff --git a/taskcoach/taskcoachlib/persistence/taskfile.py b/taskcoach/taskcoachlib/persistence/taskfile.py
+index 0b2f738..3d6b26c 100644
+--- a/taskcoach/taskcoachlib/persistence/taskfile.py
++++ b/taskcoach/taskcoachlib/persistence/taskfile.py
+@@ -2436,6 +2436,10 @@ class LockedTaskFile(TaskFile):
+                 log.debug(
+                     f"LockedTaskFile.acquire_lock : Échec de l'acquisition du verrou pour {filename}, le fichier est verrouillé par un autre processus."
+                 )
++                # fasteners 0.20 conserve le flux ouvert après expiration.
++                handle = getattr(self.__lock, "lockfile", None)
++                if handle is not None and not handle.closed:
++                    handle.close()
+                 self.__lock = None
+                 raise LockTimeout(f"File is locked: {filename}")
+             log.debug(
+@@ -2443,7 +2447,7 @@ class LockedTaskFile(TaskFile):
+             )
+             self.__lock_acquired = True
+         except LockTimeout:
+-            log.exception(
++            log.debug(
+                 f"LockedTaskFile.acquire_lock : LockTimeout : Le fichier {filename} est verrouillé par un autre processus, verrou non acquis."
+             )
+             self.__lock_acquired = False
+diff --git a/taskcoach/taskcoachlib/persistence/xml/fontcodec.py b/taskcoach/taskcoachlib/persistence/xml/fontcodec.py
+new file mode 100644
+index 0000000..0f088e6
+--- /dev/null
++++ b/taskcoach/taskcoachlib/persistence/xml/fontcodec.py
+@@ -0,0 +1,62 @@
++"""Conserver la description wx d'origine et les options propres à Tk."""
++import json
++import re
++
++_KEYS = ("family", "size", "weight", "slant", "underline", "overstrike")
++
++
++def _options(font):
++    values = {key: font.cget(key) for key in _KEYS}
++    for key in ("size", "underline", "overstrike"):
++        values[key] = int(values[key])
++    return values
++
++
++def encode_font(font):
++    native = getattr(font, "GetNativeFontInfoDesc", None)
++    if callable(native):
++        return {"font": str(native())}
++    opts = _options(font)
++    saved = getattr(font, "_taskcoach_xml", None)
++    if saved and saved[0] == opts:
++        return saved[1].copy()
++    # Description lisible par wxGTK, avec détails Tk pour un retour exact.
++    parts = [opts["family"]]
++    if opts["weight"] == "bold":
++        parts.append("Bold")
++    if opts["slant"] == "italic":
++        parts.append("Italic")
++    parts.append(str(abs(opts["size"]) or 10))
++    return {"font": " ".join(parts), "tkFont": json.dumps(opts, ensure_ascii=False)}
++
++
++def decode_tk_font(text, extra, default_size):
++    from tkinter.font import Font
++
++    attrs = {"font": text}
++    if extra:
++        data = json.loads(extra)
++        opts = {key: data[key] for key in _KEYS}
++        attrs["tkFont"] = extra
++    else:
++        # Descriptions wxGTK « DejaVu Sans Bold 11 » ou « Arial 10 bold ».
++        words = text.split()
++        opts = dict(size=default_size)
++        while words:
++            word = words[-1].lower()
++            if word in ("bold", "italic", "oblique", "normal", "regular"):
++                if word == "bold":
++                    opts["weight"] = "bold"
++                elif word in ("italic", "oblique"):
++                    opts["slant"] = "italic"
++            elif re.fullmatch(r"-?\d+(?:\.\d+)?", word):
++                size = round(float(word))
++                if size < 0 or size >= 4:
++                    opts["size"] = size
++            else:
++                break
++            words.pop()
++        opts["family"] = " ".join(words) or "Sans"
++    font = Font(**opts)
++    font._taskcoach_xml = (_options(font), attrs)
++    return font
+diff --git a/taskcoach/taskcoachlib/persistence/xml/reader.py b/taskcoach/taskcoachlib/persistence/xml/reader.py
+index 09bf15f..0c6e037 100644
+--- a/taskcoach/taskcoachlib/persistence/xml/reader.py
++++ b/taskcoach/taskcoachlib/persistence/xml/reader.py
+@@ -3233,7 +3233,9 @@ class XMLReader(object):  # nouvelle classe
+             bgColor=self.__parse_tuple(
+                 node.attrib.get(bg_color_attribute, ""), None
+             ),
+-            font=self.__parse_font_description(node.attrib.get("font", "")),
++            font=self.__parse_font_description(
++                node.attrib.get("font", ""), extra=node.get("tkFont")
++            ),
+             icon=self.__parse_icon(node.attrib.get("icon", "")),
+             selectedIcon=self.__parse_icon(
+                 node.attrib.get("selectedIcon", "")
+@@ -3650,79 +3652,17 @@ class XMLReader(object):  # nouvelle classe
+         """
+         return cls.__parse(text, date.parseDateTime, None)
+ 
+-    def __parse_font_description(self, text, default_value=None):
+-        """Analyser une police du texte. En cas d'échec, renvoyez la valeur par défaut
+-
+-        * Parse une description de police à partir du texte.
+-        * Crée un objet `wx.Font` à partir de la description.
+-        * Ajuste la taille de la police si elle est inférieure à 4.
+-        * Retourne la police ou la valeur par défaut en cas d'échec.
+-        """
+-
+-        def convert_wx_font_string_to_tk(font_string):
+-            # Exemple de parsing d'une chaîne de style "Arial 10 bold"
+-            parts = font_string.split()
+-            if not parts:
+-                return None
+-            family = parts[0]
+-            # size = int(parts[1]) if (parts[1] != "Sans") else ""
+-            # Supposait que le 2nd élément de la chaîne était toujours un nombre.
+-            # Quand parts[1] valait "Sans", elle retournait une chaîne vide "",
+-            # ce qui provoquait l'erreur invalid literal for int(): 'Sans' lors de la création de la police tkinter.
+-            # Trouver la taille - chercher le premier élément numérique
+-            size = None
+-            for part in parts[1:]:
+-                if part.isdigit():
+-                    size = int(part)
+-                    break
+-
+-            # Si aucune taille trouvée, utiliser une taille par défaut de 10
+-            if size is None:
+-                size = 10  # Taille par défaut
+-
+-            style = tkinter.font.ROMAN
+-            weight = tkinter.font.NORMAL
+-
+-            if "bold" in parts:
+-                weight = tkinter.font.BOLD
+-            if "italic" in parts:
+-                style = tkinter.font.ITALIC
+-
+-            return tkinter.font.Font(
+-                family=family, size=size, weight=weight, slant=style
+-            )
+-            # return tkinter.font.Font(family=parts[0], size=int(parts[1]), weight=tkinter.font.BOLD if "bold" in parts else tkinter.font.NORMAL, slant=tkinter.font.ITALIC if "italic" in parts else tkinter.font.NORMAL)
+-
+-        if text:
+-            # Séparation des logiques wx et tk.
+-            if GUI_NAME == "wx":
+-                # font = wxadv.FontFromNativeInfoString(text)  # Obsolète
+-                font = wx.Font(text)
+-                if font and font.IsOk():
+-                    if font.GetPointSize() < 4:
+-                        font.SetPointSize(self.__default_font_size)
+-                    return font
+-            elif GUI_NAME == "tk":
+-                font = convert_wx_font_string_to_tk(text)  # pour tkinter
+-                if font is not None:
+-                    try:
+-                        # Utilisation de font.cget('size') pour vérifier la taille.
+-                        current_size = font.cget('size')
+-                        if current_size < 4:
+-                            # Recrée la police avec self.__default_font_size
+-                            font = tkinter.font.Font(
+-                                family=font.cget('family'),
+-                                size=self.__default_font_size,
+-                                weight=font.cget('weight'),
+-                                slant=font.cget('slant')
+-                            )
+-                    except:
+-                        pass  # Garde la police telle quelle en cas d'erreur
+-                    return font
+-            # if font and font.IsOk():
+-            #     if font.GetPointSize() < 4:
+-            #         font.SetPointSize(self.__default_font_size)
+-            #     return font
++    def __parse_font_description(self, text, default_value=None, extra=None):
++        """Lire les descriptions natives ou les options Tk conservées."""
++        if text and GUI_NAME == "wx":
++            font = wx.Font(text)
++            if font and font.IsOk():
++                if font.GetPointSize() < 4:
++                    font.SetPointSize(self.__default_font_size)
++                return font
++        elif text and GUI_NAME == "tk":
++            from .fontcodec import decode_tk_font
++            return decode_tk_font(text, extra, self.__default_font_size)
+         return default_value
+ 
+     # Mapping of removed/renamed icon names to their replacements
+@@ -3970,7 +3910,7 @@ class TemplateXMLReader(XMLReader):
+                     else new_name
+                 )
+                 task_node.attrib[date_name] = str(
+-                    nlTimeExpression.parseString(value, parseAll=True).calculatedTime
++                    nlTimeExpression.parse_string(value, parse_all=True).calculatedTime
+                 )
+             elif new_name not in attrs:
+                 attrs[new_name] = None
+diff --git a/taskcoach/taskcoachlib/persistence/xml/writer.py b/taskcoach/taskcoachlib/persistence/xml/writer.py
+index d88f304..dc64f2e 100644
+--- a/taskcoach/taskcoachlib/persistence/xml/writer.py
++++ b/taskcoach/taskcoachlib/persistence/xml/writer.py
+@@ -1277,13 +1277,10 @@ class XMLWriter(object):
+             node.attrib["fgColor"] = str(item.foregroundColor())
+         if item.backgroundColor():
+             node.attrib["bgColor"] = str(item.backgroundColor())
+-        if item.font():
+-            node.attrib["font"] = str(item.font().GetNativeFontInfoDesc())
+-            # GetNativeFontInfoDesc() est une méthode wxPython,
+-            # inexistante sur un objet tkinter.font.Font.
+-            # TODO : Il faudra donc corriger la sérialisation des polices
+-            #  pour éviter qu'une tâche possédant une police personnalisée
+-            #  provoque une erreur lors de sa sauvegarde.
++        font = item.font()
++        if font:
++            from .fontcodec import encode_font
++            node.attrib.update(encode_font(font))
+         if item.icon():
+             node.attrib["icon"] = str(item.icon())
+         if item.selectedIcon():
+diff --git a/taskcoach/tests/test_xml_tk_fonts.py b/taskcoach/tests/test_xml_tk_fonts.py
+new file mode 100644
+index 0000000..6a82450
+--- /dev/null
++++ b/taskcoach/tests/test_xml_tk_fonts.py
+@@ -0,0 +1,114 @@
++"""Depuis taskcoach/ lancer python -m unittest discover -s tests -p test_xml_tk_fonts.py -v.
++Définir TC_REAL_TK=1 pour tester avec une fenêtre Tk réelle.
++"""
++import os
++from pathlib import Path
++import tempfile
++import tkinter as tk
++import tkinter.font as tkfont
++import unittest
++from unittest.mock import Mock, patch
++from xml.etree import ElementTree as ET
++
++from taskcoachlib import config, persistence
++from taskcoachlib.domain import task
++from taskcoachlib.guitk.iocontrollertk import IOController
++from taskcoachlib.guitk.viewer.containertk import ViewerContainer
++from taskcoachlib.persistence.xml.fontcodec import encode_font
++
++
++class TkXML(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        task.Task.settings = config.Settings(load=False)
++
++    def setUp(self):
++        if os.getenv("TC_REAL_TK") == "1":
++            self.root = tk.Tk()
++            self.root.withdraw()
++            self.addCleanup(self.root.destroy)
++        else:
++            self.root = tk.Tcl()
++            self.root.eval("""
++                proc font {op name args} {
++                    global fonts
++                    switch $op {
++                        create {
++                            set fonts($name) [dict merge {-weight normal -slant roman -underline 0 -overstrike 0} $args]
++                            return $name
++                        }
++                        config - configure {
++                            if {[llength $args] == 1} {return [dict get $fonts($name) [lindex $args 0]]}
++                            set fonts($name) [dict merge $fonts($name) $args]
++                        }
++                        delete {unset fonts($name)}
++                        default {error $op}
++                    }
++                }
++            """)
++            self.enterContext(patch.object(tk, "_get_default_root", return_value=self.root))
++        self.enterContext(patch.object(persistence.taskfile,"TaskCoachFilesystemPollerNotifier"))
++        self.doc = persistence.LockedTaskFile(poll=True)
++        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Test été.tsk"
++
++    def test_autosave(self):
++        self.path.write_text('<?taskcoach tskversion="38"?><tasks><task subject="A" font="DejaVu Sans Bold 11"/></tasks>')
++        self.doc.load(str(self.path))
++        obj, = self.doc.tasks()
++        self.assertEqual("DejaVu Sans", obj.font().cget("family"))
++        self.assertEqual("bold", obj.font().cget("weight"))
++        auto = persistence.AutoSaver(Mock(), self.root)
++        obj.setSubject("Révisé")
++        self.root.eval("update idletasks")
++        self.assertFalse(self.doc.needSave())
++        node = ET.parse(self.path).find("task")
++        self.assertEqual("Révisé", node.get("subject"))
++        self.assertEqual("DejaVu Sans Bold 11", node.get("font"))
++        self.assertIsNotNone(auto)
++
++    def test_styles(self):
++        font = tkfont.Font(family="DejaVu Sans", size=13, weight="bold", slant="italic",
++                           underline=1, overstrike=1)
++        self.doc.tasks().append(task.Task(subject="B", font=font))
++        self.doc.saveas(str(self.path))
++        self.doc.load(str(self.path))
++        obj, = self.doc.tasks()
++        for key in ("size","weight","slant","family","underline","overstrike"):
++            self.assertEqual(font.cget(key), obj.font().cget(key))
++        obj.font().configure(size=17)
++        self.doc.save()
++        self.assertIn("17", ET.parse(self.path).find("task").get("font"))
++
++    def test_wx(self):
++        font = Mock()
++        font.GetNativeFontInfoDesc.return_value = "native wx"
++        self.assertEqual({"font":"native wx"},encode_font(font))
++
++    def test_size(self):
++        container = Mock()
++        container.activeViewer.return_value = None
++        self.assertEqual(ViewerContainer.size(container), 0)
++        container.activeViewer.return_value = Mock()
++        container.activeViewer.return_value.size.return_value = 5
++        self.assertEqual(ViewerContainer.size(container), 5)
++
++    def test_force(self):
++        controller = IOController.__new__(IOController)
++        self.doc.tasks().append(task.Task(subject="A"))
++        self.doc.saveas(str(self.path))
++        self.doc.tasks().rootItems()[0].setSubject("B")
++        controller._IOController__taskFile = self.doc
++        controller._IOController__closeUnconditionally = Mock()
++        controller._saveSave = Mock(return_value=False)
++        self.assertFalse(controller.close(force=True))
++        controller._IOController__closeUnconditionally.assert_not_called()
++
++    def test_command(self):
++        from taskcoachlib.command.base import BaseCommand
++        with self.assertNoLogs("taskcoachlib.command.base", level="ERROR"):
++            BaseCommand().do_command()
++
++    def test_icon(self):
++        obj = task.Task(subject="Icône")
++        with self.assertNoLogs("taskcoachlib.domain.task.task", level="ERROR"):
++            self.assertEqual(obj.icon(recursive=True), obj.icon(recursive=True))

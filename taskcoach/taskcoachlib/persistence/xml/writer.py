@@ -1277,13 +1277,10 @@ class XMLWriter(object):
             node.attrib["fgColor"] = str(item.foregroundColor())
         if item.backgroundColor():
             node.attrib["bgColor"] = str(item.backgroundColor())
-        if item.font():
-            node.attrib["font"] = str(item.font().GetNativeFontInfoDesc())
-            # GetNativeFontInfoDesc() est une méthode wxPython,
-            # inexistante sur un objet tkinter.font.Font.
-            # TODO : Il faudra donc corriger la sérialisation des polices
-            #  pour éviter qu'une tâche possédant une police personnalisée
-            #  provoque une erreur lors de sa sauvegarde.
+        font = item.font()
+        if font:
+            from .fontcodec import encode_font
+            node.attrib.update(encode_font(font))
         if item.icon():
             node.attrib["icon"] = str(item.icon())
         if item.selectedIcon():

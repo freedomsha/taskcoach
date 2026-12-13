@@ -683,11 +683,12 @@ class IOController(object):
             if force:
                 # No user interaction, since we're forced to Close right Now.
                 if self.__taskFile.filename():
-                    self._saveSave(
+                    if not self._saveSave(
                         self.__taskFile, lambda *args, **kwargs: None
-                    )
+                    ):
+                        return False
                 else:
-                    pass  # No filename, we cannot ask, give up...
+                    return False
             else:
                 if not self.__saveUnsavedChanges():
                     return False

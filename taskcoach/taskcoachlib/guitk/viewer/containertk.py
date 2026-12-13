@@ -329,8 +329,15 @@ class ViewerContainer(ttk.LabelFrame):
         self.activateViewer(visible_viewers[new_index])
 
     def isViewerContainer(self):
-        """Indique s'il s'agit d'un conteneur de visionneuse."""
         return True
+
+    def size(self):
+        """Nombre de lignes du viewer actif. Tk définit size comme grid_size."""
+        viewer = self.activeViewer()
+        if viewer is None:
+            return 0
+        count = viewer.size()
+        return count if isinstance(count, int) else len(viewer.presentation())
 
     def isTreeViewer(self):
         """

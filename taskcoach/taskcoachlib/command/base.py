@@ -164,11 +164,9 @@ class BaseCommand(patterns.Command):
         Returns:
             Le résultat de l'appel à la méthode, ou None si la méthode n'existe pas.
         """
-        try:
-            method = getattr(super(), method_name)
-        except AttributeError as e:
-            log.error(f"AttributeError: {e}", exc_info=True)
-            return None  # no 'method' in any super class
+        method = getattr(super(), method_name, None)
+        if method is None:
+            return None
         return method(*args, **kwargs)
 
     def do_command(self):
