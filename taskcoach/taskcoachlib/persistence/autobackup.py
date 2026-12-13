@@ -227,6 +227,10 @@ class AutoBackup(object):
         pub.subscribe(self.onTaskFileAboutToSave, "taskfile.aboutToSave")
         pub.subscribe(self.onTaskFileRead, "taskfile.justRead")
 
+    def stop(self):
+        pub.unsubscribe(self.onTaskFileAboutToSave, "taskfile.aboutToSave")
+        pub.unsubscribe(self.onTaskFileRead, "taskfile.justRead")
+
     def onTaskFileRead(self, taskFile):
         """Copies old-style backups (in the same dictory as the task file) to the
         user-specific backup directory. The backup directory layout is as follows:
@@ -246,7 +250,8 @@ class AutoBackup(object):
         man.addFile(taskFile.filename())
         man.save()
 
-        # Then copy existing backups
+        # Une ancienne sauvegarde appartient au fichier de même nom uniquement.
+        stem = os.path.splitext(os.path.basename(taskFile.filename()))[0]
         rx = re.compile(r"\.(\d{8})-(\d{6})\.tsk\.bak$")
         for name in os.listdir(os.path.split(taskFile.filename())[0] or "."):
             try:
@@ -257,14 +262,14 @@ class AutoBackup(object):
                 # See https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=764763
                 continue
 
-            mt = rx.search(name)
+            mt = rx.match(name, len(stem)) if name.startswith(stem) else None
             if mt:
                 dstName = os.path.join(
                     man.backupPath(taskFile.filename()),
                     "%s%s.bak" % (mt.group(1), mt.group(2)),
                 )
                 if os.path.exists(dstName):
-                    os.remove(dstName)
+                    continue
                 # with file(srcName, 'rb') as src:
                 with open(srcName, "rb") as src:
                     dst = bz2.BZ2File(dstName, "w")
@@ -272,7 +277,7 @@ class AutoBackup(object):
                         shutil.copyfileobj(src, dst)
                     finally:
                         dst.close()
-                os.remove(srcName)
+                # Garder aussi la sauvegarde originale lors de la migration.
 
     def onTaskFileAboutToSave(self, taskFile):
         """Just before a task file is about to be saved, and backups are on,
@@ -286,7 +291,9 @@ class AutoBackup(object):
         path = os.path.dirname(filename)
         if not os.path.exists(path):
             os.makedirs(path)
-        self.__copyfile(taskFile.filename(), filename)
+        # Deux enregistrements dans la même seconde partagent le même horodatage.
+        if not os.path.exists(filename):
+            self.__copyfile(taskFile.filename(), filename)
 
     def removeExtraneousBackupFiles(
         self, taskFile, remove=os.remove, glob=glob.glob
@@ -299,7 +306,9 @@ class AutoBackup(object):
             )
         ):
             try:
-                remove(self.leastUniqueBackupFile(backupFiles))
+                candidate = self.leastUniqueBackupFile(backupFiles)
+                remove(candidate)
+                backupFiles.remove(candidate)
             except OSError:
                 pass  # Ignore errors
 
@@ -313,7 +322,7 @@ class AutoBackup(object):
         if not backupFiles:
             return 0
         age = date.DateTime.now() - self.backupDateTime(backupFiles[0])
-        ageInMinutes = age.hours() * 60
+        ageInMinutes = age.total_seconds() / 60
         # We keep log(ageInMinutes) backups, but at least minNrOfBackupFiles:
         return max(
             self.minNrOfBackupFiles, int(math.log(max(1, ageInMinutes)))

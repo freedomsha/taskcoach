@@ -1,0 +1,2218 @@
+diff --git a/taskcoach/taskcoachlib/application/tkapplication.py b/taskcoach/taskcoachlib/application/tkapplication.py
+index 5d2cfe4..98d55de 100644
+--- a/taskcoach/taskcoachlib/application/tkapplication.py
++++ b/taskcoach/taskcoachlib/application/tkapplication.py
+@@ -1,775 +1,383 @@
+-# -*- coding: utf-8 -*-
+-"""
+-Ce fichier est une version simplifiée et convertie vers tkinter
+-de l'application originale de Task Coach qui utilisait wxPython.
+-
+-NOTE IMPORTANTE : Il ne s'agit pas d'une conversion 1:1, car les
+-architectures de wxPython et tkinter sont fondamentalement différentes.
+-De nombreuses fonctionnalités complexes de wxPython (comme l'icône de
+-la barre des tâches, la gestion des sessions et l'intégration de Twisted)
+-n'ont pas d'équivalent direct dans tkinter et ont été supprimées ou
+-"maquettées" pour des raisons de démonstration.
+-"""
+-
+-# En général, il n'est pas recommandé de faire de TkinterApplication
+-# un enfant de tkinter.Tk. Voici pourquoi :
+-#
+-# Le design actuel de votre code utilise le principe de composition.
+-# Cela signifie que votre classe TkinterApplication
+-# possède une fenêtre principale (self.root = tk.Tk()),
+-# mais n'est pas elle-même la fenêtre.
+-# C'est une approche solide pour plusieurs raisons :
+-#
+-#     Séparation des préoccupations : TkinterApplication est la logique de l'application
+-#                                     (paramètres, gestion des fichiers, etc.),
+-#                                     tandis que self.root est la représentation graphique
+-#                                     de l'interface utilisateur. En les séparant,
+-#                                     votre code est plus propre et plus facile à comprendre.
+-#
+-#     Modularité et flexibilité : En cas de besoin, vous pourriez potentiellement
+-#                                 utiliser la même logique de classe TkinterApplication
+-#                                 avec un autre framework d'interface graphique (comme PyQt ou PyGTK)
+-#                                 en changeant simplement la partie qui gère l'interface,
+-#                                 sans avoir à réécrire toute la logique métier.
+-#
+-#     Héritage multiple : Si vous faisiez hériter TkinterApplication de tk.Tk,
+-#                         vous pourriez rencontrer des problèmes si vous aviez besoin d'hériter
+-#                         également d'une autre classe pour d'autres fonctionnalités
+-#                         (bien que cela soit moins courant en Python).
+-#
+-# Votre conception actuelle imite la structure de l'application originale wxPython,
+-# où l'objet wx.App est distinct de la fenêtre principale (wx.Frame).
+-# C'est un modèle de conception éprouvé pour les applications de bureau.
+-#
+-# Faire hériter TkinterApplication de tk.Tk (le principe d'héritage) pourrait sembler plus simple au premier abord,
+-# mais cela lierait de manière rigide votre logique d'application à un type de widget spécifique,
+-# ce qui est généralement considéré comme un couplage serré et peut compliquer la maintenance future.
+-
+-# 12/10/2026
+-# Pas d'import wx nulle part
+-# Les wx.GetApp() doivent être remplacés par TkinterDnD.Tk() ou équivalent
+-# Les wx.CallAfter doivent être remplacés par self.root.after_idle()
+-
++"""Cycle de vie de Task Coach sous Tk. Une seule racine et une seule boucle."""
++import calendar
++from contextlib import ExitStack
++import locale
+ import logging
+ import os
++from pathlib import Path
++import queue
++import signal
+ import sys
+-import time
+-
+ import threading
++import time
++import tkinter as tk
++from tkinter import messagebox
+ 
+-# # from tkinterdnd2 import TkinterDnD
+-# from tkinterdnd2 import *
+ try:
+-    # import tkinterdnd2
+     from tkinterdnd2 import TkinterDnD
+     RootWindow = TkinterDnD.Tk
+ except ImportError:
+-    import tkinter as tk
+     RootWindow = tk.Tk
+-from tkinter import messagebox
+-# from tkinter import Menu
+-import re
+-import locale
+-import calendar
+ 
+-# Importer les classes nécessaires de votre bibliothèque d'application.
+-# Notez que ces modules sont supposés avoir été mis à jour pour fonctionner
+-# avec tkinter.
+-from taskcoachlib import (
+-    i18n,
+-    meta,
+-    operating_system,
+-    patterns,
+-    # persistencetk,
+-)
+-from taskcoachlib.persistence import taskfile, autosaver
+-from taskcoachlib.i18n import _
++from taskcoachlib import i18n, meta, operating_system, patterns, persistence
+ from taskcoachlib.application.interface import ApplicationInterface
+ from taskcoachlib.config.settings import Settings
+ from taskcoachlib.domain import date
+-from taskcoachlib import guitk
+-# from taskcoachlib.guitk import artprovidertk
+-# # Remplacement de la création de IdleController par:
+-# from taskcoachlib.powermgt import idletk
+-# Finallement non.
+-from taskcoachlib.guitk import idlecontrollertk, mainwindowtk
+-# from taskcoachlib.guitk import iocontrollertk
+-
++from taskcoachlib.i18n import _
+ 
+ log = logging.getLogger(__name__)
+ 
+ 
+-# Maquette de la classe RedirectedOutput car elle utilise wx.MessageBox
+ class RedirectedOutput:
+-    """
+-    Classe pour rediriger la sortie standard. Vers un fichier de log.
+-    """
+-    _rx_ignore = [
+-        re.compile("RuntimeWarning: PyOS_InputHook"),
+-    ]
++    """Journal ouvert à la première écriture, pour les exécutables sans console."""
+ 
+     def __init__(self):
+-        self.__handle = None
+-        # Simuler un chemin de fichier de log
+-        # self.__path = os.path.join(os.path.expanduser('~'), 'taskcoachlog.txt')
+-        self.__path = os.path.join(
+-            Settings.pathToDocumentsDir(), "taskcoachlog.txt"
+-        )
+-
+-    def write(self, bf):
+-        """Ouvre et écrit bf dans le fichier.."""
+-        for rx in self._rx_ignore:
+-            if rx.search(bf):
+-                return
+-
+-        if self.__handle is None:
+-            # Créer le fichier de log
+-            try:
+-                self.__handle = open(self.__path, "a+")
+-                self.__handle.write("============= %s\n" % time.ctime())
+-            except IOError:
+-                # Si le fichier ne peut pas être ouvert, ne rien faire
+-                self.__handle = None
+-                return
+-        self.__handle.write(bf)
++        self._file = None
++        self._path = Path(Settings.pathToDocumentsDir()) / "taskcoachlog.txt"
++
++    def write(self, text):
++        if not text or "RuntimeWarning: PyOS_InputHook" in text:
++            return len(text)
++        try:
++            if self._file is None:
++                self._file = self._path.open("a", encoding="utf-8")
++                self._file.write(f"============= {time.ctime()}\n")
++            return self._file.write(text)
++        except OSError:
++            return 0
+ 
+     def flush(self):
+-        # Assure que la sortie est bien vidée
+-        pass
++        if self._file is not None:
++            self._file.flush()
+ 
+     def close(self):
+-        """Fonction-méthode pour fermer taskcoachlig.txt"""
+-        # si l'Argument-fichier à utiliser existe, le fermer et le rendre inaccessible.
+-        if self.__handle is not None:
+-            self.__handle.close()
+-            self.__handle = None
++        if self._file is not None:
++            self._file.close()
++            self._file = None
+ 
+     def summary(self):
+-        """
+-        Fonction-méthode pour afficher une info sur
+-        ce qu'il vient d'être écrit dans taskcoachlog.txt.
+-        """
+-        if self.__handle is not None:
++        if self._file is not None:
+             self.close()
+-            # Utiliser messagebox de tkinter au lieu de wx.MessageBox
+-            messagebox.showerror(
+-                "Erreur",
+-                f'Des erreurs se sont produites. Veuillez consulter le fichier "{self.__path}".',
+-            )
+-
+-
+-# class TkinterApplication(metaclass=patterns.Singleton):
+-class TkinterApplication(
+-    ApplicationInterface, metaclass=patterns.Singleton
+-):  # Utilise la métaclasse Singleton
+-    """
+-    Classe principale de l'application utilisant Tkinter.
+-
+-    Singleton Encapsule l'instance Tkinter et simplifie la gestion.
+-    """
+-
+-    # # La classe Application originale utilisait un métaclass Singleton.
+-    # # On la simule ici.
+-    # __instance = None  # Retirer l'attribut de classe car il est géré par la métaclasse.
+-    #
+-    # def __new__(cls, *args, **kwargs):
+-    #     if TkinterApplication.__instance is None:
+-    #         TkinterApplication.__instance = object.__new__(cls)  # Crée l'instance si elle n'existe pas
+-    #     return TkinterApplication.__instance
++            messagebox.showerror(_("Error"), _("See the log file %s") % self._path)
+ 
+-    def __init__(self, options=None, args=None, **kwargs):
+-        if hasattr(self, "initialized"):  # Prevent multiple initializations
+-            return
+-        self.initialized = True
+ 
+-        # # # Créer la fenêtre racine (root)
+-        # # # self.root = tk.Tk()
+-        # # self.root = TkinterDnD.Tk()  # Pour le drag and drop
+-        # self.root = tkinterdnd2.TkinterDnD.Tk()  # Pour le drag and drop
+-        # Si tkinterdnd2 est absent, le repli importe Tkinter mais le constructeur utilise quand même tkinterdnd2.
+-        self.root = RootWindow()  # Cela permet de démarrer sans le glisser-déposer externe, plutôt que de planter.
+-        self.root.title(meta.name)
+-        self.root.geometry("800x600")
+-        # self.root.protocol("WM_DELETE_WINDOW", self.on_end_session)  # Mis dans init !
+-
+-        # super().__init__()
+-        # log.info("TkinterApplication : Initialisation de l'application Tkinter.")
+-        # self.settings = Settings(load=True)  # Définit dans __init_config
+-        # self.mainwindow = None # Stocker l'instance de MainWindow
+-        # self.protocol("WM_DELETE_WINDOW", self.quit)  # Gérer la fermeture via la croix
+-        # #if self.settings.getboolean("window", "maximized"):
+-        # self.geometry("800x600")
+-        # log.debug("TkinterApplication : init_config : Appel de init_config")
+-        # self.init_config()
+-        # log.debug("TkinterApplication : init_config : passé avec succès !")
+-        # self.title(_("Task Coach"))
+-        #
+-        # try:
+-        #     from taskcoachlib.guitk import mainwindowtk
+-        #     log.debug("TkinterApplication : Init de mainwindow")
+-        #     self.mainwindow = mainwindowtk.MainWindow(self, None, None, self.settings)  # Passe self (Tk) comme parent
+-        #     #self.mainwindow.pack(fill=tk.BOTH, expand=True)
+-        #     self.configure(menu=self.mainwindow.menu_bar) # Configurer le menu
+-        #     #self.test_button = tk.Button(self, text="Test", command=self.test_command)
+-        #     #self.test_button.pack()
+-        # except Exception as e:
+-        #     log.error(f"TkinterApplication : init : ERREUR APRES : {e}")
+-
+-        self._options = options
+-        self._args = args
+-        # self.settings = None  # Définit dans __init_config
+-        self.taskFile = None
+-        self.iocontroller = None
+-        self.mainwindow = None
+-        self.sessionMonitor = None
+-        self.taskBarIcon = None
+-
+-        # Maquette de l'initialisation de Twisted.
+-        # Dans tkinter, il faudrait utiliser un réacteur Twisted compatible avec tkinter.
+-        # Un exemple serait `from twisted.internet.tkreactor import install; install()`
+-        # mais la logique de cette classe est bien plus complexe.
+-        self.stoptwisted = lambda: print(
+-            "Twisted a été arrêté (maquette) en simulation"
+-        )
+-        self.initTwisted = lambda: print(
+-            "Twisted a été initialisé (maquette) en simulation"
+-        )
+-        self.registerApp = lambda: print(
+-            "L'application a été enregistrée auprès de Twisted (maquette) en simulation."
+-        )
+-
+-        self.initTwisted()
+-        # self.registerApp()
+-        self.init(
+-            **kwargs
+-        )  # 1er appel à init ! Le suivant est dans taskcoach.py.
+-
+-        # Remplacement de l'initialisation du sessionMonitor
+-        if operating_system.isGTK():
+-            # self.sessionMonitor = None  # A remplacer par une solution compatible si nécessaire
+-            if self.settings.getboolean("feature", "usesm2"):
+-                from taskcoachlib.powermgt import xsm
+-
+-                class LinuxSessionMonitor(xsm.SessionMonitor):
+-                    def __init__(self, callback):
+-                        super().__init__()
+-                        self._callback = callback
+-                        self.setProperty(xsm.SmCloneCommand, sys.argv)
+-                        self.setProperty(xsm.SmRestartCommand, sys.argv)
+-                        self.setProperty(xsm.SmCurrentDirectory, os.getcwd())
+-                        self.setProperty(xsm.SmProgram, sys.argv[0])
+-                        self.setProperty(
+-                            xsm.SmRestartStyleHint, xsm.SmRestartNever
+-                        )
+-
+-                    def saveYourself(
+-                        self, save_type, shutdown, interact_style, fast
+-                    ):  # pylint: disable=W0613
+-                        if shutdown:
+-                            # wx.CallAfter(self._callback)
+-                            self.root.after_idle(self._callback)
+-                        self.saveYourselfDone(True)
+-
+-                    def die(self):
+-                        pass
+-
+-                    def saveComplete(self):
+-                        pass
+-
+-                    def shutdownCancelled(self):
+-                        pass
+-
+-                self.sessionMonitor = LinuxSessionMonitor(
+-                    self.on_end_session
+-                )  # pylint: disable=W0201
+-        else:
+-            self.sessionMonitor = None
+-
+-        # Remplacement de calendar.setfirstweekday
+-        calendar.setfirstweekday(
+-            dict(monday=0, sunday=6).get(
+-                self.settings.get("view", "weekstart"), 0
+-            )
+-        )
+-        # calendar.setfirstweekday(
+-        #     dict(monday=0, sunday=6)[self.settings.get("view", "weekstart")]
+-        # )
++def _cleanup(function, *args):
++    """Une erreur de nettoyage ne doit pas bloquer les autres libérations."""
++    try:
++        function(*args)
++    except Exception:
++        log.exception("Échec du nettoyage de %r", function)
+ 
+-    def start(self):
+-        """
+-        Démarre l'application.
+ 
+-        Démarrer la boucle principale de l'application Tkinter.
+-        """
+-        # Remplacer les vérificateurs de version et de messages
+-        if self.settings.getboolean("version", "notify"):
+-            log.debug(
+-                "TkinterApplication.start : !!! Vérificateur de version démarré (maquette)"
+-            )
+-        if self.settings.getboolean("view", "developermessages"):
+-            log.debug(
+-                "TkinterApplication.start : !!! Vérificateur de messages de développeur démarré (maquette)"
+-            )
+-
+-        self.__copy_default_templates()
+-        # self.mainwindow.show()  # On suppose que la classe MainWindow a une méthode show() (tk.lift())
+-        # Le Taskviewer ne s'affiche pas car la fenêtre principale (MainWindow) elle-même n'est pas correctement positionnée et affichée dans la fenêtre racine de Tkinter. Le programme crée tous les composants internes, y compris le Taskviewer, mais il ne les affiche pas car il manque une instruction de géométrie pour la fenêtre principale.
+-        #
+-        # Pour résoudre ce problème, vous devez ajouter une ligne de code pour positionner la fenêtre principale après sa création.
+-        #
+-        # Solution
+-        #
+-        # Pour que la fenêtre principale s'affiche, suivez ces étapes :
+-        #
+-        #     Ouvrez le fichier tkapplication.py.
+-        #
+-        #     Dans la méthode start(), ajoutez la ligne self.mainwindow.pack(...) pour l'afficher et la positionner dans la fenêtre racine.
+-        # La création de la fenêtre principale n'a pas lieu dans la méthode __init__(), mais plutôt dans la méthode start().
+-        #
+-        # La méthode __init__() crée et configure les éléments de base de l'application, comme la fenêtre racine (self.root). C'est la méthode start() qui est responsable de l'initialisation de l'interface utilisateur plus complexe, notamment la création de la MainWindow.
+-        #
+-        # Pour que le programme fonctionne correctement, vous ne devez pas appeler self.init(**kwargs) dans start(), car la méthode __init__() est un constructeur qui n'est appelé qu'une seule fois lorsque l'objet est créé. L'appeler à nouveau serait incorrect.
+-        #
+-        # La solution consiste à s'assurer que les lignes qui créent et positionnent le MainWindow sont bien placées à l'intérieur de la méthode start(), comme dans l'exemple que je vous ai donné précédemment.
+-        log.info(
+-            "TkinterApplication.start : !!! Lancement de l'application Tkinter..."
+-        )
+-
+-        # # Crée la fenêtre principale
+-        # self.mainwindow = mainwindowtk.MainWindow(self.root, self.iocontroller, self.taskFile, self.settings)
+-        #
+-        # # C'est la ligne essentielle qui manquait pour afficher la fenêtre.
+-        # # Utilisez .pack(), .grid() ou .place() pour positionner le widget.
+-        # self.mainwindow.pack(fill="both", expand=True)
+-        # Finalement, c'est init qui lance mainwindow !
+-
+-        # Lancement de la boucle principale de Tkinter.
+-        # Sans cet appel, la fenêtre ne serait pas interactive, et l'application resterait figée.
+-        # C'est cette boucle qui écoute les événements (clics, mouvements de souris, etc.)
+-        # et qui gère le rendu visuel de l'interface. Sans elle, rien ne s'affiche à l'écran.
+-        # En Tkinter, cette boucle est généralement lancée par la méthode mainloop() que l'on appelle sur l'objet de la fenêtre principale.
+-        #
+-        # Pour que tout fonctionne correctement, il faut donc que l'objet de la fenêtre principale existe, et que la méthode mainloop() soit appelée sur cet objet.
+-        # Maintenant, nous avons établi les points suivants :
+-        #
+-        #     Le cadre principal s'affiche.
+-        #
+-        #     La barre de menu ne s'affichait pas, car elle n'est pas un widget normal qui se positionne avec .pack(), mais elle se configure avec parent.config(menu=self).
+-        #
+-        #     Les autres widgets comme la barre d'état ou le conteneur des visionneuses sont bien créés et ont bien un appel à .pack() dans leur méthode _create_window_components.
+-        #
+-        #     La boucle principale de Tkinter est bien lancée via self.root.mainloop().
+-        #
+-        # Si tous les éléments sont créés et qu'ils sont bien "packés" dans la fenêtre, pourquoi ne s'affichent-ils pas ? 🤔
+-        #
+-        # Il est possible que le problème ne vienne pas de la création ou du positionnement des widgets, mais de la manière dont la fenêtre principale est structurée.
+-        self.root.mainloop()  # Lance la boucle principale de l'application
+-
+-    def __copy_default_templates(self):
+-        """Copier les modèles par défaut"""
+-        # Logique de la copie des modèles (maquettée)
+-        log.debug(
+-            "TkinterApplication.__copy_default_templates : !!! Modèles par défaut copiés (maquette)"
+-        )
++class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
++    """Coordonne le démarrage et délègue la validation des éditeurs à MainWindow."""
++
++    def __init__(self, options=None, args=None, **kwargs):
++        self._options, self._args = options, args
++        self._resources = ExitStack()
++        self._events = queue.SimpleQueue()
++        self._pending = set()
++        self._checks = set()
++        self._closing = self._closed = self._running = False
++        self.initialized = False
++        self._signal_received = False
++        self.root = self.settings = self.mainwindow = None
++        self.iocontroller = self.taskFile = self.idle_controller = None
++        self.sessionMonitor = self.taskBarIcon = self._splash = None
++        try:
++            self.root = RootWindow()
++            self.root.title(meta.name)
++            self.root.bind("<Destroy>", self._destroyed, add="+")
++            self.init(**kwargs)
++        except BaseException:
++            self._shutdown()
++            if self.root is not None:
++                _cleanup(self.root.destroy)
++            raise
++
++    def _release(self, function, *args):
++        self._resources.callback(_cleanup, function, *args)
++
++    @staticmethod
++    def determine_language(options, settings, locale=locale):
++        """Privilégie la ligne de commande puis les préférences et la locale."""
++        for code in (getattr(options, "pofile", None), getattr(options, "language", None)):
++            if code:
++                return code
++        for key in ("language_set_by_user", "language"):
++            code = settings.get("view", key)
++            if code:
++                return code
++        try:
++            code = locale.getlocale()[0]
++        except (ValueError, TypeError, locale.Error):
++            code = None
++        return code if code and code not in ("C", "POSIX") else "en_US"
+ 
+     def init(self, loadSettings=True, loadTaskFile=True):
+-        """Initialise l'application."""
+-        if hasattr(
+-            self, "_init_called"
+-        ):  # ← Vérifie si init() a déjà été appelé
++        """Installe les services avant le chargement du premier fichier."""
++        if self.initialized or self._closed:
+             return
+-        log.debug("TkinterApplication.init : appelé.")
+-        self._init_called = True  # ← Marque init() comme appelé
+-
+-        # Initialisation des réglages
+-        self.__init_config(loadSettings)
+-        # La réactivation linguistique doit se faire après l'initialisation des paramètres, avant la création des menus et des dialogues.
+-        self.__init_language()
+-        self.__init_domain_objects()
+-        self.__init_application()
+-
+-        # # Maquette des classes gui et persistence
+-        # class MockGUI:
+-        #     def init(self): pass
+-        #     class SplashScreen:
+-        #         def __init__(self): print("Écran de démarrage affiché (maquette)")
+-        #         def Destroy(self): print("Écran de démarrage détruit (maquette)")
+-        # class MockPersistence:
+-        #     class LockedTaskFile:
+-        #         def __init__(self, poll): pass
+-        #     class AutoSaver:
+-        #         def __init__(self, settings): pass
+-        #     class AutoImporterExporter:
+-        #         def __init__(self, settings): pass
+-        #     class AutoBackup:
+-        #         def __init__(self, settings): pass
+-
+-        # gui = MockGUI()
+-        # persistence = MockPersistence()
+-
++        settings = self.settings = Settings(loadSettings, getattr(self._options, "inifile", None), "tk")
++        self._load_settings = loadSettings
++        if loadSettings:
++            settings.acquire_ini_lock()
++            self._release(settings.release_ini_lock)
++        i18n.Translator(self.determine_language(self._options, settings))
++        self._release(calendar.setfirstweekday, calendar.firstweekday())
++        calendar.setfirstweekday(calendar.SUNDAY if settings.get("view", "weekstart") == "sunday"
++                                 else calendar.MONDAY)
++        scheduler = date.Scheduler()
++        self._release(scheduler.shutdown)
++        scheduler.use_tk(self.root)
++        from taskcoachlib.domain import task, attachment
++        task.Task.settings = attachment.Attachment.settings = settings
++        if loadSettings:
++            self._copy_default_templates()
++        from taskcoachlib import guitk
++        from taskcoachlib.guitk import mainwindowtk
+         guitk.init()
+-        show_splash_screen = self.settings.getboolean("window", "splash")
+-        # Après (ok, mais à vérifier que guitk.SplashScreen n'importe pas wx) :
+-        splash = guitk.SplashScreen(self.root) if show_splash_screen else None
+-
+-        # self.taskFile = persistencetk.LockedTaskFile(poll=not self.settings.getboolean('file', 'nopoll'))
+-        self.taskFile = taskfile.LockedTaskFile(
+-            # parent=self.root,  # Le paramètre parent n'est pas documenté ni utilisé par TaskFile.
+-            # poll=not self.settings.getboolean("file", "-nopoll"),  # -nopoll ne donne rien alors que nopoll=False
+-            poll=not self.settings.getboolean("file", "nopoll"),
+-        )
+-        log.debug(
+-            "TkinterApplication.init : taskFile=%r, tasks=%d, categories=%d",
+-            self.taskFile,
+-            len(self.taskFile.tasks()),
+-            len(self.taskFile.categories()),
+-        )
+-        # self.__auto_saver = persistence.AutoSaver(self.settings)
+-        self.__auto_saver = autosaver.AutoSaver(self.settings, self.root)  # TODO : A vérifier !
+-        # self.__auto_exporter = persistence.AutoImporterExporter(self.settings)
+-        # self.__auto_backup = persistence.AutoBackup(self.settings)
+-
+-        # La classe IOController et MainWindow devraient être réécrites pour tkinter.
+-        # Ici, nous les maquettons.
+-        # class MockIOController:
+-        #     def __init__(self, taskFile, displayMessage, settings, splash): pass
+-        #     def close(self, force): return True
+-        #     def openAfterStart(self, args): pass
+-
+-        # class MockMainWindow:
+-        #     def __init__(self, iocontroller, taskFile, settings, splash):
+-        #         self.root = tk.Toplevel(self.root)
+-        #         self.root.title("Fenêtre principale (maquette)")
+-        #         self.root.protocol("WM_DELETE_WINDOW", iocontroller.close)
+-        #     def show(self): pass
+-        #     def saveSettings(self): pass
+-        #     def setShutdownInProgress(self): pass
+-        #     def displayMessage(self, message): print(f"Message affiché: {message}")
+-        #     def OnQuit(self): pass
+-        #     def create_menu(self):
+-        #         menu_bar = Menu(self.root)
+-        #         self.root.config(menu=menu_bar)
+-        #         file_menu = Menu(menu_bar, tearoff=0)
+-        #         menu_bar.add_cascade(label="Fichier", menu=file_menu)
+-        #         file_menu.add_command(label="Quitter", command=self.on_quit)
+-        #
+-        #     def on_quit(self):
+-        #         self.root.destroy()
+-
+-        # self.iocontroller = MockIOController(self.taskFile, self.displayMessage, self.settings, splash)
++        if settings.getboolean("window", "splash"):
++            self._splash = guitk.SplashScreen(self.root)
++            self._release(self._close_splash)
++
++        self.taskFile = persistence.LockedTaskFile(poll=not settings.getboolean("file", "nopoll"))
++        self._release(self.taskFile.stop)
++        self._autosaver = persistence.AutoSaver(settings, self.root)
++        self._release(self._autosaver.stop)
++        self._backup = persistence.AutoBackup(settings)
++        self._release(self._backup.stop)
++        self._exchange = persistence.AutoImporterExporter(settings)
++        self._release(self._exchange.stop)
+         self.iocontroller = guitk.iocontrollertk.IOController(
+-            self.root,
+-            self.taskFile,
+-            self.displayMessage,
+-            self.settings,
+-            splash,
+-        )
+-        # self.mainwindow = MockMainWindow(self.iocontroller, self.taskFile, self.settings, splash)
+-        # self.mainwindow = guitk.MainWindow(self.root, self.iocontroller, self.taskFile, self.settings, splash)  # A Frame is a top-level window.
+-        # Créez et packez l'instance de MainWindow dans la fenêtre racine
+-        # app = MainWindow(root, mock_iocontroller, mock_taskfile, mock_settings)
+-        # app = self.mainwindow = guitk.MainWindow(self.root, self.iocontroller, self.taskFile, self.settings)
+-        self.mainwindow = guitk.mainwindowtk.MainWindow(
+-            self.root, self.iocontroller, self.taskFile, self.settings,
+-            quit_application=self.quitApplication,
+-        )
+-
+-        # Définir l'icône de la fenêtre racine
+-        # self.root.iconphoto(False, artprovider.iconBundle("taskcoach"))
+-        # self.root.iconphoto(False, artprovidertk.iconBundle("taskcoach"))  # TODO : problème d'Image non trouvée !
+-
+-        # # Initialize IdleNotifier *after* MainWindow  -> A mettre dans une méthode !
+-        # self.idle_notifier = idletk.IdleNotifier(
+-        #     root=self.root,
+-        #     min_idle_time=self.settings.getint("feature", "minidletime") * 60,
+-        # )  # Minutes to seconds
+-        # Unifier la surveillance
+-        self.idle_controller = idlecontrollertk.IdleController(
+-            # mainWindow=self.mainwindow,
+-            mainWindow=self.root,
+-            settings=self.settings,
+-            effortList=self.taskFile.efforts(),
+-        )
+-        # self.idle_notifier.start()  # Démarrer la surveillance !
+-
+-        # self.__wx_app.SetTopWindow(self.mainwindow) n'a pas d'équivalent direct
+-        self.__init_spell_checking()
+-        if not self.settings.getboolean("file", "inifileloaded"):
+-            self.__close_splash(splash)
+-            self.__warn_user_that_ini_file_was_not_loaded()
++            self.root, self.taskFile, self.displayMessage, settings, self._splash,
++            autosaver=self._autosaver)
++        self._release(self.iocontroller.cancel_pending_open)
++        self.mainwindow = mainwindowtk.MainWindow(
++            self.root, self.iocontroller, self.taskFile, settings,
++            quit_application=self._finish_quit)
++        self._release(self.mainwindow.reminderController.shutdown)
++        self.root._taskcoach_application = self
++        self.idle_controller = guitk.idlecontrollertk.IdleController(
++            mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
++        self._release(self._stop_idle)
++        self._close_splash()
++        if not settings.getboolean("file", "inifileloaded"):
++            messagebox.showerror(meta.name, _("Could not load settings.\n%s") %
++                                 settings.get("file", "inifileloaderror"), parent=self.root)
++            settings.setboolean("file", "inifileloaded", True)
+         if loadTaskFile:
+             self.iocontroller.openAfterStart(self._args)
+-        self.__register_signal_handlers()
+-        self.__create_mutex()
+-        self.__create_task_bar_icon()
+-
+-        log.debug("TkinterApplication.init : Terminé !")
+-        # Remplacer wx.CallAfter par root.after_idle
+-        self.root.after_idle(lambda: self.__close_splash(splash))
+-        self.root.after_idle(self.__show_tips)
+-        log.debug("TkinterApplication.init : Vraiment terminé !")
+-
+-    def __init_config(self, load_settings: bool) -> None:
+-        """
+-        Initialisation des réglages.
+-
+-        Args:
+-            load_settings (bool) : Valeur pour choisir de charger les paramètres à partir d'un fichier
+-
+-        Attributes:
+-            self.settings (Settings) : Objet paramètres
+-
+-        Returns:
+-            None
+-        """
+-        ini_file = self._options.inifile if self._options else None
+-        log.info(
+-            f"TkinterApplication.__init_config : Chargement des paramètres depuis {ini_file if ini_file else 'le fichier par défaut'} : {load_settings}"
+-        )
+-        gui_name = getattr(self._options, "gui_name", None) or "tk"
+-
+-        self.settings = Settings(
+-            load_settings,
+-            ini_file,
+-            gui_name,
+-        )
+-        # self.settings.load()  # AttributeError: 'Settings' object has no attribute 'load'
+-        log.info("init_config : passé avec succès !")
+-
+-    def __init_language(self):
+-        """ Initialisation de la langue de l'application."""
+-        i18n.Translator(self.determine_language(self._options, self.settings))  # Problème import wx
+-        # pass
+-
+-    @staticmethod
+-    def determine_language(options, settings, locale=locale):
+-        # La logique de détermination de la langue est inchangée
+-        language = None
+-        if options:
+-            language = options.pofile or options.language
+-        if not language:
+-            language = settings.get("view", "language_set_by_user")
+-        if not language:
+-            language = settings.get("view", "language")
+-        if not language:
+-            language = locale.getdefaultlocale()[0]
+-            if language == "C":
+-                language = None
+-        if not language:
+-            language = "en_US"
+-        log.info(
+-            "TkinterApplication.determine_language : retourne le language %s",
+-            language,
+-        )
+-        return language
+-
+-    def __init_domain_objects(self):
+-        from taskcoachlib.domain import task, attachment
+-
+-        # TODO : à revoir :
+-        task.Task.settings = self.settings
+-        attachment.Attachment.settings = self.settings
+-
+-    def __init_application(self):
+-        # Tkinter n'a pas de SetAppName/SetVendorName
+-        pass
+-
+-    def __init_spell_checking(self):
+-        # Cette fonctionnalité est spécifique à macOS et wxPython.
+-        # Elle est supprimée pour tkinter.
+-        pass
++        self._init_session()
++        self.initialized = True
+ 
+-    def __register_signal_handlers(self):
+-        # La gestion des signaux est spécifique au système d'exploitation et au toolkit.
+-        # Cette logique devrait être réécrite si nécessaire.
+-        pass
++    def _copy_default_templates(self):
++        """Installe les modèles fournis uniquement dans un répertoire vide."""
++        try:
++            directory = Path(self.settings.pathToTemplatesDir())
++            directory.mkdir(parents=True, exist_ok=True)
++            if any(directory.glob("*.tsktmpl")):
++                return
++            for name, content in persistence.getDefaultTemplates():
++                path = directory / (name + ".tsktmpl")
++                if isinstance(content, str):
++                    content = content.encode("utf-8")
++                try:
++                    with path.open("xb") as stream:
++                        stream.write(content)
++                except FileExistsError:
++                    continue
++        except (OSError, UnicodeError):
++            log.exception("Impossible d’installer les modèles")
++
++    def _close_splash(self):
++        if self._splash is not None:
++            splash, self._splash = self._splash, None
++            splash.close_splash()
+ 
+-    @staticmethod
+-    def __create_mutex():
+-        # La création d'un mutex est spécifique à Windows et non prise en charge par tkinter.
+-        pass
+-
+-    def __create_task_bar_icon(self):
+-        # La création d'une icône dans la barre des tâches n'est pas une fonctionnalité native de tkinter.
+-        # Des bibliothèques tierces comme 'pystray' seraient nécessaires.
+-        if self.__can_create_task_bar_icon():
+-            log.debug(
+-                "Icône de la barre des tâches non créée car elle n'est pas prise en charge par tkinter."
+-            )
+-        self.taskBarIcon = None
+-
+-    def __can_create_task_bar_icon(self):
+-        return False
++    def _init_session(self):
++        if not (operating_system.isGTK() and os.environ.get("SESSION_MANAGER")
++                and self.settings.getboolean("feature", "usesm2")):
++            return
++        try:
++            from taskcoachlib.powermgt.xsmtk import TkSession
++            self.sessionMonitor = TkSession(self.root, self)
++            self._release(self.sessionMonitor.stop)
++        except Exception:
++            log.exception("Connexion au gestionnaire de session X11 impossible")
++
++    def _later(self, delay, callback):
++        def run():
++            self._pending.discard(handle)
++            if not self._closed:
++                callback()
++        handle = self.root.after(delay, run)
++        self._pending.add(handle)
+ 
+-    @staticmethod
+-    def __close_splash(splash):
+-        if splash:
+-            # splash.Destroy()
+-            splash.close_splash()
++    def start(self):
++        """Exécute Tk une seule fois et restaure les gestionnaires de signaux."""
++        if self._running or self._closed:
++            return
++        self._running = True
++        try:
++            if threading.current_thread() is threading.main_thread():
++                for sig in (signal.SIGINT, signal.SIGTERM):
++                    previous = signal.signal(sig, self._signal)
++                    self._release(signal.signal, sig, previous)
++            self._later(100, self._poll)
++            if self._load_settings:
++                self._later(150, self._startup_dialogs)
++            while not self._closed:
++                self.root.mainloop()
++                # Un appel externe à quit() quitte la boucle sans détruire Tk.
++                if not self._closed:
++                    self.quitApplication()
++        finally:
++            self._running = False
++            if not self._closed:
++                self._shutdown()
++                _cleanup(self.root.destroy)
++
++    def _signal(self, signum, frame):
++        self._signal_received = True
++
++    def _poll(self):
++        """Traite les signaux et résultats réseau uniquement sur le thread Tk."""
++        try:
++            if self._closing:
++                return
++            if self._signal_received:
++                self._signal_received = False
++                self.on_end_session()
++                return
++            try:
++                callback, args = self._events.get_nowait()
++            except queue.Empty:
++                return
++            callback(*args)
++        finally:
++            if not self._closed:
++                self._later(100, self._poll)
+ 
+-    def __show_tips(self):
+-        if self.settings.getboolean("window", "tips"):
++    def _startup_dialogs(self):
++        if self.settings.getboolean("version", "notify"):
++            self.check_version()
++        if self.settings.getboolean("view", "developermessages"):
++            self._check("messages")
++        if (self.settings.getboolean("window", "tips") and not self.root.grab_current()
++                and self.root.state() not in ("iconic", "withdrawn")):
+             from taskcoachlib import help
+-
+-            # help.showTips(self.mainwindow.winfo_toplevel(), self.settings)
+             help.showTips(self.root, self.settings)
+ 
+-    def __warn_user_that_ini_file_was_not_loaded(self):
+-        from taskcoachlib import meta
++    def check_version(self, verbose=False):
++        self._check("version", verbose)
+ 
+-        reason = self.settings.get("file", "inifileloaderror")
+-        # Utiliser messagebox de tkinter
+-        messagebox.showerror(
+-            f"{meta.name} erreur de fichier",
+-            f"Impossible de charger les paramètres depuis TaskCoach.ini:\n{reason}",
+-        )
+-        self.settings.setboolean("file", "inifileloaded", True)
++    def _check(self, kind, verbose=False):
++        from taskcoachlib.application import tknotifications
++        if kind in self._checks:
++            if verbose:
++                self._verbose = True
++            return
++        if kind == "version":
++            self._verbose = verbose
++        self._checks.add(kind)
++        events = self._events
++        def fetch():
++            try:
++                result = tknotifications.read(kind)
++            except Exception:
++                log.debug("Vérification indisponible (%s)", kind, exc_info=True)
++                result = None
++            events.put((self._show_result, (kind, result)))
++        threading.Thread(target=fetch, daemon=True, name="TaskCoach-" + kind).start()
++
++    def _show_result(self, kind, result):
++        from taskcoachlib.application import tknotifications
++        if self.root.grab_current() or self.root.state() in ("iconic", "withdrawn"):
++            self._events.put((self._show_result, (kind, result)))
++            return
++        self._checks.discard(kind)
++        tknotifications.show(self.root, self.settings, kind, result,
++                             kind == "version" and self._verbose)
+ 
+     def displayMessage(self, message):
+-        self.mainwindow.displayMessage(message)
+-
+-    # def on_end_session(self):
+-    def on_end_session(self, *args, **kwargs):
+-        """
+-        Gère la fin de la session, appelée lorsque l'utilisateur ferme la fenêtre.
+-
+-        Appelle uniquement la procédure de fermeture, sans détruire directement la racine une seconde fois.
+-        """
+-        log.info("TkinterApplication.on_end_session : Arrêt de la session.")
+-        # self.quitApplication(force=True)
+-        # log.info("TkinterApplication.on_end_session : appelle OnQUit().")
+-        # self.OnQuit()  # Appelle la méthode OnQuit pour gérer les arrêts de services
+-        # Elle est lancé par self.quitApplication()
+-        if self.mainwindow is not None:
+-            return self.mainwindow.onClose(explicit_quit=True)
+-        return self.quitApplication(force=False)
++        if self.mainwindow is not None and not self._closed:
++            self.mainwindow.displayMessage(message)
++        else:
++            log.info("%s", message)
+ 
+     def on_reopen_app(self):
+-        # Cette fonctionnalité est liée à l'icône de la barre des tâches et n'est pas applicable.
+-        log.debug(
+-            "TkinterApplication.on_reopen_app : La fonctionnalité de réouverture d'application n'est pas prise en charge."
+-        )
++        if self.mainwindow is not None and not self._closed:
++            self.mainwindow.restore()
+ 
+-    def quitApplication(self, force=False):
+-        """
+-        Quitte l'application et enregistre tout.
+-
+-        Nettoie les ressources et sauvegarde les données.
+-
+-        Args:
+-            force: S'il faut forcer la fermeture même s'il y a des modifications non sauvegardées.
+-
+-        Return:
+-            True si l'application peut se fermer, False sinon.
+-        """
+-        log.debug(
+-            "TkinterApplication.quitApplication : Début de la procédure pour quitter l'application."
+-        )
+-        if self.taskFile.isDirty() and not force:
+-            pass  # Gérer la boîte de dialogue de sauvegarde ici
++    def on_end_session(self, *args, **kwargs):
++        return self.quitApplication()
+ 
+-        if not self.iocontroller.close(force=force):
++    def quitApplication(self, force=False):
++        """Les appels externes suivent le même parcours que le menu Quitter."""
++        if self._closed:
++            return True
++        if not self.initialized or self._closing:
+             return False
++        return self.mainwindow.onClose(explicit_quit=True, force=force)
+ 
+-        self.settings.set("file", "lastfile", self.taskFile.lastFilename())
+-        # self.mainwindow.save_settings()
+-        # self.mainwindow.saveSettings()  # Crée une boucle !
+-        # Récupérer les réglages de la fenêtre principale
+-        # avant sa destruction.
+-        if self.mainwindow is not None:
+-            self.mainwindow.saveSettings()
+-        # La méthode saveSettings est une méthode d'instance de la classe MainWindow,
+-        # pas une méthode statique de la classe guitk.MainWindow.
+-        # guitk.MainWindow.saveSettings(self)
+-        # self.saveSettings()
+-        # Enregistrer les réglages actualisés sur disque.
+-        self.settings.save()  # enregistre bien les paramètres présents en mémoire
+-        # Mais il lui faut la disposition de spanneaux.
+-
+-        # Suppression des composants wxPython
+-        if hasattr(self, "taskBarIcon") and self.taskBarIcon is not None:
+-            # self.taskBarIcon.RemoveIcon()
+-            pass
+-        # if self.mainwindow and hasattr(self.mainwindow, 'bonjourRegister') and self.mainwindow.bonjourRegister is not None:
+-        #     self.mainwindow.bonjourRegister.stop()
+-        if (
+-            hasattr(self, "bonjourRegister")
+-            and self.bonjourRegister is not None
+-        ):
+-            self.bonjourRegister.stop()
+-
+-        date.Scheduler().shutdown()
+-
+-        # Enregistrement du fichier de tâches avant de quitter
+-        # log.debug(
+-        #     "TkinterApplication.quitApplication : lance taskfile.close() pour enregistrer le fichier de tâches avant de quitter."
+-        # )
+-        # self.taskFile.close()  # Inutile puisque IOController.close() a déjà fermé le fichier
+-        # sous réserve que toutes les branches de fermeture passent bien par IOController.close().
+-        log.debug(
+-            "TkinterApplication.quitApplication : Fichier de tâches enregistré et fermé."
+-        )
+-        log.debug(
+-            "TkinterApplication.quitApplication : lance OnQuit() pour arrêter le IdleNotifier avant de quitter."
+-        )
+-        # self.mainwindow.OnQuit()
+-        self.OnQuit()
+-
+-        # # if operating_system.isGTK() and self.sessionMonitor is not None:
+-        # if operating_system.isGTK() and self.sessionMonitor:
+-        #     self.sessionMonitor.stop()
+-        if operating_system.isGTK():
+-            pass  # self.on_quit()  # TODO : Peut-être brutal !!!
+-
+-        # Remplacement de RedirectedOutput.summary()
+-        if isinstance(sys.stdout, RedirectedOutput):
+-            sys.stdout.summary()
+-
+-        # self.stoptwisted()  # N'existe pas
+-        # Attention risque de boucle avec MainWindow.onClose()
+-        # self.mainwindow.onClose()  # Appelle la méthode de fermeture de MainWindow  # Attention boucle !
+-
+-        log.debug(
+-            # "TkinterApplication.quitApplication : détruit la fenêtre racine root !"
+-            "TkinterApplication.quitApplication : nettoyage terminé !"
+-        )
+-        # # Cette ligne est essentielle pour fermer la fenêtre Tkinter, non !
+-        # self.root.destroy()  # Ne fonctionne pas avec le reste !
+-        # self.parent.destroy()
+-        return True
+-
+-    def OnQuit(self):
+-        """Libère le contrôleur après confirmation de la fermeture."""
+-        # if hasattr(self, "idle_notifier") and self.idle_notifier:
+-        #     self.idle_notifier.stop()
+-        controller = getattr(self, "idle_controller", None)
++    def _finish_quit(self, force=False):
++        """MainWindow reste propriétaire de la destruction de la racine."""
++        if self._closed:
++            return True
++        if self._closing or not self.initialized:
++            return False
++        self._closing = True
++        try:
++            with self._autosaver.paused():
++                if not self.iocontroller.close(force=force):
++                    return False
++                # Une erreur de disposition ne doit pas empêcher l’écriture
++                # du dernier fichier ni des préférences déjà en mémoire.
++                failed = False
++                try:
++                    filename = self.taskFile.lastFilename()
++                    if filename:
++                        self.settings.set("file", "lastfile", filename)
++                except Exception:
++                    failed = True
++                    log.exception("Dernier fichier indisponible")
++                for save in (self.mainwindow.saveSettings, self.settings.save):
++                    try:
++                        save()
++                    except Exception:
++                        failed = True
++                        log.exception("Erreur de sauvegarde des préférences")
++                if failed:
++                    _cleanup(messagebox.showerror, meta.name, _("Could not save settings."))
++                self._shutdown()
++            if isinstance(sys.stdout, RedirectedOutput):
++                _cleanup(sys.stdout.summary)
++            return True
++        finally:
++            self._closing = False
++
++    def _stop_idle(self):
++        controller, self.idle_controller = self.idle_controller, None
+         if controller is not None:
+             controller.stop()
+-            self.idle_controller = None
+-
+-    # Méthode de singleton.py !:
+-    # # @staticmethod
+-    # # def getInstance():
+-    # #     """Retourne l'instance unique de TkinterApplication."""
+-    # #     log.debug(
+-    # #         f"TkinterApplication.getInstance : retourne TkinterApplication.instance"
+-    # #     )
+-    # #     # if TkinterApplication.instance is None:
+-    # #     #    TkinterApplication()  # Crée l'instance si elle n'existe pas
+-    # #     return TkinterApplication.instance
+-    # #     # return patterns.Singleton.__call__(TkinterApplication)
+-    # @classmethod
+-    # def getInstance(cls):
+-    #
+-    #     # log.debug(
+-    #     #     f"TkinterApplication.getInstance : retourne TkinterApplication.instance"
+-    #     # )
+-    #     return cls()
+-
+-
+-# if __name__ == '__main__':
+-#     # Les importations et l'initialisation originales
+-#     # ...
+-#     # Exécution de l'application
+-#     app = TkinterApplication()
+-#     app.start()
++
++    def OnQuit(self):
++        """Point de compatibilité pour l’arrêt du suivi d’inactivité."""
++        self._stop_idle()
++
++    def _destroyed(self, event):
++        if event.widget is self.root:
++            self._shutdown()
++
++    def _shutdown(self):
++        if self._closed:
++            return
++        self.initialized = False
++        self._closed = True
++        for handle in self._pending:
++            _cleanup(self.root.after_cancel, handle)
++        self._pending.clear()
++        self._resources.close()
++        if getattr(self.root, "_taskcoach_application", None) is self:
++            del self.root._taskcoach_application
+diff --git a/taskcoach/taskcoachlib/application/tknotifications.py b/taskcoach/taskcoachlib/application/tknotifications.py
+new file mode 100644
+index 0000000..8c89358
+--- /dev/null
++++ b/taskcoach/taskcoachlib/application/tknotifications.py
+@@ -0,0 +1,74 @@
++"""Lecture réseau hors de Tk et présentation des résultats dans la boucle Tk."""
++import json
++import logging
++import re
++from urllib.parse import urlsplit
++from urllib.request import urlopen
++
++from taskcoachlib import meta
++
++log = logging.getLogger(__name__)
++
++
++def _version(text):
++    if not re.fullmatch(r"[vV]?\d+(?:\.\d+){1,3}", text):
++        raise ValueError("Version non reconnue")
++    return tuple(map(int, text.lstrip("vV").split(".")))
++
++
++def read(kind):
++    """Lit uniquement des données. Aucun accès aux widgets ni aux préférences."""
++    data = meta.data
++    if kind == "version":
++        url = data.version_url
++        releases = url == data.url + "version.txt" and data.url.startswith("https://github.com/")
++        if releases:
++            url = "https://api.github.com/repos/" + data.url.split("github.com/", 1)[1] + "/releases/latest"
++    else:
++        url = data.message_url
++        if url == data.url + "messages.txt" and data.url.startswith("https://github.com/"):
++            log.debug("Aucune adresse de messages développeurs configurée")
++            return None
++    with urlopen(url, timeout=8) as response:
++        payload = response.read(262145)
++    if len(payload) > 262144:
++        raise ValueError("Réponse trop longue")
++    text = payload.decode("utf-8-sig")
++    if kind == "version":
++        value = json.loads(text)["tag_name"] if releases else text.splitlines()[0].strip()
++        _version(value)
++        return value.lstrip("vV")
++    for line in text.splitlines():
++        if line.strip() and not line.lstrip().startswith("#"):
++            message, _, link = line.partition("|")
++            target = urlsplit(link.strip())
++            if message.strip() and target.scheme in ("https", "http") and target.hostname:
++                return message.strip(), link.strip()
++            break
++    return None
++
++
++def show(root, settings, kind, result, verbose=False):
++    """Les boîtes de dialogue utilisent toujours la racine existante."""
++    if kind == "messages":
++        if result and result[0] != settings.gettext("view", "lastdevelopermessage"):
++            from taskcoachlib.guitk.dialog.developer_messagetk import MessageDialog
++            MessageDialog(root, result[0], result[1], settings)
++        return
++    from taskcoachlib.guitk.dialog import versiontk
++    if not result:
++        if verbose:
++            versiontk.NoVersionDialog(root, settings, "", "")
++        return
++    latest, current = _version(result), _version(meta.data.version)
++    try:
++        notified = _version(settings.get("version", "notified"))
++    except (ValueError, TypeError):
++        notified = ()
++    if latest > current and (verbose or latest > notified):
++        settings.set("version", "notified", result)
++        versiontk.NewVersionDialog(root, settings, "", result)
++    elif verbose:
++        dialog = (versiontk.VersionUpToDateDialog if latest == current
++                  else versiontk.PrereleaseVersionDialog)
++        dialog(root, settings, "", result)
+diff --git a/taskcoach/taskcoachlib/config/settings.py b/taskcoach/taskcoachlib/config/settings.py
+index 779d862..af063d3 100644
+--- a/taskcoach/taskcoachlib/config/settings.py
++++ b/taskcoach/taskcoachlib/config/settings.py
+@@ -967,13 +967,10 @@ class Settings(CachingConfigParser):
+             if not os.path.exists(path):
+                 # os.mkdir(path)
+                 os.makedirs(path, exist_ok=True)
+-            # tmpFile = file(self.filename() + ".tmp", "w")
+-            tmpFile = file(self.filename() + ".tmp", "w", encoding="utf-8")
+-            self.write(tmpFile)
+-            tmpFile.close()
+-            if os.path.exists(self.filename()):
+-                os.remove(self.filename())
+-            os.rename(self.filename() + ".tmp", self.filename())
++            temporary = self.filename() + ".tmp"
++            with file(temporary, "w", encoding="utf-8") as stream:
++                self.write(stream)
++            os.replace(temporary, self.filename())
+         except Exception as message:  # pylint: disable=W0703
+             if self.gui_used == "wx" and self.wx:
+                 self.wx.MessageBox(
+diff --git a/taskcoach/taskcoachlib/domain/date/scheduler.py b/taskcoach/taskcoachlib/domain/date/scheduler.py
+index 318549c..cac801f 100644
+--- a/taskcoach/taskcoachlib/domain/date/scheduler.py
++++ b/taskcoach/taskcoachlib/domain/date/scheduler.py
+@@ -96,6 +96,17 @@ class ScheduledMethod(object):
+             self.__func(obj, *args, **kwargs)
+ 
+ 
++class _TkCall:
++    """Adaptateur annulable pour la boucle Tk existante."""
++
++    def __init__(self, root, milliseconds, callback):
++        self.root = root
++        self.handle = root.after(milliseconds, callback)
++
++    def cancel(self):
++        self.root.after_cancel(self.handle)
++
++
+ class TwistedScheduler(object):
+     """
+     Une classe pour planifier des tâches à une date/heure spécifiée. Contrairement à apscheduler, this
+@@ -106,6 +117,17 @@ class TwistedScheduler(object):
+         self.__jobs = []
+         self.__nextCall = None
+         self.__firing = False
++        self._tk_root = None
++        self._active = None
++
++    def use_tk(self, root):
++        """Reprogramme les éventuels travaux en attente dans Tk."""
++        if self.__nextCall is not None:
++            self.__nextCall.cancel()
++            self.__nextCall = None
++        self._tk_root = root
++        if not self.__firing:
++            self.__fire()
+ 
+     def __schedule(self, job, dateTime, interval):
+         if self.__nextCall is not None:
+@@ -143,6 +165,8 @@ class TwistedScheduler(object):
+ 
+         :param theJob: La tâche à annuler.
+         """
++        if self._active is not None and self._active == theJob:
++            self._active = None
+         for idx, (ts, job, interval) in enumerate(self.__jobs):
+             if job == theJob:
+                 del self.__jobs[idx]
+@@ -159,6 +183,8 @@ class TwistedScheduler(object):
+             self.__nextCall.cancel()
+             self.__nextCall = None
+         self.__jobs = []
++        self._active = None
++        self._tk_root = None
+ 
+     def jobs(self):
+         return [job for ts, job, interval in self.__jobs]
+@@ -168,14 +194,20 @@ class TwistedScheduler(object):
+         try:
+             while self.__jobs and self.__jobs[0][0] <= dateandtime.Now():
+                 ts, job, interval = self.__jobs.pop(0)
++                self._active = job
+                 try:
+                     job()
+                 except Exception:  # not finally
+                     # Hum.
+                     import traceback
+                     traceback.print_exc()
+-                if interval is not None:
+-                    self.__schedule(job, ts + interval, interval)
++                if interval is not None and self._active is job:
++                    next_time = ts + interval
++                    now = dateandtime.Now()
++                    if next_time <= now:
++                        next_time = now + interval
++                    self.__schedule(job, next_time, interval)
++                self._active = None
+         finally:
+             self.__firing = False
+             if self.__jobs and self.__nextCall is None:
+@@ -184,8 +216,11 @@ class TwistedScheduler(object):
+                 nextDuration = round((dt.microseconds + (dt.seconds + dt.days * 24 * 3600) * 10**6) / 10**3)
+                 nextDuration = max(nextDuration, 1)
+                 nextDuration = min(nextDuration, 2**31 - 1)
+-                from twisted.internet import reactor
+-                self.__nextCall = reactor.callLater(1.0 * nextDuration // 1000, self.__callback)
++                if self._tk_root is not None:
++                    self.__nextCall = _TkCall(self._tk_root, nextDuration, self.__callback)
++                else:
++                    from twisted.internet import reactor
++                    self.__nextCall = reactor.callLater(nextDuration / 1000, self.__callback)
+ 
+     def __callback(self):
+         self.__nextCall = None
+@@ -198,6 +233,9 @@ class Scheduler(object, metaclass=patterns.Singleton):
+         super().__init__(*args, **kwargs)
+         self.__scheduler = TwistedScheduler()
+ 
++    def use_tk(self, root):
++        self.__scheduler.use_tk(root)
++
+     def shutdown(self):
+         self.__scheduler.shutdown()
+ 
+@@ -224,6 +262,8 @@ class Scheduler(object, metaclass=patterns.Singleton):
+         :return: Un objet `ScheduledMethod` représentant la tâche planifiée.
+         """
+         job = ScheduledMethod(function)
++        if days * 86400 + minutes * 60 + seconds <= 0:
++            raise ValueError("L'intervalle doit être strictement positif")
+         if not self.__scheduler.isScheduled(job):
+             startDate = dateandtime.Now().endOfDay() if days > 0 else None
+             self.__scheduler.scheduleInterval(job, timedelta.TimeDelta(days=days, minutes=minutes, seconds=seconds),
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index 9d33994..845d234 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ # from builtins import object
+ import codecs
++from contextlib import nullcontext
+ import gc
+ import logging
+ import os
+@@ -80,18 +81,20 @@ class IOController(object):
+     """
+ 
+     def __init__(
+-        self, parent_window, taskFile, messageCallback, settings, splash=None
++        self, parent_window, taskFile, messageCallback, settings, splash=None, *, autosaver=None
+     ):
+         # log.info("Initialisation de IOController.")
+         super().__init__()
+         # Le fichier de tâches
+         self.__taskFile = taskFile
++        self._autosaver = autosaver
+         # Boîte de dialogue pour les messages.
+         self.__messageCallback = messageCallback
+         self.__settings = settings
+         self.__parent_window = parent_window  # La fenêtre principale tkinter
+         # self.__splash = splash  # Nous n'avons plus besoin de l'écran de démarrage `splash` de wxPython.
+         self.__splash = None
++        self._open_job = None
+         defaultPath = os.path.expanduser("~")
+         self.filename_changed_callbacks = []
+         self.dirty_changed_callbacks = []
+@@ -215,6 +218,21 @@ class IOController(object):
+             [note for note in self.__taskFile.notes() if note.isDeleted()]
+         )
+ 
++    def cancel_pending_open(self):
++        """Annule une ouverture qui n'a pas encore commencé."""
++        if getattr(self, "_open_job", None) is not None:
++            self.__parent_window.after_cancel(self._open_job)
++            self._open_job = None
++
++    def _open_later(self, filename):
++        self.cancel_pending_open()
++
++        def run():
++            self._open_job = None
++            self.open(filename)
++
++        self._open_job = self.__parent_window.after(10, run)
++
+     def openAfterStart(self, commandLineArgs):
+         """
+         Ouvre le fichier spécifié en ligne de commande ou le dernier fichier
+@@ -297,12 +315,7 @@ class IOController(object):
+             log.info(
+                 f"IOController.openAfterStart : Appelle after avec la méthode self.open et filename={filename}"
+             )
+-            self.__parent_window.after(
+-                10, self.open, filename
+-            )  # TODO : est-ce sur self.__parent_window ?
+-            log.info(
+-                f"IOController.openAfterStart : Appelle after réussi. Fichier {filename} ouvert. Terminé !"
+-            )
++            self._open_later(filename)
+ 
+     def open(
+         self,
+@@ -337,6 +350,7 @@ class IOController(object):
+         log.info(
+             f"IOController.open : Ouverture du fichier {filename}, fileExists={fileExists}, breakLock={breakLock}, lock={lock}"
+         )
++        self.cancel_pending_open()
+         if self.__taskFile.needSave():
+             log.info(
+                 f"IOController.open : Le fichier de tâche {self.__taskFile} a besoin d'être sauvegardé."
+@@ -679,6 +693,7 @@ class IOController(object):
+             - Enfin, la dernière ligne retourne "True" pour indiquer que
+               la tâche a été fermée avec succès.
+         """
++        self.cancel_pending_open()
+         if self.__taskFile.needSave():
+             if force:
+                 # No user interaction, since we're forced to Close right Now.
+@@ -1139,6 +1154,11 @@ class IOController(object):
+         Si le fichier à écraser est utilisé pour l'import ou l'export automatique,
+         les fichiers correspondants sont supprimés s'ils existent.
+         """
++        saver = getattr(self, "_autosaver", None)
++        with saver.paused() if saver is not None else nullcontext():
++            return self._ask_save_changes()
++
++    def _ask_save_changes(self):
+         result = messagebox.askyesnocancel(
+             title,
+             _("A file named %s already exists.\nDo you want to replace it?")
+@@ -1329,7 +1349,7 @@ class IOController(object):
+             #     # Il faut attendre la validation du dialogue de restauration
+             #     # avant de récupérer le nom du fichier restauré.
+             if dlg.showModal() == "OK" and dlg.restoredFilename():
+-                self.__parent_window.after(10, self.open, dlg.restoredFilename())
++                self._open_later(dlg.restoredFilename())
+ 
+     def __updateDefaultPath(self, filename):
+         """
+diff --git a/taskcoach/taskcoachlib/guitk/mainwindowtk.py b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+index 8681c1e..2fd2b25 100644
+--- a/taskcoach/taskcoachlib/guitk/mainwindowtk.py
++++ b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+@@ -476,7 +476,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
+         log.info("MainWindow.setShutdownInProgress : Arrêt de l'application en cours :")
+         self.__shutdown = True
+ 
+-    def onClose(self, explicit_quit=False, event=None):
++    def onClose(self, explicit_quit=False, event=None, *, force=False):
+         """Ferme après validation. Seule la croix peut réduire la fenêtre."""
+         if self._closing:
+             return False
+@@ -488,11 +488,11 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
+             if not self.closeEditors():
+                 return False
+             if self._quit_application is None:
+-                if not self.iocontroller.close(force=False):
++                if not self.iocontroller.close(force=force):
+                     return False
+                 self.saveSettings()
+                 self.settings.save()
+-            elif not self._quit_application(force=False):
++            elif not self._quit_application(force=force):
+                 return False
+             self.parent.destroy()
+             return True
+diff --git a/taskcoach/taskcoachlib/guitk/splashtk.py b/taskcoach/taskcoachlib/guitk/splashtk.py
+index fbc303b..20aeeda 100644
+--- a/taskcoach/taskcoachlib/guitk/splashtk.py
++++ b/taskcoach/taskcoachlib/guitk/splashtk.py
+@@ -68,7 +68,7 @@ class SplashScreen:
+         self.root.withdraw()  # Hide the main window
+ 
+         # Créer une fenêtre Toplevel pour l'écran Splash
+-        self.splash = tk.Toplevel()
++        self.splash = tk.Toplevel(root)
+         self.splash.overrideredirect(True)  # Remove window decorations
+ 
+         # # Création de l'image de splash screen
+@@ -113,7 +113,7 @@ class SplashScreen:
+         self.splash.geometry(f'{width}x{height}+{x}+{y}')
+ 
+         # Fermez l'écran splash après 4000 millisecondes (4 seconds)
+-        self.splash.after(4000, self.close_splash)
++        self._timer = self.splash.after(4000, self.close_splash)
+ 
+     # def destroy(self):
+     #     """Destruction correcte de la fenêtre (correction de la casse)"""
+@@ -121,8 +121,14 @@ class SplashScreen:
+ 
+     def close_splash(self):
+         """Méthode interne pour fermer le splash screen."""
+-        self.splash.destroy()
+-        self.root.deiconify()  # Afficher à nouveau la fenêtre principale
++        if self.splash is None:
++            return
++        window, self.splash = self.splash, None
++        if window.winfo_exists():
++            window.after_cancel(self._timer)
++            window.destroy()
++        if self.root.state() == "withdrawn":
++            self.root.deiconify()
+ 
+ # # Example usage
+ # if __name__ == "__main__":
+diff --git a/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py b/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
+index cde400f..0e9fc2d 100644
+--- a/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
++++ b/taskcoach/taskcoachlib/guitk/uicommand/uicommandtk.py
+@@ -5267,7 +5267,8 @@ class CheckForUpdate(settings_uicommandtk.SettingsCommand):
+         Args :
+             event : L'événement déclenchant la commande.
+         """
+-        meta.VersionChecker(self.settings, verbose=True).start()
++        root = _tk_parent(self.mainWindow())._root()
++        return root._taskcoach_application.check_version(verbose=True)
+ 
+ 
+ class URLCommand(base_uicommandtk.UICommand):
+diff --git a/taskcoach/taskcoachlib/persistence/autobackup.py b/taskcoach/taskcoachlib/persistence/autobackup.py
+index b417431..7040240 100644
+--- a/taskcoach/taskcoachlib/persistence/autobackup.py
++++ b/taskcoach/taskcoachlib/persistence/autobackup.py
+@@ -227,6 +227,10 @@ class AutoBackup(object):
+         pub.subscribe(self.onTaskFileAboutToSave, "taskfile.aboutToSave")
+         pub.subscribe(self.onTaskFileRead, "taskfile.justRead")
+ 
++    def stop(self):
++        pub.unsubscribe(self.onTaskFileAboutToSave, "taskfile.aboutToSave")
++        pub.unsubscribe(self.onTaskFileRead, "taskfile.justRead")
++
+     def onTaskFileRead(self, taskFile):
+         """Copies old-style backups (in the same dictory as the task file) to the
+         user-specific backup directory. The backup directory layout is as follows:
+@@ -246,7 +250,8 @@ class AutoBackup(object):
+         man.addFile(taskFile.filename())
+         man.save()
+ 
+-        # Then copy existing backups
++        # Une ancienne sauvegarde appartient au fichier de même nom uniquement.
++        stem = os.path.splitext(os.path.basename(taskFile.filename()))[0]
+         rx = re.compile(r"\.(\d{8})-(\d{6})\.tsk\.bak$")
+         for name in os.listdir(os.path.split(taskFile.filename())[0] or "."):
+             try:
+@@ -257,14 +262,14 @@ class AutoBackup(object):
+                 # See https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=764763
+                 continue
+ 
+-            mt = rx.search(name)
++            mt = rx.match(name, len(stem)) if name.startswith(stem) else None
+             if mt:
+                 dstName = os.path.join(
+                     man.backupPath(taskFile.filename()),
+                     "%s%s.bak" % (mt.group(1), mt.group(2)),
+                 )
+                 if os.path.exists(dstName):
+-                    os.remove(dstName)
++                    continue
+                 # with file(srcName, 'rb') as src:
+                 with open(srcName, "rb") as src:
+                     dst = bz2.BZ2File(dstName, "w")
+@@ -272,7 +277,7 @@ class AutoBackup(object):
+                         shutil.copyfileobj(src, dst)
+                     finally:
+                         dst.close()
+-                os.remove(srcName)
++                # Garder aussi la sauvegarde originale lors de la migration.
+ 
+     def onTaskFileAboutToSave(self, taskFile):
+         """Just before a task file is about to be saved, and backups are on,
+@@ -286,7 +291,9 @@ class AutoBackup(object):
+         path = os.path.dirname(filename)
+         if not os.path.exists(path):
+             os.makedirs(path)
+-        self.__copyfile(taskFile.filename(), filename)
++        # Deux enregistrements dans la même seconde partagent le même horodatage.
++        if not os.path.exists(filename):
++            self.__copyfile(taskFile.filename(), filename)
+ 
+     def removeExtraneousBackupFiles(
+         self, taskFile, remove=os.remove, glob=glob.glob
+@@ -299,7 +306,9 @@ class AutoBackup(object):
+             )
+         ):
+             try:
+-                remove(self.leastUniqueBackupFile(backupFiles))
++                candidate = self.leastUniqueBackupFile(backupFiles)
++                remove(candidate)
++                backupFiles.remove(candidate)
+             except OSError:
+                 pass  # Ignore errors
+ 
+@@ -313,7 +322,7 @@ class AutoBackup(object):
+         if not backupFiles:
+             return 0
+         age = date.DateTime.now() - self.backupDateTime(backupFiles[0])
+-        ageInMinutes = age.hours() * 60
++        ageInMinutes = age.total_seconds() / 60
+         # We keep log(ageInMinutes) backups, but at least minNrOfBackupFiles:
+         return max(
+             self.minNrOfBackupFiles, int(math.log(max(1, ageInMinutes)))
+diff --git a/taskcoach/taskcoachlib/persistence/autoimporterexporter.py b/taskcoach/taskcoachlib/persistence/autoimporterexporter.py
+index 9289b4b..72659f0 100644
+--- a/taskcoach/taskcoachlib/persistence/autoimporterexporter.py
++++ b/taskcoach/taskcoachlib/persistence/autoimporterexporter.py
+@@ -41,6 +41,10 @@ class AutoImporterExporter(object):  # nouvelle classe
+         pub.subscribe(self.onTaskFileAboutToBeSaved, "taskfile.aboutToSave")
+         pub.subscribe(self.onTaskFileJustRead, "taskfile.justRead")
+ 
++    def stop(self):
++        pub.unsubscribe(self.onTaskFileAboutToBeSaved, "taskfile.aboutToSave")
++        pub.unsubscribe(self.onTaskFileJustRead, "taskfile.justRead")
++
+     def onTaskFileJustRead(self, taskFile):
+         """ After a task file has been read and if auto import is on,
+             import it. """
+@@ -78,4 +82,6 @@ class AutoImporterExporter(object):  # nouvelle classe
+ 
+     @staticmethod
+     def todoTxtFilename(taskFile):
+-        return taskFile.filename()[: -len("tsk")] + "txt"
++        path = taskFile.filename()
++        stem, suffix = os.path.splitext(path)
++        return (stem if suffix.lower() == ".tsk" else path) + ".txt"
+diff --git a/taskcoach/taskcoachlib/persistence/autosaver.py b/taskcoach/taskcoachlib/persistence/autosaver.py
+index 66cf466..39803dc 100644
+--- a/taskcoach/taskcoachlib/persistence/autosaver.py
++++ b/taskcoach/taskcoachlib/persistence/autosaver.py
+@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ # from builtins import object
+ # try:
++from contextlib import contextmanager
+ from pubsub import pub
+ # except ImportError:
+ #    try:
+@@ -47,6 +48,8 @@ class AutoSaver(object):  # nouvelle classe
+         super().__init__(*args, **kwargs)
+         self.__settings = settings
+         self.__root = root if root is not None else getattr(settings, "root", None)
++        self._paused = 0
++        self._stopped = False
+         self.__task_files = set()
+         self.__bound = False
+         self.__after_id = None
+@@ -62,31 +65,49 @@ class AutoSaver(object):  # nouvelle classe
+         # Il faut remplacer ce fonctionnement par une planification Tkinter,
+         # par exemple root.after() ou root.after_idle(),
+         # sans perdre la gestion des fichiers modifiés.
+-        if not self._needSave(taskFile):
+-            return
+-        if self._needSave(taskFile):  # redondant !
++        if not self._stopped and self._needSave(taskFile):
+             self.__task_files.add(taskFile)
++            self._schedule()
+ 
++    def _schedule(self):
++        if self._paused or self._stopped or self.__bound or not self.__task_files:
++            return
+         if get_gui() == "wx":
+             import wx
+-            if not self.__bound:
+-                self.__bound = True
+-                wx.GetApp().Bind(wx.EVT_IDLE, self.on_idle)
+-            # TODO : trouver une alternative tkinter à cette ligne et à on_idle().
+-        elif get_gui() == "tk":
+-            # import tkinter as tk
+-            # # self.root.bind(, self.on_idle)  # Je ne sais pas quoi mettre !
+-            # # self.root.after(100, self.on_idle)  # Appelle on_idle après 100 ms
+-            # self.root.after_idle(self.on_idle)
+-            if not self.__bound:
+-                self.__bound = True
+-                if self.__after_id is None:
+-                    if self.__root is None:
+-                        raise RuntimeError(
+-                            "AutoSaver nécessite un root Tkinter pour planifier "
+-                            "l'enregistrement automatique."
+-                        )
+-                    self.__after_id = self.__root.after_idle(self.on_idle)
++            wx.GetApp().Bind(wx.EVT_IDLE, self.on_idle)
++        else:
++            if self.__root is None:
++                raise RuntimeError("AutoSaver nécessite une racine Tk")
++            self.__after_id = self.__root.after_idle(self.on_idle)
++        self.__bound = True
++
++    def _cancel(self):
++        if self.__bound:
++            self.__bound = False
++            if self.__after_id is not None:
++                handle, self.__after_id = self.__after_id, None
++                self.__root.after_cancel(handle)
++            elif get_gui() == "wx":
++                import wx
++                wx.GetApp().Unbind(wx.EVT_IDLE, handler=self.on_idle)
++
++    @contextmanager
++    def paused(self):
++        """Évite une sauvegarde concurrente dans une boucle modale Tk."""
++        self._cancel()
++        self._paused += 1
++        try:
++            yield
++        finally:
++            self._paused -= 1
++            self._schedule()
++
++    def stop(self):
++        if not self._stopped:
++            self._stopped = True
++            pub.unsubscribe(self.onTaskFileDirty, "taskfile.dirty")
++            self.__task_files.clear()
++            self._cancel()
+ 
+     def _needSave(self, taskFile):  # or use task_file ?
+         """Retourne vrai si le fichier doit être enregistré.
+@@ -116,6 +137,8 @@ class AutoSaver(object):  # nouvelle classe
+             # self.root.after_cancel()
+             self.__after_id = None
+         self.__bound = False
++        if self._paused or self._stopped:
++            return
+         while self.__task_files:
+             task_file = self.__task_files.pop()
+             if self._needSave(task_file):
+diff --git a/taskcoach/taskcoachlib/powermgt/xsmtk.py b/taskcoach/taskcoachlib/powermgt/xsmtk.py
+new file mode 100644
+index 0000000..7be7a61
+--- /dev/null
++++ b/taskcoach/taskcoachlib/powermgt/xsmtk.py
+@@ -0,0 +1,87 @@
++"""Intégration XSMP avec la boucle Tk Unix, sans thread ICE supplémentaire."""
++import ctypes as ct
++import logging
++import os
++import sys
++import tkinter as tk
++
++from . import xsm
++
++log = logging.getLogger(__name__)
++
++
++class TkSession:
++    """Traite les messages de session sur le thread propriétaire de Tk."""
++
++    def __init__(self, root, app):
++        self.root, self.app = root, app
++        self.fd = self.conn = None
++        self._callbacks = xsm.SmcCallbacks(
++            xsm.SmcSaveYourselfCallback(xsm.SmcSaveYourselfProc(self._save), None),
++            xsm.SmcDieCallback(xsm.SmcDieProc(self._die), None),
++            xsm.SmcSaveCompleteCallback(xsm.SmcSaveCompleteProc(self._ignore), None),
++            xsm.SmcShutdownCancelledCallback(xsm.SmcShutdownCancelledProc(self._ignore), None))
++        get_ice = ct.CFUNCTYPE(xsm.IceConn, xsm.SmcConn)(("SmcGetIceConnection", xsm._libSM))
++        client_id = ct.c_char_p()
++        mask = (xsm.SmcSaveYourselfProcMask | xsm.SmcDieProcMask |
++                xsm.SmcSaveCompleteProcMask | xsm.SmcShutdownCancelledProcMask)
++        self.conn = xsm.SmcOpenConnection(os.fsencode(os.environ["SESSION_MANAGER"]),
++                                         None, 1, 0, mask, ct.byref(self._callbacks),
++                                         None, ct.byref(client_id), 0, None)
++        if not self.conn:
++            raise OSError("Connexion XSMP refusée")
++        try:
++            self.ice = get_ice(self.conn)
++            fd = xsm.IceConnectionNumber(self.ice)
++            root.tk.createfilehandler(fd, tk.READABLE, self._process)
++            self.fd = fd
++            command = [os.fsencode(arg) for arg in (sys.executable, *sys.argv)]
++            self._property(xsm.SmProgram, xsm.SmARRAY8, [command[0]])
++            self._property(xsm.SmCurrentDirectory, xsm.SmARRAY8, [os.getcwdb()])
++            for key in (xsm.SmCloneCommand, xsm.SmRestartCommand):
++                self._property(key, xsm.SmLISTofARRAY8, command)
++            self._property(xsm.SmRestartStyleHint, xsm.SmCARD8, [bytes([xsm.SmRestartNever])])
++        except BaseException:
++            self.stop()
++            raise
++
++    def _property(self, key, kind, data):
++        values = (xsm.SmPropValue * len(data))()
++        for index, value in enumerate(data):
++            values[index] = xsm.SmPropValue(len(value), ct.cast(ct.c_char_p(value), ct.c_void_p))
++        prop = xsm.SmProp(key.encode(), kind.encode(), len(data), values)
++        xsm.SmcSetProperties(self.conn, 1, ct.pointer(ct.pointer(prop)))
++
++    def _process(self, fd, mask):
++        if xsm.IceProcessMessages(self.ice, None, None) != 0:
++            self.stop()
++
++    def _save(self, conn, data, save_type, shutdown, style, fast):
++        # Ne jamais détruire la racine depuis un rappel C. Die confirme la sortie.
++        self.app._events.put((self._checkpoint, ()))
++
++    def _checkpoint(self):
++        if not self.conn:
++            return
++        ok = False
++        try:
++            self.app.mainwindow.saveSettings()
++            self.app.settings.save()
++            ok = not self.app.taskFile.needSave()
++        except Exception:
++            log.exception("Échec du point de reprise XSMP")
++        xsm.SmcSaveYourselfDone(self.conn, int(ok))
++
++    def _die(self, *args):
++        self.app._events.put((self.app.on_end_session, ()))
++
++    def _ignore(self, *args):
++        pass
++
++    def stop(self):
++        if self.fd is not None:
++            self.root.tk.deletefilehandler(self.fd)
++            self.fd = None
++        if self.conn:
++            xsm.SmcCloseConnection(self.conn, 0, None)
++            self.conn = None
+diff --git a/taskcoach/tests/test_tkapplication.py b/taskcoach/tests/test_tkapplication.py
+new file mode 100644
+index 0000000..b13f7e8
+--- /dev/null
++++ b/taskcoach/tests/test_tkapplication.py
+@@ -0,0 +1,404 @@
++"""Tests autonomes sans serveur X. Lancer python taskcoach/tests/test_tkapplication.py."""
++import ast
++import bz2
++from datetime import datetime, timedelta
++import importlib.util
++import io
++from pathlib import Path
++import sys
++import tempfile
++import tkinter as tk
++from types import ModuleType, SimpleNamespace as NS
++import unittest
++from unittest.mock import Mock, patch
++
++BASE = next(p for d in (Path.cwd(), *Path(__file__).resolve().parents)
++            for p in (d/"taskcoach/taskcoachlib", d/"taskcoachlib")
++            if (p/"application/tkapplication.py").is_file())
++
++
++def module(path, **items):
++    m = ModuleType(path)
++    m.__dict__.update(items)
++    sys.modules[path] = m
++    if "." in path:
++        parent, name = path.rsplit(".", 1)
++        setattr(sys.modules[parent], name, m)
++    return m
++
++
++def load(path):
++    name = "taskcoachlib." + path.replace("/", ".")
++    spec = importlib.util.spec_from_file_location(name, BASE/(path+".py"))
++    result = importlib.util.module_from_spec(spec)
++    sys.modules[name] = result
++    parent, key = name.rsplit(".", 1)
++    setattr(sys.modules[parent], key, result)
++    spec.loader.exec_module(result)
++    return result
++
++
++class Lifecycle(unittest.TestCase):
++    def setUp(self):
++        modules = patch.dict(sys.modules)
++        modules.start()
++        self.addCleanup(modules.stop)
++        self.temp = tempfile.TemporaryDirectory()
++        self.addCleanup(self.temp.cleanup)
++        self.folder = Path(self.temp.name)
++        self.root = Mock()
++        self.root.winfo_children.return_value = []
++        self.root.after.side_effect = lambda n, f: id(f)
++        self.settings = Mock()
++        self.settings.getboolean.side_effect = lambda a,b: b in {"inifileloaded","autosave"}
++        self.settings.get.return_value = ""
++        self.settings.pathToTemplatesDir.return_value = self.temp.name
++        self.settings.pathToBackupsDir.return_value = self.temp.name
++        self.pub = Mock()
++        module("pubsub",pub=self.pub)
++        self.meta = NS(name="Task Coach",data=NS(version="2.0.0",url="https://github.com/taskcoach/taskcoach",
++                      version_url="https://github.com/taskcoach/taskcoachversion.txt",
++                      message_url="https://github.com/taskcoach/taskcoachmessages.txt"))
++        module("taskcoachlib",patterns=NS(Singleton=type),meta=self.meta,operating_system=Mock(isGTK=lambda: False))
++        module("taskcoachlib.i18n",_=lambda msg: msg,Translator=Mock())
++        module("taskcoachlib.config")
++        module("taskcoachlib.config.settings",Settings=Mock(return_value=self.settings))
++        module("taskcoachlib.config.arguments",get_gui=lambda:"tk")
++        module("taskcoachlib.application")
++        module("taskcoachlib.application.interface",ApplicationInterface=object)
++        module("taskcoachlib.domain",task=NS(Task=Mock()),attachment=NS(Attachment=Mock()))
++        self.date = module("taskcoachlib.domain.date",dateandtime=NS(Now=datetime.now),
++                           timedelta=NS(TimeDelta=timedelta), DateTime=datetime)
++        self.scheduler = load("domain/date/scheduler").Scheduler()
++        self.date.Scheduler = Mock(return_value=self.scheduler)
++        self.task = Mock()
++        self.task.lastFilename.return_value = "projet.tsk"
++        self.io = Mock()
++        self.io.close.return_value = True
++        self.store = module("taskcoachlib.persistence", LockedTaskFile=Mock(return_value=self.task),
++                            getDefaultTemplates=lambda:[("Maison",b"data"),("Bureau","été")],todotxt=Mock())
++        self.store.AutoSaver = load("persistence/autosaver").AutoSaver
++        self.store.AutoBackup = load("persistence/autobackup").AutoBackup
++        self.store.AutoImporterExporter = load("persistence/autoimporterexporter").AutoImporterExporter
++        self.window = Mock()
++        # Exécute la méthode de fermeture du vrai contrôleur, sans construire de widgets.
++        tree = ast.parse((BASE/"guitk/mainwindowtk.py").read_text(encoding="utf-8"))
++        cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="MainWindow")
++        cls.bases = []
++        cls.body = [n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=="onClose"]
++        env = dict(log=Mock())
++        exec(compile(ast.Module([cls],type_ignores=[]),"mainwindowtk","exec"),env)
++        def create(root, controller, task, settings, quit_application):
++            w = self.window
++            w.parent, w.settings, w._quit_application = root, settings, quit_application
++            w._closing = w._MainWindow__shutdown = False
++            w.closeEditors.return_value = True
++            w.onClose = env["MainWindow"].onClose.__get__(w)
++            return w
++        self.gui = module("taskcoachlib.guitk",init=Mock(),SplashScreen=Mock(),
++                          mainwindowtk=NS(MainWindow=Mock(side_effect=create)),
++                          idlecontrollertk=NS(IdleController=Mock()),
++                          iocontrollertk=NS(IOController=Mock(return_value=self.io)))
++        self.code = load("application/tkapplication")
++        self.code.RootWindow = Mock(return_value=self.root)
++        self.notifications = load("application/tknotifications")
++
++    def app(self, **kw):
++        app = self.code.TkinterApplication(**kw)
++        self.addCleanup(app._shutdown)
++        return app
++
++    def test_once(self):
++        app = self.app()
++        app.init()
++        self.gui.init.assert_called_once()
++        self.gui.idlecontrollertk.IdleController.assert_called_once()
++        self.io.openAfterStart.assert_called_once_with(None)
++        self.settings.acquire_ini_lock.assert_called_once()
++
++    def test_without_files(self):
++        self.app(loadSettings=False,loadTaskFile=False)
++        self.settings.acquire_ini_lock.assert_not_called()
++        self.io.openAfterStart.assert_not_called()
++        self.assertEqual(list(self.folder.iterdir()),[])
++
++    def test_templates(self):
++        self.app()
++        self.assertEqual((self.folder/"Bureau.tsktmpl").read_text(encoding="utf8"),"été")
++        self.assertEqual((self.folder/"Maison.tsktmpl").read_bytes(),b"data")
++
++    def test_existing_template(self):
++        (self.folder/"Maison.tsktmpl").write_bytes(b"custom")
++        self.app()
++        self.assertEqual((self.folder/"Maison.tsktmpl").read_bytes(),b"custom")
++        self.assertFalse((self.folder/"Bureau.tsktmpl").exists())
++
++    def test_failed_init(self):
++        self.gui.mainwindowtk.MainWindow.side_effect = ValueError
++        with self.assertRaises(ValueError):
++            self.app()
++        self.settings.release_ini_lock.assert_called_once()
++        self.task.stop.assert_called_once()
++        self.root.destroy.assert_called_once()
++
++    def test_quit(self):
++        app = self.app()
++        self.assertTrue(app.quitApplication())
++        self.assertTrue(app.quitApplication())
++        self.root.destroy.assert_called_once()
++        self.io.close.assert_called_once_with(force=False)
++        self.settings.set.assert_called_with("file","lastfile","projet.tsk")
++        self.window.saveSettings.assert_called_once()
++        self.settings.save.assert_called_once()
++        self.settings.release_ini_lock.assert_called_once()
++        self.gui.idlecontrollertk.IdleController.return_value.stop.assert_called_once()
++        self.task.stop.assert_called_once()
++        self.assertEqual(self.pub.unsubscribe.call_count,5)
++
++    def test_no_file_keeps_previous_path(self):
++        app = self.app(loadTaskFile=False)
++        self.task.lastFilename.return_value = ""
++        self.assertTrue(app.quitApplication())
++        self.assertNotIn(unittest.mock.call("file", "lastfile", ""), self.settings.set.call_args_list)
++
++    def test_layout_failure_still_saves_preferences(self):
++        app = self.app()
++        self.window.saveSettings.side_effect = RuntimeError("layout")
++        with patch.object(self.code.messagebox, "showerror") as warning, self.assertLogs(level="ERROR"):
++            self.assertTrue(app.quitApplication())
++        warning.assert_called_once()
++        self.settings.save.assert_called_once()
++        self.root.destroy.assert_called_once()
++
++    def test_destroy_stops_once(self):
++        app = self.app()
++        app._destroyed(NS(widget=object()))
++        self.assertTrue(app.initialized)
++        app._destroyed(NS(widget=self.root))
++        app._destroyed(NS(widget=self.root))
++        self.assertFalse(app.initialized)
++        self.task.stop.assert_called_once()
++        self.settings.release_ini_lock.assert_called_once()
++
++    def test_cancel(self):
++        app = self.app()
++        self.io.close.return_value = False
++        self.assertFalse(app.on_end_session())
++        self.settings.save.assert_not_called()
++        self.root.destroy.assert_not_called()
++        self.task.stop.assert_not_called()
++        self.io.close.return_value = True
++        self.assertTrue(app.quitApplication(force=True))
++        self.io.close.assert_called_with(force=True)
++
++    def test_invalid_editor(self):
++        app = self.app()
++        self.window.closeEditors.return_value = False
++        self.assertFalse(app.quitApplication())
++        self.io.close.assert_not_called()
++
++    def test_reentrant_close(self):
++        app = self.app()
++        self.io.close.side_effect = lambda force: app.on_end_session()
++        self.assertFalse(app.quitApplication())
++        self.io.close.assert_called_once()
++
++    def test_close_error(self):
++        app = self.app()
++        self.io.close.side_effect = OSError()
++        self.assertFalse(app.quitApplication())
++        self.assertFalse(app._closed)
++        self.root.destroy.assert_not_called()
++
++    def test_cleanup_error(self):
++        app = self.app()
++        self.task.stop.side_effect = RuntimeError()
++        with self.assertLogs(self.code.log, level="ERROR"):
++            self.assertTrue(app.quitApplication())
++        self.settings.release_ini_lock.assert_called_once()
++
++    def test_reopen(self):
++        self.app().on_reopen_app()
++        self.window.restore.assert_called_once()
++
++    def test_splash(self):
++        self.settings.getboolean.side_effect = lambda a,b: b in ("inifileloaded","splash")
++        self.app().quitApplication()
++        self.gui.SplashScreen.return_value.close_splash.assert_called_once()
++
++    def test_language(self):
++        choose = self.code.TkinterApplication.determine_language
++        self.assertEqual(choose(NS(language="fr"),self.settings),"fr")
++        self.assertEqual(choose(None,self.settings,NS(getlocale=lambda:("C",None))),"en_US")
++
++    def test_signal(self):
++        app = self.app()
++        app._signal(15,None)
++        self.io.close.assert_not_called()
++        app._poll()
++        self.io.close.assert_called_once()
++
++    def test_start(self):
++        app = self.app()
++        self.root.mainloop.side_effect = app.quitApplication
++        app.start()
++        app.start()
++        self.root.mainloop.assert_called_once()
++        self.assertFalse(app._pending)
++
++    def test_autosave_cancel(self):
++        app = self.app()
++        self.root.after_idle.return_value="a"
++        app._autosaver.onTaskFileDirty(self.task)
++        self.io.close.return_value=False
++        app.quitApplication()
++        self.root.after_cancel.assert_called_with("a")
++        self.assertEqual(self.root.after_idle.call_count,2)
++        app._autosaver.on_idle()
++        self.task.save.assert_called_once()
++
++    def test_autosave_discard(self):
++        app = self.app()
++        app._autosaver.onTaskFileDirty(self.task)
++        app.quitApplication()
++        app._autosaver.on_idle()
++        self.task.save.assert_not_called()
++
++    def test_backup(self):
++        app = self.app()
++        path = self.folder/"work.tsk"
++        path.write_bytes(b"before")
++        self.task.filename.return_value = str(path)
++        app._backup.onTaskFileAboutToSave(self.task)
++        bak = next(self.folder.glob("*/*.bak"))
++        self.assertEqual(bz2.decompress(bak.read_bytes()),b"before")
++
++    def test_unrelated_backup(self):
++        app = self.app()
++        self.task.filename.return_value = str(self.folder/"work.tsk")
++        other = self.folder/"home.20260101-120000.tsk.bak"
++        other.write_bytes(b"other")
++        app._backup.onTaskFileRead(self.task)
++        self.assertTrue(other.exists())
++
++    def test_scheduler_tcl(self):
++        root = tk.Tcl()
++        self.scheduler.use_tk(root)
++        class Target:
++            calls = 0
++            def tick(self):
++                self.calls += 1
++                self_ref.scheduler.unschedule(self.tick)
++        self_ref = self
++        t = Target()
++        self.scheduler.schedule_interval(t.tick, seconds=0.01)
++        root.eval("after 90 {set done 1}; vwait done")
++        self.assertEqual(t.calls,1)
++        self.assertEqual(self.scheduler.get_jobs(),[])
++        self.scheduler.shutdown()
++
++    def test_scheduler_cancel(self):
++        root = tk.Tcl()
++        self.scheduler.use_tk(root)
++        self.scheduler.schedule_interval(self.fail,seconds=10)
++        self.scheduler.shutdown()
++        self.assertFalse(root.tk.call("after","info"))
++
++    def test_version(self):
++        with patch.object(self.notifications,"urlopen",return_value=io.BytesIO(b'{"tag_name":"v3.2.1"}')):
++            self.assertEqual(self.notifications.read("version"),"3.2.1")
++
++    def test_messages(self):
++        self.meta.data.message_url = "https://example.invalid/messages.txt"
++        with patch.object(self.notifications,"urlopen",return_value=io.BytesIO(b"# ignored\nHello|https://example.org")):
++            self.assertEqual(self.notifications.read("messages"),("Hello","https://example.org"))
++
++    def test_stream(self):
++        self.code.Settings.pathToDocumentsDir.return_value = self.temp.name
++        stream = self.code.RedirectedOutput()
++        stream.write("détail")
++        stream.flush()
++        self.assertIn("détail",(self.folder/"taskcoachlog.txt").read_text(encoding="utf8"))
++        stream.close()
++
++
++    def test_external_quit(self):
++        app = self.app()
++        self.io.close.side_effect = [False, True]
++        self.root.mainloop.side_effect = [None, None]
++        app.start()
++        self.assertEqual(self.root.mainloop.call_count, 2)
++        self.root.destroy.assert_called_once()
++
++    def test_todo_filename(self):
++        self.task.filename.return_value = "projet.txt"
++        self.assertEqual(self.store.AutoImporterExporter.todoTxtFilename(self.task),"projet.txt.txt")
++        self.task.filename.return_value = "projet.tsk"
++        self.assertEqual(self.store.AutoImporterExporter.todoTxtFilename(self.task),"projet.txt")
++
++    def test_close_cancels_pending_open(self):
++        app = self.app()
++        app.quitApplication()
++        self.io.cancel_pending_open.assert_called_once()
++
++    def test_queued_result(self):
++        app = self.app()
++        self.root.grab_current.return_value = None
++        class Immediate:
++            def __init__(self, target, **kw):
++                self.start = target
++        with patch.object(self.code.threading,"Thread",Immediate), patch.object(
++                self.notifications,"read",return_value="3.1.0"), patch.object(self.notifications,"show") as show:
++            app.check_version()
++            app.check_version(True)
++            show.assert_not_called()
++            app._poll()
++            show.assert_called_once_with(self.root,self.settings,"version","3.1.0",True)
++
++    def test_no_message_source(self):
++        with patch.object(self.notifications,"urlopen") as request:
++            self.assertIsNone(self.notifications.read("messages"))
++            request.assert_not_called()
++
++    def test_reject_bad_version(self):
++        with patch.object(self.notifications,"urlopen",return_value=io.BytesIO(b'{"tag_name":"nightly"}')):
++            with self.assertRaises(ValueError):
++                self.notifications.read("version")
++
++    def test_splash_close_twice(self):
++        tree = ast.parse((BASE/"guitk/splashtk.py").read_text(encoding="utf-8"))
++        cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="SplashScreen")
++        env = {}
++        exec(compile(ast.Module([cls],type_ignores=[]),"splashtk","exec"),env)
++        splash = object.__new__(env["SplashScreen"])
++        win = splash.splash = Mock()
++        splash.root, splash._timer = self.root, "timer"
++        self.root.state.return_value = "iconic"
++        splash.close_splash()
++        splash.close_splash()
++        win.destroy.assert_called_once()
++        self.root.deiconify.assert_not_called()
++
++    def test_tcl_pending_open(self):
++        tree = ast.parse((BASE/"guitk/iocontrollertk.py").read_text(encoding="utf-8"))
++        cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="IOController")
++        cls.bases = []
++        cls.body = [n for n in cls.body if isinstance(n,ast.FunctionDef)
++                    and n.name in ("cancel_pending_open","_open_later")]
++        env = {}
++        exec(compile(ast.Module([cls],type_ignores=[]),"iocontrollertk","exec"),env)
++        controller = env["IOController"]()
++        controller._open_job = None
++        root = controller._IOController__parent_window = tk.Tcl()
++        controller.open = Mock()
++        controller._open_later("a.tsk")
++        controller._open_later("b.tsk")
++        root.eval("after 50 {set done 1}; vwait done")
++        controller.open.assert_called_once_with("b.tsk")
++        controller._open_later("c.tsk")
++        controller.cancel_pending_open()
++        self.assertFalse(root.tk.call("after","info"))
++
++
++if __name__ == "__main__":
++    unittest.main()

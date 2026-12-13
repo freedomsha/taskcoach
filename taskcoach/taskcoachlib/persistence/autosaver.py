@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 # from builtins import object
 # try:
+from contextlib import contextmanager
 from pubsub import pub
 # except ImportError:
 #    try:
@@ -47,6 +48,8 @@ class AutoSaver(object):  # nouvelle classe
         super().__init__(*args, **kwargs)
         self.__settings = settings
         self.__root = root if root is not None else getattr(settings, "root", None)
+        self._paused = 0
+        self._stopped = False
         self.__task_files = set()
         self.__bound = False
         self.__after_id = None
@@ -62,31 +65,49 @@ class AutoSaver(object):  # nouvelle classe
         # Il faut remplacer ce fonctionnement par une planification Tkinter,
         # par exemple root.after() ou root.after_idle(),
         # sans perdre la gestion des fichiers modifiés.
-        if not self._needSave(taskFile):
-            return
-        if self._needSave(taskFile):  # redondant !
+        if not self._stopped and self._needSave(taskFile):
             self.__task_files.add(taskFile)
+            self._schedule()
 
+    def _schedule(self):
+        if self._paused or self._stopped or self.__bound or not self.__task_files:
+            return
         if get_gui() == "wx":
             import wx
-            if not self.__bound:
-                self.__bound = True
-                wx.GetApp().Bind(wx.EVT_IDLE, self.on_idle)
-            # TODO : trouver une alternative tkinter à cette ligne et à on_idle().
-        elif get_gui() == "tk":
-            # import tkinter as tk
-            # # self.root.bind(, self.on_idle)  # Je ne sais pas quoi mettre !
-            # # self.root.after(100, self.on_idle)  # Appelle on_idle après 100 ms
-            # self.root.after_idle(self.on_idle)
-            if not self.__bound:
-                self.__bound = True
-                if self.__after_id is None:
-                    if self.__root is None:
-                        raise RuntimeError(
-                            "AutoSaver nécessite un root Tkinter pour planifier "
-                            "l'enregistrement automatique."
-                        )
-                    self.__after_id = self.__root.after_idle(self.on_idle)
+            wx.GetApp().Bind(wx.EVT_IDLE, self.on_idle)
+        else:
+            if self.__root is None:
+                raise RuntimeError("AutoSaver nécessite une racine Tk")
+            self.__after_id = self.__root.after_idle(self.on_idle)
+        self.__bound = True
+
+    def _cancel(self):
+        if self.__bound:
+            self.__bound = False
+            if self.__after_id is not None:
+                handle, self.__after_id = self.__after_id, None
+                self.__root.after_cancel(handle)
+            elif get_gui() == "wx":
+                import wx
+                wx.GetApp().Unbind(wx.EVT_IDLE, handler=self.on_idle)
+
+    @contextmanager
+    def paused(self):
+        """Évite une sauvegarde concurrente dans une boucle modale Tk."""
+        self._cancel()
+        self._paused += 1
+        try:
+            yield
+        finally:
+            self._paused -= 1
+            self._schedule()
+
+    def stop(self):
+        if not self._stopped:
+            self._stopped = True
+            pub.unsubscribe(self.onTaskFileDirty, "taskfile.dirty")
+            self.__task_files.clear()
+            self._cancel()
 
     def _needSave(self, taskFile):  # or use task_file ?
         """Retourne vrai si le fichier doit être enregistré.
@@ -116,6 +137,8 @@ class AutoSaver(object):  # nouvelle classe
             # self.root.after_cancel()
             self.__after_id = None
         self.__bound = False
+        if self._paused or self._stopped:
+            return
         while self.__task_files:
             task_file = self.__task_files.pop()
             if self._needSave(task_file):

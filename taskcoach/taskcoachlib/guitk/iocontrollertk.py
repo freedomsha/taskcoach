@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 # from builtins import object
 import codecs
+from contextlib import nullcontext
 import gc
 import logging
 import os
@@ -80,18 +81,20 @@ class IOController(object):
     """
 
     def __init__(
-        self, parent_window, taskFile, messageCallback, settings, splash=None
+        self, parent_window, taskFile, messageCallback, settings, splash=None, *, autosaver=None
     ):
         # log.info("Initialisation de IOController.")
         super().__init__()
         # Le fichier de tâches
         self.__taskFile = taskFile
+        self._autosaver = autosaver
         # Boîte de dialogue pour les messages.
         self.__messageCallback = messageCallback
         self.__settings = settings
         self.__parent_window = parent_window  # La fenêtre principale tkinter
         # self.__splash = splash  # Nous n'avons plus besoin de l'écran de démarrage `splash` de wxPython.
         self.__splash = None
+        self._open_job = None
         defaultPath = os.path.expanduser("~")
         self.filename_changed_callbacks = []
         self.dirty_changed_callbacks = []
@@ -215,6 +218,21 @@ class IOController(object):
             [note for note in self.__taskFile.notes() if note.isDeleted()]
         )
 
+    def cancel_pending_open(self):
+        """Annule une ouverture qui n'a pas encore commencé."""
+        if getattr(self, "_open_job", None) is not None:
+            self.__parent_window.after_cancel(self._open_job)
+            self._open_job = None
+
+    def _open_later(self, filename):
+        self.cancel_pending_open()
+
+        def run():
+            self._open_job = None
+            self.open(filename)
+
+        self._open_job = self.__parent_window.after(10, run)
+
     def openAfterStart(self, commandLineArgs):
         """
         Ouvre le fichier spécifié en ligne de commande ou le dernier fichier
@@ -297,12 +315,7 @@ class IOController(object):
             log.info(
                 f"IOController.openAfterStart : Appelle after avec la méthode self.open et filename={filename}"
             )
-            self.__parent_window.after(
-                10, self.open, filename
-            )  # TODO : est-ce sur self.__parent_window ?
-            log.info(
-                f"IOController.openAfterStart : Appelle after réussi. Fichier {filename} ouvert. Terminé !"
-            )
+            self._open_later(filename)
 
     def open(
         self,
@@ -337,6 +350,7 @@ class IOController(object):
         log.info(
             f"IOController.open : Ouverture du fichier {filename}, fileExists={fileExists}, breakLock={breakLock}, lock={lock}"
         )
+        self.cancel_pending_open()
         if self.__taskFile.needSave():
             log.info(
                 f"IOController.open : Le fichier de tâche {self.__taskFile} a besoin d'être sauvegardé."
@@ -679,6 +693,7 @@ class IOController(object):
             - Enfin, la dernière ligne retourne "True" pour indiquer que
               la tâche a été fermée avec succès.
         """
+        self.cancel_pending_open()
         if self.__taskFile.needSave():
             if force:
                 # No user interaction, since we're forced to Close right Now.
@@ -1139,6 +1154,11 @@ class IOController(object):
         Si le fichier à écraser est utilisé pour l'import ou l'export automatique,
         les fichiers correspondants sont supprimés s'ils existent.
         """
+        saver = getattr(self, "_autosaver", None)
+        with saver.paused() if saver is not None else nullcontext():
+            return self._ask_save_changes()
+
+    def _ask_save_changes(self):
         result = messagebox.askyesnocancel(
             title,
             _("A file named %s already exists.\nDo you want to replace it?")
@@ -1329,7 +1349,7 @@ class IOController(object):
             #     # Il faut attendre la validation du dialogue de restauration
             #     # avant de récupérer le nom du fichier restauré.
             if dlg.showModal() == "OK" and dlg.restoredFilename():
-                self.__parent_window.after(10, self.open, dlg.restoredFilename())
+                self._open_later(dlg.restoredFilename())
 
     def __updateDefaultPath(self, filename):
         """

@@ -476,7 +476,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info("MainWindow.setShutdownInProgress : Arrêt de l'application en cours :")
         self.__shutdown = True
 
-    def onClose(self, explicit_quit=False, event=None):
+    def onClose(self, explicit_quit=False, event=None, *, force=False):
         """Ferme après validation. Seule la croix peut réduire la fenêtre."""
         if self._closing:
             return False
@@ -488,11 +488,11 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             if not self.closeEditors():
                 return False
             if self._quit_application is None:
-                if not self.iocontroller.close(force=False):
+                if not self.iocontroller.close(force=force):
                     return False
                 self.saveSettings()
                 self.settings.save()
-            elif not self._quit_application(force=False):
+            elif not self._quit_application(force=force):
                 return False
             self.parent.destroy()
             return True

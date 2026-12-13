@@ -41,6 +41,10 @@ class AutoImporterExporter(object):  # nouvelle classe
         pub.subscribe(self.onTaskFileAboutToBeSaved, "taskfile.aboutToSave")
         pub.subscribe(self.onTaskFileJustRead, "taskfile.justRead")
 
+    def stop(self):
+        pub.unsubscribe(self.onTaskFileAboutToBeSaved, "taskfile.aboutToSave")
+        pub.unsubscribe(self.onTaskFileJustRead, "taskfile.justRead")
+
     def onTaskFileJustRead(self, taskFile):
         """ After a task file has been read and if auto import is on,
             import it. """
@@ -78,4 +82,6 @@ class AutoImporterExporter(object):  # nouvelle classe
 
     @staticmethod
     def todoTxtFilename(taskFile):
-        return taskFile.filename()[: -len("tsk")] + "txt"
+        path = taskFile.filename()
+        stem, suffix = os.path.splitext(path)
+        return (stem if suffix.lower() == ".tsk" else path) + ".txt"

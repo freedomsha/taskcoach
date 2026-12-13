@@ -967,13 +967,10 @@ class Settings(CachingConfigParser):
             if not os.path.exists(path):
                 # os.mkdir(path)
                 os.makedirs(path, exist_ok=True)
-            # tmpFile = file(self.filename() + ".tmp", "w")
-            tmpFile = file(self.filename() + ".tmp", "w", encoding="utf-8")
-            self.write(tmpFile)
-            tmpFile.close()
-            if os.path.exists(self.filename()):
-                os.remove(self.filename())
-            os.rename(self.filename() + ".tmp", self.filename())
+            temporary = self.filename() + ".tmp"
+            with file(temporary, "w", encoding="utf-8") as stream:
+                self.write(stream)
+            os.replace(temporary, self.filename())
         except Exception as message:  # pylint: disable=W0703
             if self.gui_used == "wx" and self.wx:
                 self.wx.MessageBox(

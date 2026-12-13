@@ -68,7 +68,7 @@ class SplashScreen:
         self.root.withdraw()  # Hide the main window
 
         # Créer une fenêtre Toplevel pour l'écran Splash
-        self.splash = tk.Toplevel()
+        self.splash = tk.Toplevel(root)
         self.splash.overrideredirect(True)  # Remove window decorations
 
         # # Création de l'image de splash screen
@@ -113,7 +113,7 @@ class SplashScreen:
         self.splash.geometry(f'{width}x{height}+{x}+{y}')
 
         # Fermez l'écran splash après 4000 millisecondes (4 seconds)
-        self.splash.after(4000, self.close_splash)
+        self._timer = self.splash.after(4000, self.close_splash)
 
     # def destroy(self):
     #     """Destruction correcte de la fenêtre (correction de la casse)"""
@@ -121,8 +121,14 @@ class SplashScreen:
 
     def close_splash(self):
         """Méthode interne pour fermer le splash screen."""
-        self.splash.destroy()
-        self.root.deiconify()  # Afficher à nouveau la fenêtre principale
+        if self.splash is None:
+            return
+        window, self.splash = self.splash, None
+        if window.winfo_exists():
+            window.after_cancel(self._timer)
+            window.destroy()
+        if self.root.state() == "withdrawn":
+            self.root.deiconify()
 
 # # Example usage
 # if __name__ == "__main__":

@@ -5267,7 +5267,8 @@ class CheckForUpdate(settings_uicommandtk.SettingsCommand):
         Args :
             event : L'événement déclenchant la commande.
         """
-        meta.VersionChecker(self.settings, verbose=True).start()
+        root = _tk_parent(self.mainWindow())._root()
+        return root._taskcoach_application.check_version(verbose=True)
 
 
 class URLCommand(base_uicommandtk.UICommand):

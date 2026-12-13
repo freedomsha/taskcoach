@@ -96,6 +96,17 @@ class ScheduledMethod(object):
             self.__func(obj, *args, **kwargs)
 
 
+class _TkCall:
+    """Adaptateur annulable pour la boucle Tk existante."""
+
+    def __init__(self, root, milliseconds, callback):
+        self.root = root
+        self.handle = root.after(milliseconds, callback)
+
+    def cancel(self):
+        self.root.after_cancel(self.handle)
+
+
 class TwistedScheduler(object):
     """
     Une classe pour planifier des tâches à une date/heure spécifiée. Contrairement à apscheduler, this
@@ -106,6 +117,17 @@ class TwistedScheduler(object):
         self.__jobs = []
         self.__nextCall = None
         self.__firing = False
+        self._tk_root = None
+        self._active = None
+
+    def use_tk(self, root):
+        """Reprogramme les éventuels travaux en attente dans Tk."""
+        if self.__nextCall is not None:
+            self.__nextCall.cancel()
+            self.__nextCall = None
+        self._tk_root = root
+        if not self.__firing:
+            self.__fire()
 
     def __schedule(self, job, dateTime, interval):
         if self.__nextCall is not None:
@@ -143,6 +165,8 @@ class TwistedScheduler(object):
 
         :param theJob: La tâche à annuler.
         """
+        if self._active is not None and self._active == theJob:
+            self._active = None
         for idx, (ts, job, interval) in enumerate(self.__jobs):
             if job == theJob:
                 del self.__jobs[idx]
@@ -159,6 +183,8 @@ class TwistedScheduler(object):
             self.__nextCall.cancel()
             self.__nextCall = None
         self.__jobs = []
+        self._active = None
+        self._tk_root = None
 
     def jobs(self):
         return [job for ts, job, interval in self.__jobs]
@@ -168,14 +194,20 @@ class TwistedScheduler(object):
         try:
             while self.__jobs and self.__jobs[0][0] <= dateandtime.Now():
                 ts, job, interval = self.__jobs.pop(0)
+                self._active = job
                 try:
                     job()
                 except Exception:  # not finally
                     # Hum.
                     import traceback
                     traceback.print_exc()
-                if interval is not None:
-                    self.__schedule(job, ts + interval, interval)
+                if interval is not None and self._active is job:
+                    next_time = ts + interval
+                    now = dateandtime.Now()
+                    if next_time <= now:
+                        next_time = now + interval
+                    self.__schedule(job, next_time, interval)
+                self._active = None
         finally:
             self.__firing = False
             if self.__jobs and self.__nextCall is None:
@@ -184,8 +216,11 @@ class TwistedScheduler(object):
                 nextDuration = round((dt.microseconds + (dt.seconds + dt.days * 24 * 3600) * 10**6) / 10**3)
                 nextDuration = max(nextDuration, 1)
                 nextDuration = min(nextDuration, 2**31 - 1)
-                from twisted.internet import reactor
-                self.__nextCall = reactor.callLater(1.0 * nextDuration // 1000, self.__callback)
+                if self._tk_root is not None:
+                    self.__nextCall = _TkCall(self._tk_root, nextDuration, self.__callback)
+                else:
+                    from twisted.internet import reactor
+                    self.__nextCall = reactor.callLater(nextDuration / 1000, self.__callback)
 
     def __callback(self):
         self.__nextCall = None
@@ -197,6 +232,9 @@ class Scheduler(object, metaclass=patterns.Singleton):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.__scheduler = TwistedScheduler()
+
+    def use_tk(self, root):
+        self.__scheduler.use_tk(root)
 
     def shutdown(self):
         self.__scheduler.shutdown()
@@ -224,6 +262,8 @@ class Scheduler(object, metaclass=patterns.Singleton):
         :return: Un objet `ScheduledMethod` représentant la tâche planifiée.
         """
         job = ScheduledMethod(function)
+        if days * 86400 + minutes * 60 + seconds <= 0:
+            raise ValueError("L'intervalle doit être strictement positif")
         if not self.__scheduler.isScheduled(job):
             startDate = dateandtime.Now().endOfDay() if days > 0 else None
             self.__scheduler.scheduleInterval(job, timedelta.TimeDelta(days=days, minutes=minutes, seconds=seconds),
