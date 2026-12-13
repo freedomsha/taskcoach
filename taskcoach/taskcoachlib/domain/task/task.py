@@ -3061,9 +3061,6 @@ class Task(
                              (si recursive est True),
                              sinon inclure les prérequis des enfants.
         """
-        log.debug(
-            f"Task.prerequisites called with recursive={recursive}, upwards={upwards} for task={self}"
-        )
         prerequisites = set(self.__prerequisites)
         if recursive and upwards and self.parent() is not None:
             prerequisites |= self.parent().prerequisites(
@@ -3072,9 +3069,8 @@ class Task(
         elif recursive and not upwards:
             for child in self.children(recursive=True):
                 prerequisites |= child.prerequisites()
-        log.debug(
-            f"Task.prerequisites returning prerequisites={prerequisites} for task={self} !"
-        )
+        log.debug("Task.prerequisites recursive=%s upwards=%s count=%d",
+                  recursive, upwards, len(prerequisites))
         return prerequisites
 
     def setPrerequisites(self, prerequisites):

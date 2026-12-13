@@ -420,7 +420,7 @@ class ViewerContainer(ttk.LabelFrame):
         # C'est factorytk.py qui s'occupe de l'affichage des visionneuses !
         # log.info(f"ViewerContainer.addViewer : Ajout du visualiseur {viewer_class.__name__}.")
         # log.info(f"ViewerContainer.addViewer : Ajout du visualiseur {viewer.__name__}.")
-        log.warning(
+        log.debug(
             f"ViewerContainer.addViewer : Ajout du visualiseur {viewer.title()}."
         )
 
@@ -535,14 +535,14 @@ class ViewerContainer(ttk.LabelFrame):
         #     self.activateViewer(viewer)
         if self._active_viewer is None:
             self.activateViewer(viewer)
-        log.warning(
+        log.debug(
             # f"ViewerContainer.addViewer : Le visualiseur {viewer.title()} a été ajouté au conteneur. Total = {self.viewer_count} visionneuses."
             f"ViewerContainer.addViewer : Le visualiseur {viewer.title()} a été ajouté au conteneur. Total = {self.__len__()} visionneuses."
         )
 
     def removeViewer(self, viewer):
         """Retire un visualiseur du conteneur."""
-        log.warning(
+        log.debug(
             f"ViewerContainer.removeViewer : retire le visualiseur {viewer} de {self.viewers}."
         )
         if viewer not in self.viewers:

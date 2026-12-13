@@ -53,173 +53,69 @@ from datetime import datetime
 log = logging.getLogger(__name__)
 
 
-def namer(name):
-    """
-    Nommer le fichier de log.
+def configure_logging():
+    """Configure les sorties du lanceur sans supprimer les handlers externes."""
+    root = logging.getLogger()
+    for handler in root.handlers[:]:
+        if getattr(handler, "_taskcoach_owned", False):
+            root.removeHandler(handler)
+            handler.close()
+    requested = os.getenv("TASKCOACH_LOG_LEVEL", "INFO").strip().upper()
+    levels = {name: logging.getLevelName(name)
+              for name in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")}
+    level = levels.get(requested, logging.INFO)
+    root.setLevel(level)
+    for name in ("PIL", "taskcoachlib.domain", "taskcoachlib.widgetstk.autowidthtk"):
+        logging.getLogger(name).setLevel(max(level, logging.WARNING))
+    modules = os.getenv("TASKCOACH_DEBUG", "")
+    for name in map(str.strip, modules.split(",")):
+        if name.startswith("taskcoachlib."):
+            logging.getLogger(name).setLevel(logging.DEBUG)
+    formatter = logging.Formatter(
+        "%(asctime)s [%(levelname)s] [%(threadName)s] %(name)s:%(lineno)d %(message)s"
+    )
 
-    Args:
-        name: Nom de base du fichier.
+    def attach(handler, threshold):
+        handler._taskcoach_owned = True
+        handler.setLevel(threshold)
+        handler.setFormatter(formatter)
+        root.addHandler(handler)
 
-    Returns:
-        Le nom du fichier de log.
-    """
-    # return "/log/" + name + ".txt"
-    return name + ".log"
-    # Avec la date et l'heure :
-    # return name + "_" + datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".txt"
-    # return name + "_" + datetime.now().strftime("%Y-%m-%d_%H-%M") + ".txt"
+    if sys.stderr is not None:
+        attach(logging.StreamHandler(), max(level, logging.WARNING))
+    directory = os.getenv("TASKCOACH_LOG_DIR") or "."
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
+    try:
+        os.makedirs(directory, exist_ok=True)
+        output = logging.handlers.RotatingFileHandler(
+            filename, maxBytes=1048576, backupCount=5, encoding="utf-8",
+            errors="backslashreplace",
+        )
+    except OSError:
+        log.warning("Journal inaccessible dans %s, sortie console uniquement", directory,
+                    exc_info=True)
+    else:
+        attach(output, logging.DEBUG if modules.strip() else level)
+    if requested not in levels:
+        log.warning("TASKCOACH_LOG_LEVEL invalide, niveau INFO utilisé")
+    log.info("Démarrage Task Coach | Python %s | PID %d | niveau %s",
+             sys.version.split()[0], os.getpid(), logging.getLevelName(level))
 
 
-def rotator(source, dest):
-    """
-    Ouvre et enregistre les fichiers avec un système de rotation.
+def install_tk_logging(root):
+    """Conserve le traitement Tk existant et copie la trace dans le journal."""
+    previous = root.report_callback_exception
 
-    Args:
-        source: Fichier source.
-        dest: Fichier de destination.
+    def report(kind, value, traceback):
+        log.error("Exception dans un rappel Tk", exc_info=(kind, value, traceback))
+        previous(kind, value, traceback)
 
-    """
-    with open(source, "rb") as f_in:
-        with open(dest, "wb") as f_out:
-            f_out.write(f_in.read())
-    os.remove(source)
+    root.report_callback_exception = report
 
 
-# --- Ajout pour supprimer les logs DEBUG de Pillow (PIL) ---
-logging.getLogger("PIL").setLevel(logging.WARNING)
-# --------------------------------------------------------
-# Il reste à utiliser cet enregistreur pour effectuer toute journalisation nécessaire.
-# Les messages enregistrés vers l’enregistreur d’images au niveau du module
-# seront transmis aux gestionnaires d’enregistreurs dans les modules de niveau supérieur,
-# jusqu’à l’enregistreur d’événements de niveau supérieur
-# connu sous le nom d’enregistreur racine (ici);
-# Cette approche est connue sous le nom de journalisation hiérarchique.
-
-# La bibliothèque de journalisation adopte une approche modulaire et
-# offre différentes catégories de composants : loggers, handlers, filters et formatters.
-#
-#     Les enregistreurs (loggers en anglais)
-#       exposent l'interface que le code de l'application utilise directement.
-#
-#     Les gestionnaires (handlers)
-#       envoient les entrées de journal (créés par les loggers)
-#       vers les destinations voulues.
-#
-#     Les filtres (filters)
-#       fournissent un moyen de choisir finement quelles entrées de journal
-#       doivent être sorties.
-#
-#     Les formateurs (formatters)
-#       spécifient la structure de l'entrée de journal dans la sortie finale.
-
-# TODO : Faire un tri selon les dossiers name importants (application, changes, command,
-#  config, domain, filesystem, gui, help, i18n, iphone, mailer, meta, notify, patterns,
-#  persistence, powermgt, speak, syncml, thirdparty, tools, widgets, workaround)
-# Observateurs et événements fréquents
-logging.getLogger("taskcoachlib.patterns.observer").setLevel(logging.INFO)
-# logging.getLogger("__main__").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.application").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.base.owner").setLevel(logging.INFO)
-# Réduire les lectures répétées des attributs
-logging.getLogger("taskcoachlib.domain.base.attribute").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.base.filter").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.base.object").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.domain.effort.effort").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.task.task").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.domain.category.category").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.note.note").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.filesystem").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.filesystem.fs_poller").setLevel(
-    logging.WARNING
-)
-logging.getLogger("taskcoachlib.config.settings").setLevel(logging.WARNING)
-# logging.getLogger("taskcoachlib.application.application").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.application.tkapplication").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.persistence.taskfile").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.persistence.xml.reader").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.persistence.xml.writer").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.gui.mainwindow").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.gui.menu").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.gui.uicommand.settings_uicommand").setLevel(
-    logging.DEBUG
-)
-logging.getLogger("taskcoachlib.gui.toolbar").setLevel(logging.INFO)
-
-# # Réduire les logs très fréquents de l'interface Tkinter
-# logging.getLogger("taskcoachlib.guitk").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.guitk.mainwindowtk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.menutk").setLevel(
-    logging.INFO
-)  # en cours->debug !
-logging.getLogger("taskcoachlib.guitk.viewer.containertk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.factorytk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.basetk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.mixintk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.tasktk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.efforttk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.viewer.categorytk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.toolbarttk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.changes.monitor").setLevel(logging.INFO)
-
-# Décorateurs
-logging.getLogger("taskcoachlib.domain.task.sorter").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.base.sorter").setLevel(logging.INFO)
-
-# composites et categorisables
-logging.getLogger("taskcoachlib.patterns.composite").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.categorizable.categorizablecontainer").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.categorizable.categorizable").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.domain.base.object").setLevel(logging.INFO)
-
-# les commandes
-logging.getLogger("taskcoachlib.guitk.uicommand.settings_uicommandtk").setLevel(
-    logging.DEBUG
-)
-logging.getLogger("taskcoachlib.guitk.uicommand.uicommandtk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.uicommand.uicommandcontainertk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.guitk.uicommand.base_uicommandtk").setLevel(logging.DEBUG)
-
-# WIDGETS
-# logging.getLogger("taskcoachlib.widgets.treectrl").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.widgets.itemctrl").setLevel(logging.INFO)
-# logging.getLogger("taskcoachlib.widgets.autowidth").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.widgets.tooltip").setLevel(logging.INFO)
-# WIDGETS TK
-logging.getLogger("taskcoachlib.widgetstk.autowidthtk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.widgetstk.draganddroptk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.widgetstk.treectrltk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.widgetstk.listctrltk").setLevel(logging.DEBUG)
-logging.getLogger("taskcoachlib.widgetstk.itemctrltk").setLevel(logging.DEBUG)
-
-#
-logging.getLogger("taskcoachlib.persistence.templatelist").setLevel(logging.INFO)
-
-# Power management et signals
-logging.getLogger("taskcoachlib.powermgt.idletk").setLevel(logging.INFO)
-logging.getLogger("taskcoachlib.guitk.idlecontrollertk").setLevel(logging.INFO)
-
-filename_dated = "taskcoach_" + datetime.now().strftime("%Y%m%d%H%M") + ".log"
-rh = logging.handlers.RotatingFileHandler(
-    # "taskcoach.log", maxBytes=1024000, backupCount=50
-    filename_dated,
-    maxBytes=1048576,
-    backupCount=50,
-)
-rh.rotator = rotator
-rh.namer = namer
-
-logging.basicConfig(
-    level=logging.DEBUG,  # DEBUG, Tu peux passer à INFO ou WARNING en production
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        # logging.FileHandler("taskcoach.log", mode='w', encoding='utf-8'),
-        # logging.handlers.RotatingFileHandler(
-        #     "taskcoach.log", mode="w", encoding="utf-8"
-        # ),
-        rh,
-        logging.StreamHandler(),  # Affiche aussi dans la console
-    ],
-)
+if __name__ == "__main__":
+    configure_logging()
 
 # autour d'un bug dans Ubuntu 10.10
 # Fixe une variable d'environnement
@@ -232,12 +128,6 @@ os.environ["XLIB_SKIP_ARGB_VISUALS"] = "1"
 #     from mx import DateTime  # Essayer d'importer la Class DateTime,
 # except ImportError:
 #     pass  # si erreur ne rien faire
-log.info("****************************************************************")
-log.info(
-    "*               D\u00e9marrage de Task Coach                          *"
-)
-log.info("****************************************************************")
-
 if not hasattr(sys, "frozen"):
     # ces vérifications sont seulement nécessaires dans un environnement non-frozen,
     # i.e. nous passons ces vérifications quand il tourne depuis une application py2exe.fied
@@ -359,12 +249,6 @@ def start():
     # options = vars(options)
     # print(vars(options), args)
     # print(f"taskcoach.py: options:{vars(options)} args:{args}")
-    log.info(
-        "start : Arguments analys\u00e9s : options=%s, args=%s",
-        vars(options),
-        args,
-    )
-
     # Définir le GUI global (pour tous les modules) AVANT tout import d'application
     from taskcoachlib.config.arguments import set_gui
 
@@ -405,6 +289,7 @@ def start():
         # Lancement de l'initialisation de l'application version tkinter:
         log.debug("start : Lancement de la version tkinter.")
         app = application.tkapplication.TkinterApplication(options, args)
+        install_tk_logging(app.root)
         # print("taskcoach.py: options.profile:", options.profile)  # is False !
     log.debug("Option --profile active : %s", options.profile)
     # Lancement de l'application :
@@ -444,4 +329,10 @@ if __name__ == "__main__":
     log.info(
         "Lancement du programme Task Coach via taskcoach.py et les arguments d'ArgumentParser."
     )
-    start()
+    try:
+        start()
+    except Exception:
+        log.exception("Arrêt inattendu de Task Coach")
+        raise
+    else:
+        log.info("Fin de Task Coach")

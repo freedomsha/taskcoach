@@ -574,7 +574,7 @@ class IconProvider(object, metaclass=patterns.Singleton):
             return self._getIconForSize(embedded_image, desired_size)
 
         # 3. Échec : journaliser l'avertissement et retourner None.
-        logging.warning("Image non trouvée dans le catalogue pour l'ID: %s et la taille: %s (Clé de recherche: %s)",
+        log.warning("IconProvider.getIcon : Image non trouvée dans le catalogue pour l'ID: %s et la taille: %s (Clé de recherche: %s)",
                         iconTitle, desired_size, catalog_key)
         return None
 

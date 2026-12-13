@@ -230,7 +230,7 @@ class Settings(CachingConfigParser):
             **kwargs : arguments de mots clés supplémentaires.
         """
         # --- LOG 1 : À l'entrée de __init__ de Page ---
-        log.warning(f"--- Settings.__init__ : Début ---")
+        log.debug(f"--- Settings.__init__ : Début ---")
         log.info(f"  load: {load} -> Charger les paramètres à partir du fichier.")
         log.info(f"  iniFile (reçu par Settings): {iniFile}")
         log.info(f"  gui_used: {gui_used}")
@@ -300,7 +300,7 @@ class Settings(CachingConfigParser):
             self.onSettingsFileLocationChanged,
             "settings.file.saveinifileinprogramdir",
         )  # Envoie un message de notification à onSettingsFileLocationChanged
-        log.warning("Settings.__init__ terminé avec succès !")
+        log.debug("Settings.__init__ terminé avec succès !")
 
     def acquire_ini_lock(self):
         """Acquire lock on ini file to prevent multiple instances from
@@ -369,7 +369,7 @@ class Settings(CachingConfigParser):
         """
         Initialisez les paramètres avec les valeurs par défaut.
         """
-        log.warning(
+        log.debug(
             "Settings.initializeWithDefaults : Initialisation des paramètres avec les valeurs par défaut."
         )
         for section in self.sections():
@@ -717,7 +717,7 @@ class Settings(CachingConfigParser):
         if value != currentValue:
             super().set(section, option, value)
             # patterns.Event("%s.%s" % (section, option), self, value).send()
-            log.warning(f"Settings.set : patterns.Event pour {section}.{option} et self={self}, value={value}.")
+            log.debug("Notification de paramètre %s.%s", section, option)
             patterns.Event(f"{section}.{option}", self, value).send()
             return True
         else:

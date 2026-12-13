@@ -192,7 +192,7 @@ class addViewers:
             task_file: Fichier des tâches.
             settings: Paramètres de l'application.
         """
-        log.warning(
+        log.debug(
             f"addViewers.__init__ : Ajoute des visualiseurs dans le viewer_container={viewer_container} avec task_file={task_file} et settings={settings}."
         )
         self.__viewer_container = viewer_container  # Conteneur de visualiseurs
