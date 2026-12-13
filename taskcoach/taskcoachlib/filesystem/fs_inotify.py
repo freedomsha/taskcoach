@@ -73,9 +73,14 @@ class FilesystemNotifier(base.NotifierBase):
         """
         Arrête le notificateur de lire les événements du système de fichiers.
         """
-        if self.notifier is not None:
-            self.notifier.stopReading()
+        if getattr(self, "notifier", None) is not None:
+            # La boucle Tk peut fonctionner sans réacteur Twisted actif.
+            from twisted.internet.error import ConnectionDone
+            from twisted.python.failure import Failure
+            if not self.notifier.disconnected:
+                self.notifier.connectionLost(Failure(ConnectionDone()))
             self.notifier = None
+        self._unregister_exit()
 
     def __notify(self, handle, filepath, mask):
         """

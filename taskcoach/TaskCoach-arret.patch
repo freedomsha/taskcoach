@@ -1,0 +1,869 @@
+diff --git a/taskcoach/taskcoachlib/application/tkapplication.py b/taskcoach/taskcoachlib/application/tkapplication.py
+index 00bd611..5edbc90 100644
+--- a/taskcoach/taskcoachlib/application/tkapplication.py
++++ b/taskcoach/taskcoachlib/application/tkapplication.py
+@@ -150,6 +150,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+ 
+         self.taskFile = persistence.LockedTaskFile(poll=not settings.getboolean("file", "nopoll"))
+         self._release(self.taskFile.stop)
++        self.taskFile.setNotificationQueue(self._events)
+         self._autosaver = persistence.AutoSaver(settings, self.root)
+         self._release(self._autosaver.stop)
+         self._backup = persistence.AutoBackup(settings)
+@@ -391,7 +392,11 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+             _cleanup(self.root.after_cancel, handle)
+         self._pending.clear()
+         self._resources.close()
+-        log.info("Nettoyage terminé | durée de session %.2f s",
++        remaining = [t.name for t in threading.enumerate()
++                     if t.name.startswith("TaskCoach-") and t.is_alive()]
++        if remaining:
++            log.warning("Threads Task Coach encore actifs : %s", remaining)
++        log.info("Fin du nettoyage | durée de session %.2f s",
+                  time.perf_counter() - self._started_at)
+         if getattr(self.root, "_taskcoach_application", None) is self:
+             del self.root._taskcoach_application
+diff --git a/taskcoach/taskcoachlib/filesystem/base.py b/taskcoach/taskcoachlib/filesystem/base.py
+index b5e393a..9e1bf55 100644
+--- a/taskcoach/taskcoachlib/filesystem/base.py
++++ b/taskcoach/taskcoachlib/filesystem/base.py
+@@ -45,6 +45,10 @@ class NotifierBase(object):
+         # Enregistrer __stopWhenExit comme fonction à exécuter lors d'un arrêt normal du programme.
+         atexit.register(self.__stopWhenExit)
+ 
++    def _unregister_exit(self):
++        """Libère la référence forte du filet de sécurité de Python."""
++        atexit.unregister(self.__stopWhenExit)
++
+     def __stopWhenExit(self):
+         """
+         Enregistrez __stopWhenExit comme fonction à exécuter lors d'un arrêt normal du programme.
+diff --git a/taskcoach/taskcoachlib/filesystem/fs_inotify.py b/taskcoach/taskcoachlib/filesystem/fs_inotify.py
+index 3432dfc..8447232 100644
+--- a/taskcoach/taskcoachlib/filesystem/fs_inotify.py
++++ b/taskcoach/taskcoachlib/filesystem/fs_inotify.py
+@@ -73,9 +73,14 @@ class FilesystemNotifier(base.NotifierBase):
+         """
+         Arrête le notificateur de lire les événements du système de fichiers.
+         """
+-        if self.notifier is not None:
+-            self.notifier.stopReading()
++        if getattr(self, "notifier", None) is not None:
++            # La boucle Tk peut fonctionner sans réacteur Twisted actif.
++            from twisted.internet.error import ConnectionDone
++            from twisted.python.failure import Failure
++            if not self.notifier.disconnected:
++                self.notifier.connectionLost(Failure(ConnectionDone()))
+             self.notifier = None
++        self._unregister_exit()
+ 
+     def __notify(self, handle, filepath, mask):
+         """
+diff --git a/taskcoach/taskcoachlib/filesystem/fs_poller.py b/taskcoach/taskcoachlib/filesystem/fs_poller.py
+index edc0bf6..d695560 100644
+--- a/taskcoach/taskcoachlib/filesystem/fs_poller.py
++++ b/taskcoach/taskcoachlib/filesystem/fs_poller.py
+@@ -15,241 +15,94 @@ GNU General Public License for more details.
+ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+-Sous-classe conçue pour surveiller les modifications des fichiers système de manière asynchrone
+-    grâce à l'utilisation des threads.
+-
+-    Voici un résumé des fonctionnalités de cette classe :
+-
+-    Elle hérite de la classe NotifierBase et est également un sous-classe de threading.Thread,
+-    ce qui lui permet de fonctionner comme un thread
+-    tout en bénéficiant des fonctionnalités de base fournies par NotifierBase.
+-
+-    Elle utilise un verrou (threading.RLock) pour protéger les opérations sur les attributs partagés.
+-
+-    Elle utilise un événement (threading.Event) pour signaler à la boucle de surveillance quand s'arrêter.
+-
+-    La méthode run() est exécutée en boucle tant que la propriété cancelled est à False.
+-    À chaque itération, elle vérifie si le fichier surveillé a été modifié depuis la dernière vérification
+-    et déclenche la méthode onFileChanged() en conséquence.
+-
+-    La méthode stop() est utilisée pour arrêter le thread. Elle définie la propriété cancelled à True,
+-    déclenche l'événement pour signaler à la boucle de s'arrêter, puis attend que le thread se termine avec self.join().
+-
+-    La méthode saved() est utilisée pour mettre à jour le timestamp (self.stamp)
+-    lorsqu'un fichier surveillé est sauvegardé.
+-
+-    La méthode onFileChanged() est destinée à être surchargée dans les sous-classes
+-    pour gérer les événements de modification de fichier.
++Surveillance périodique des modifications externes.
+ """
+-
+ import logging
+ import os
+-import time
+ import threading
+ 
+-# from . import base
+ from taskcoachlib.filesystem import base
+ 
+ log = logging.getLogger(__name__)
+ 
+ 
+ class FilesystemPollerNotifier(base.NotifierBase, threading.Thread):
+-    """
+-    Classe Notifier qui interroge le système de fichiers pour les modifications.
+-
+-    Cette classe étend la classe de base `NotifierBase`
+-    et utilise le threading pour vérifier périodiquement
+-    si le fichier associé a été modifié.
+-    Si une modification est détectée,
+-    la méthode `onFileChanged`est appelée.
+-
+-
+-    Attributs : (de base.NotifierBase)
+-        _filename (str) : Le nom de fichier associé au notificateur.
+-        _path (str) : Le chemin du fichier.
+-        _name (str) : Le nom du fichier.
+-        stamp (float) : L'horodatage de modification du fichier.
+-
+-    Attributs : (de threading.Thread)
+-        name (str) : Le nom du thread.
+-        ident (int) : L'identifiant du thread.
+-        daemon (bool) : Indicateur pour lancer le démon.
+-
+-    Nouveaux Attributs :
+-        lock (threading.RLock) : Un verrou réentrant pour la sécurité des threads.
+-        cancelled (bool) : Indicateur indiquant si le notificateur a été annulé.
+-        evt (threading.Event) : Un événement utilisé pour la synchronisation.
+-        join_called (bool) : Un indicateur pour éviter les appels multiples à self.join().
+-
+-    Méthodes : (de base.NotifierBase)
+-        __stopWhenExit() : Enregistrer __stopWhenExit comme fonction à exécuter lors d'un arrêt normal du programme.
+-        stop() : (à surcharger) Arrêtez le notificateur.
+-        _check(filename) : Vérifiez si le fichier a été modifié.
+-        setFilename(filename) : (surchargé) Définissez le nom de fichier associé au notificateur.
+-        saved() : (surcharge) Mettez à jour l'horodatage de modification en fonction du fichier.
+-
+-    Méthodes : (de threading.Thread)
+-        active_count() : Récupérez le nombre de threads actifs.
+-        current_thread() : Récupérez le thread courant.
+-        get_ident() : Récupérez l'identifiant du thread.
+-        enumerate() : Récupérez une liste de tous les threads actifs.
+-        main_thread() : Récupérez le thread principal.
+-        settrace(func) : Définissez la trace du thread.
+-        setprofile(func) : Définissez le profil du thread.
+-        stack_size(size) : Définissez la taille de pile du thread.
+-        getName() : Récupérez le nom du thread.
+-        setName(name) : Définissez le nom du thread. Déprécié, changer juste name.
+-        set_name(name) : Définissez le nom du thread.
+-        start() : Démarrez le thread.
+-        run() : (surcharge) Exécutez le thread de notification.
+-        join() : Attendez que le thread se termine.
+-        native_id : Récupérez l'identifiant du thread.
+-        is_alive() : Vérifiez si le thread est en cours d'exécution.
+-        stop() : (surcharge) Arrêtez le notificateur.
+-
+-    Nouvelles Méthodes :
+-        __init__() : Initialisez le Notifier qui interroge le système de fichiers pour les modifications.
+-        onFileChanged() : (à surcharger) Gérer l'événement de modification de fichier.
+-
+-    """
+-
+-    # la méthode stop() dans la classe FilesystemPollerNotifier est conçue
+-    # pour arrêter le thread en définissant self.cancelled sur True,
+-    # puis en appelant self.join() pour attendre que le thread se termine.
+-    # Cependant, le problème semble survenir lorsque self.join() est appelé.
+-    # pour résoudre ce problème :
+-    #
+-    #     Utilisez un verrou pour éviter que stop() soit appelé pendant que le thread est déjà en cours d'arrêt.
+-    #     Vous pouvez utiliser un verrou pour empêcher que plusieurs appels à stop() ne se produisent simultanément.
+-    #
+-    #     Assurez-vous que self.join() est appelé après que self.cancelled a été défini sur True.
+-    #     Vous pouvez vérifier si self.cancelled est True avant d'appeler self.join().
+-    # Cela devrait aider à éviter les problèmes de verrouillage et de récursion lorsque vous appelez stop().
+-    # Il semble que le problème persiste malgré les modifications apportées.
+-    # L'erreur indique toujours un problème de récursion
+-    # lors de l'appel de self.join() dans la méthode stop() de la classe FilesystemPollerNotifier.
+-    #
+-    # Une possibilité est que la méthode stop() est appelée à plusieurs reprises,
+-    # ce qui entraîne une boucle de récursion infinie lors de l'appel de self.join().
+-    # Pour résoudre cela, vous pouvez ajouter une vérification pour
+-    # s'assurer que self.join() n'est appelé qu'une seule fois, même si stop() est appelé plusieurs fois.
++    """Un seul thread par surveillant, avec arrêt explicite et secours atexit."""
++
++    interval = 10
++    stop_timeout = 2
+ 
+     def __init__(self):
+-        log.debug(
+-            "FilesystemPollerNotifier.__init__ : initialisation du Notifier qui interroge le système de fichiers pour les modifications."
+-        )
+         super().__init__()
+-
+-        # Un verrou réentrant pour la sécurité des threads :
+         self.lock = threading.RLock()
+-        # Indicateur indiquant si le notificateur a été annulé :
+-        self.cancelled = False
+-        # Un événement utilisé pour la synchronisation :
++        self._stop_lock = threading.Lock()
++        self._generation = 0
++        self.cancelled = self.join_called = False
+         self.evt = threading.Event()
+-        # Indicateur indiquant si le thread a terminé :
+-        self.join_called = False
+-        # self.setDaemon(True)  # This method is deprecated, setDaemon() is deprecated, set the daemon attribute instead
+-        self.daemon = True  # du coup, j'ajoute ceci.
+-        # Démarrage du threading.Thread pour démarrer le thread de notification :
+-        self.start()
+-        log.debug("FilesystemPollerNotifier.__init__ terminé !")
++        self.daemon = True
++        self.name = f"TaskCoach-poller-{id(self):x}"
++        try:
++            self.start()
++        except BaseException:
++            self._unregister_exit()
++            raise
+ 
+     def setFilename(self, filename):
+-        """
+-        Définissez le nom de fichier associé au notificateur.
+-
+-        Args :
+-            filename (str) : Le nom de fichier à définir.
+-        """
+-        self.lock.acquire()
+-        # try:
+-        #     super().setFilename(filename)
+-        # finally:
+-        #     self.lock.release()
+-        # TODO: Essayer plutôt :
+         with self.lock:
++            self._generation += 1
+             super().setFilename(filename)
+-            self.lock.release()
+ 
+-    def run(self):
+-        """
+-        Exécutez le thread de notification.
++    def saved(self):
++        with self.lock:
++            self._generation += 1
++            super().saved()
+ 
+-        Cette méthode vérifie périodiquement si le fichier associé a été modifié.
+-        Si une modification est détectée, la méthode `onFileChanged` est appelée.
+-        """
+-        # log.info("FilesystemPollerNotifier.run vérifie périodiquement si le fichier a été modifié.")
++    def _check_once(self):
++        with self.lock:
++            path, generation = self._filename, self._generation
++        if not path:
++            return
++        try:
++            stamp = os.stat(path).st_mtime
++        except FileNotFoundError:
++            return
++        except OSError:
++            log.warning("Lecture de la date de modification impossible", exc_info=True)
++            return
++        with self.lock:
++            if generation != self._generation or self.evt.is_set():
++                return
++            if self.stamp is not None and stamp <= self.stamp:
++                return
++            self.stamp = stamp
++            # Le transport Tk dépose un message sans appeler Tcl sur ce thread.
++            self.onFileChanged()
++
++    def run(self):
+         try:
+-            while not self.cancelled:
+-                self.lock.acquire()
+-                with self.lock:  # sans try:
+-                    # try:
+-                    if self._filename and os.path.exists(self._filename):
+-                        log.info(f"Fichier : {self._filename}")
+-                        stamp = os.stat(self._filename).st_mtime
+-                        if stamp > self.stamp:
+-                            log.info("modifié.")
+-                            self.stamp = stamp
+-                            self.onFileChanged()
+-                    # finally:
+-                    self.lock.release()
+-
+-                self.evt.wait(10)
+-                # log.info("FilesystemPollerNotifier.run() terminé")
+-        except TypeError:
+-            log.error(
+-                "FileSystemPollerNotifier.run terminé avec une erreur de type",
+-                exc_info=True,
+-            )
+-            pass
++            while not self.evt.is_set():
++                try:
++                    self._check_once()
++                except Exception:
++                    log.exception("Erreur de surveillance de fichier")
++                self.evt.wait(self.interval)
++        finally:
++            self._unregister_exit()
+ 
+     def stop(self):
+-        """
+-        Arrêtez le notificateur.
+-
+-        Cette méthode annule le thread du notificateur.
+-        """
+-        log.info("FilesystemPollerNotifier.stop() appelée")
+-        # self.cancelled = True
+-        # self.evt.set()
+-        with self.lock:
+-            if not self.cancelled:
+-                self.cancelled = True
+-                self.evt.set()
+-        # self.join()
+-        if not self.join_called:
++        """Réveiller immédiatement, ne jamais attendre son propre thread."""
++        self.cancelled = True
++        self.evt.set()
++        if threading.current_thread() is self:
++            return
++        with self._stop_lock:
++            if self.join_called:
++                return
++            self.join(timeout=self.stop_timeout)
++            if self.is_alive():
++                raise TimeoutError(f"{self.name} encore actif après {self.stop_timeout} s")
+             self.join_called = True
+-            self.join()
+-        log.info("FilesystemPollerNotifier.stop() terminé !")
+-
+-    def saved(self):
+-        """
+-        Mettez à jour l'horodatage de modification en fonction du fichier.
+-
+-        Cette méthode doit être appelée une fois le fichier enregistré.
+-
+-        Note :
+-            Si le nom de fichier n'est pas défini ou si le fichier n'existe pas,
+-            l'horodatage est défini sur Aucun.
+-        """
+-        log.debug(
+-            "FilesystemPollerNotifier.saved appelée. Tente de mettre à jour l'horodatage de modification du fichier."
+-        )
+-        with self.lock:
+-            log.debug(
+-                "FilesystemPollerNotifier.saved utilise NotifierBase.saved pour mettre à jour l'horodatage de modification du fichier."
+-            )
+-            super().saved()
+-            log.debug("FilesystemPollerNotifier.saved terminé !")
+-        log.debug(
+-            "FilesystemPollerNotifier.saved doit s'être terminé en utilisant NotifierBase.saved sinon rien n'est fait!"
+-        )
++            log.info("Surveillance arrêtée | %s | actif=False", self.name)
+ 
+     def onFileChanged(self):
+-        """
+-        Gérer l'événement de modification de fichier.
+-
+-        Cette méthode doit être remplacée par les sous-classes pour effectuer des actions spécifiques
+-        lorsque le fichier associé est modifié.
+-        """
+         raise NotImplementedError
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index d2a1743..98c96a4 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -545,12 +545,14 @@ class IOController(object):
+             if not filename:
+                 return False  # User didn't enter a filename, cancel save
+         selectionFile = self._createSelectionFile(tasks, TaskFileClass)
+-        if self._saveSave(selectionFile, showerror, filename):
+-            return True
+-        else:
+-            return self.saveselection(
+-                tasks, showerror=showerror, TaskFileClass=TaskFileClass
+-            )
++        try:
++            if self._saveSave(selectionFile, showerror, filename):
++                return True
++        finally:
++            selectionFile.stop()
++        return self.saveselection(
++            tasks, showerror=showerror, TaskFileClass=TaskFileClass, fileExists=fileExists
++        )
+ 
+     def _createSelectionFile(self, tasks, TaskFileClass):
+         """
+@@ -578,16 +580,20 @@ class IOController(object):
+         """
+         selectionFile = TaskFileClass()
+         # Ajoute les tâches sélectionnées :
+-        selectionFile.tasks().extend(tasks)
+-        # Inclut les catégories utilisées par les tâches sélectionnées :
+-        allCategories = set()
+-        for task in tasks:
+-            allCategories.update(task.categories())
+-        # Inclut également les parents des catégories utilisées, récursivement :
+-        for category in allCategories.copy():
+-            allCategories.update(category.ancestors())
+-        selectionFile.categories().extend(allCategories)
+-        return selectionFile
++        try:
++            selectionFile.tasks().extend(tasks)
++            # Inclut les catégories utilisées par les tâches sélectionnées :
++            allCategories = set()
++            for task in tasks:
++                allCategories.update(task.categories())
++            # Inclut également les parents des catégories utilisées, récursivement :
++            for category in allCategories.copy():
++                allCategories.update(category.ancestors())
++            selectionFile.categories().extend(allCategories)
++            return selectionFile
++        except BaseException:
++            selectionFile.stop()
++            raise
+ 
+     def _saveSave(self, taskFile, showerror, filename=None):
+         """Enregistrez le fichier et affichez un message d'erreur si l'enregistrement échoue."""
+diff --git a/taskcoach/taskcoachlib/persistence/taskfile.py b/taskcoach/taskcoachlib/persistence/taskfile.py
+index 3d6b26c..cae30cf 100644
+--- a/taskcoach/taskcoachlib/persistence/taskfile.py
++++ b/taskcoach/taskcoachlib/persistence/taskfile.py
+@@ -84,7 +84,7 @@ import logging
+ import os
+ import shutil
+ import hashlib
+-from contextlib import suppress
++from contextlib import ExitStack, suppress
+ import tempfile
+ from io import TextIOWrapper
+ import uuid
+@@ -493,10 +493,9 @@ class TaskFile(patterns.Observer):
+         # Ils sont SYNCHRONISÉS lors de la sauvegarde via mergeDiskChanges()
+         self.__changedOnDisk = False
+         # if kwargs.pop("poll", True):
+-        if poll:
+-            self.__notifier = TaskCoachFilesystemPollerNotifier(self)
+-        else:
+-            self.__notifier = TaskCoachFilesystemNotifier(self)
++        self.__stopped = False
++        self.__notification_queue = None
++        self.__file_epoch = 0
+         self.__saving = False
+ 
+         for collection in [self.__tasks, self.__categories, self.__notes]:
+@@ -633,6 +632,12 @@ class TaskFile(patterns.Observer):
+         log.info("TaskFile.__init__ : Efforts initiaux : %s", self.__efforts)
+         log.info("TaskFile initialisé !")
+ 
++        # Démarrer seulement après l’initialisation des observateurs.
++        if poll:
++            self.__notifier = TaskCoachFilesystemPollerNotifier(self)
++        else:
++            self.__notifier = TaskCoachFilesystemNotifier(self)
++
+     def __str__(self):
+         """Retourne une représentation sous forme de chaîne du fichier de tâches (le nom du fichier)."""
+         # return self.filename()
+@@ -1082,6 +1087,7 @@ class TaskFile(patterns.Observer):
+             self.__lastFilename = self.__filename
+         self.__filename = filename
+         self.__notifier.setFilename(filename)
++        self.__file_epoch += 1
+         pub.sendMessage("taskfile.filenameChanged", filename=filename)
+         log.info(
+             # print(
+@@ -1362,25 +1368,28 @@ class TaskFile(patterns.Observer):
+         #   Sûr - Si on le nettoie par erreur, les données sur disque sont toujours là
+         #   Non-problématique - Il n'affecte pas needSave() directement
+ 
++    def setNotificationQueue(self, events):
++        """Utilise la file déjà consommée par TkinterApplication._poll."""
++        self.__notification_queue = events
++
+     def onFileChanged(self):
+-        """
+-        Gérer les modifications du fichier.
+-        """
+-        # Si une opération de sauvegarde n'est pas en cours :
+-        if not self.__saving:
+-            # import wx  # Not really clean but we're in another thread...
+-            # Indiquer que le fichier a été modifié sur le disque.
++        """Aucun appel Tk depuis le thread de surveillance."""
++        if self.__saving or self.__loading or self.__stopped:
++            return
++        epoch = self.__file_epoch
++        events = self.__notification_queue
++        if events is not None:
++            events.put((self._publish_disk_change, (epoch,)))
++        elif GUI_NAME == "wx":
++            import wx
++            wx.CallAfter(self._publish_disk_change, epoch)
++        elif GUI_NAME == "tk":
++            self._publish_disk_change(epoch)
++
++    def _publish_disk_change(self, epoch):
++        if not self.__stopped and epoch == self.__file_epoch and not self.__saving:
+             self.__changedOnDisk = True
+-            log.debug("TaskFile.onFileChanged : Appelle CallAfter.")
+-            if GUI_NAME == "wx":
+-                import wx
+-
+-                wx.CallAfter(
+-                    pub.sendMessage, "taskfile.changed", taskFile=self
+-                )
+-            elif GUI_NAME == "tk":
+-                pub.sendMessage("taskfile.changed", taskFile=self)
+-            log.debug("TaskFile.onFileChanged : CallAfter passé avec succès.")
++            pub.sendMessage("taskfile.changed", taskFile=self)
+ 
+     def changedOnDisk(self):
+         """
+@@ -1534,11 +1543,16 @@ class TaskFile(patterns.Observer):
+         # print("TaskFile.close terminé avec succès.")
+ 
+     def stop(self):
+-        """
+-        Arrêter le notificateur du système de fichiers.
+-        """
+-        log.info("TaskFile.stop() appelé.")
+-        self.__notifier.stop()
++        """Arrêt définitif. close() seul laisse le document réutilisable."""
++        if self.__stopped:
++            return
++        self.__stopped = True
++        self.__notification_queue = None
++        with ExitStack() as cleanup:
++            cleanup.callback(self.removeInstance)
++            cleanup.callback(self.__monitor.removeInstance)
++            cleanup.callback(self.__efforts.removeInstance)
++            cleanup.callback(self.__notifier.stop)
+ 
+     def _read(self, fd):
+         """
+@@ -1758,6 +1772,7 @@ class TaskFile(patterns.Observer):
+             raise
+         finally:
+             self.__loading = False
++        self.__file_epoch += 1
+         self.__changedOnDisk = False
+         try:
+             self.markClean()
+@@ -1824,6 +1839,7 @@ class TaskFile(patterns.Observer):
+             self.__changes = changes
+             changes[key] = self.__monitor
+             self.__monitor.resetAllChanges()
++            self.__file_epoch += 1
+             self.__changedOnDisk = False
+         except BaseException:
+             self.__needSave = True
+@@ -1855,9 +1871,9 @@ class TaskFile(patterns.Observer):
+         # Il faut enregistrer les liens de catégorie pour les tâches et notes
+         # du mergeFile avant de les fusionner dans self.tasks() et self.notes().
+         mergeFile = self.__class__()
+-        mergeFile.load(filename)
+-        self.__loading = True
+         try:
++            mergeFile.load(filename)
++            self.__loading = True
+             categoryMap = dict()
+             # self.tasks().removeItems(
+             #     self.objectsToOverwrite(self.tasks(), mergeFile.tasks())
+@@ -1918,6 +1934,7 @@ class TaskFile(patterns.Observer):
+             self.markDirty(force=True)
+         finally:
+             self.__loading = False
++            mergeFile.stop()
+ 
+     def objectsToOverwrite(self, originalObjects, objectsToMerge):
+         """
+diff --git a/taskcoach/tests/check_shutdown_linux.py b/taskcoach/tests/check_shutdown_linux.py
+new file mode 100644
+index 0000000..1403e54
+--- /dev/null
++++ b/taskcoach/tests/check_shutdown_linux.py
+@@ -0,0 +1,58 @@
++"""Lancer Task Coach sous Linux et inspecter les ressources avant atexit."""
++from pathlib import Path
++import os
++import runpy
++import sys
++import threading
++import time
++
++
++def descriptors():
++    result = {}
++    for entry in Path("/proc/self/fd").iterdir():
++        try:
++            result[entry.name] = os.readlink(entry)
++        except FileNotFoundError:
++            continue
++    return result
++
++
++def audit(before):
++    threads = [t for t in threading.enumerate() if t is not threading.current_thread()]
++    extra = {fd: target for fd, target in descriptors().items() if before.get(fd) != target}
++    print("[AUDIT] Threads Python hors thread principal =", len(threads))
++    for thread in threads:
++        print("[AUDIT]", thread.name, "daemon =", thread.daemon)
++    print("[AUDIT] Threads Linux =", len(list(Path("/proc/self/task").iterdir())))
++    print("[AUDIT] Descripteurs nouveaux ou réaffectés =", len(extra))
++    for fd, name in sorted(extra.items()):
++        print("[AUDIT] fd", fd, name)
++    suspicious = [f for f in extra.values() if f.removesuffix(" (deleted)").lower().endswith(
++        (".tsk", ".lock", ".ini", ".delta", ".bak")) or "anon_inode:inotify" in f]
++    if suspicious or threads:
++        print("[AUDIT] À examiner avant la fin de Python")
++    return bool(suspicious or threads)
++
++
++def main():
++    launcher = Path(__file__).resolve().parents[1] / "taskcoach.py"
++    if not Path("/proc/self/fd").is_dir():
++        raise SystemExit("Ce diagnostic nécessite /proc sous Linux")
++    sys.path.insert(0, str(launcher.parent))
++    sys.argv[0] = str(launcher)
++    before = descriptors()
++    try:
++        runpy.run_path(str(launcher), run_name="__main__")
++    finally:
++        print("[AUDIT] Retour du lanceur, avant atexit", flush=True)
++        pending = audit(before)
++        if pending:
++            time.sleep(2)
++            print("[AUDIT] Deux secondes plus tard")
++            pending = audit(before)
++        sys.stdout.flush()
++    return 2 if pending else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/taskcoach/tests/test_filesystem_shutdown.py b/taskcoach/tests/test_filesystem_shutdown.py
+new file mode 100644
+index 0000000..2591b9c
+--- /dev/null
++++ b/taskcoach/tests/test_filesystem_shutdown.py
+@@ -0,0 +1,222 @@
++"""Tests autonomes du cycle de vie, avec threads et fichiers réels."""
++import ast
++from contextlib import ExitStack
++import gc
++import importlib
++import logging
++import os
++from pathlib import Path
++import queue
++import subprocess
++import sys
++import tempfile
++import threading
++import types
++import unittest
++from unittest.mock import Mock, patch
++import weakref
++
++BASE = Path(__file__).resolve().parents[1] / "taskcoachlib"
++FS = BASE / "filesystem"
++BOOT = """
++import sys, types
++sys.modules["taskcoachlib"] = types.ModuleType("taskcoachlib")
++fs = sys.modules['taskcoachlib.filesystem'] = types.ModuleType('taskcoachlib.filesystem')
++fs.__path__ = [sys.argv[1]]
++from taskcoachlib.filesystem.fs_poller import FilesystemPollerNotifier
++class Probe(FilesystemPollerNotifier):
++    def stop(self):
++        print('STOP', flush=True)
++        super().stop()
++p = Probe()
++"""
++
++
++def methods(path, name, names, **env):
++    tree = ast.parse((BASE/path).read_text(encoding="utf-8"))
++    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name)
++    cls.bases, cls.keywords, cls.decorator_list = [], [], []
++    cls.body = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
++    for f in cls.body:
++        f.args.defaults = [ast.copy_location(ast.Constant(None), a) for a in f.args.defaults]
++    exec(compile(ast.Module([cls], type_ignores=[]), path, "exec"), env)
++    return env[name]
++
++
++class Shutdown(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        fs = types.ModuleType("taskcoachlib.filesystem")
++        fs.__path__ = [str(FS)]
++        with patch.dict(sys.modules, {"taskcoachlib": types.ModuleType("taskcoachlib"), "taskcoachlib.filesystem": fs}):
++            for key in ("taskcoachlib.filesystem.base", "taskcoachlib.filesystem.fs_poller"):
++                sys.modules.pop(key, None)
++            cls.Poller = importlib.import_module("taskcoachlib.filesystem.fs_poller").FilesystemPollerNotifier
++        cls.pub = Mock()
++        cls.File = methods("persistence/taskfile.py", "TaskFile",
++            {"stop", "setNotificationQueue", "onFileChanged", "_publish_disk_change", "merge"},
++            ExitStack=ExitStack, pub=cls.pub, GUI_NAME="tk", log=logging.getLogger(__name__))
++        cls.IO = methods("guitk/iocontrollertk.py", "IOController",
++                         {"saveselection", "_createSelectionFile"})
++
++    def test_exit(self):
++        for command, expected in [("p.stop()", "STOP\nEND"), ("", "END\nSTOP")]:
++            with self.subTest(command=command):
++                result = subprocess.run([sys.executable, "-I", "-c",
++                    BOOT + command + "\nprint('END')", str(FS)],
++                    capture_output=True, text=True, timeout=6, check=True)
++                self.assertEqual(result.stdout.strip(), expected)
++                self.assertNotIn("Traceback", result.stderr)
++
++    def test_collect(self):
++        p = self.Poller()
++        ref = weakref.ref(p)
++        p.stop()
++        p.stop()
++        self.assertFalse(p.is_alive())
++        del p
++        gc.collect()
++        self.assertIsNone(ref())
++
++    def test_concurrent_stop(self):
++        p = self.Poller()
++        with patch.object(p, "join", wraps=p.join) as join:
++            calls = [threading.Thread(target=p.stop) for _ in range(8)]
++            for t in calls:
++                t.start()
++            for t in calls:
++                t.join(3)
++                self.assertFalse(t.is_alive())
++            join.assert_called_once()
++        self.assertFalse(p.is_alive())
++
++    def test_worker_stop(self):
++        done = threading.Event()
++        class Worker(self.Poller):
++            def _check_once(self):
++                self.stop()
++                done.set()
++        p = Worker()
++        self.addCleanup(p.stop)
++        self.assertTrue(done.wait(2))
++        p.stop()
++        self.assertFalse(p.is_alive())
++
++    def test_stat_exception_unlocks(self):
++        p = self.Poller()
++        self.addCleanup(p.stop)
++        with patch.object(os.path, "exists", return_value=True), patch.object(os, "stat", side_effect=PermissionError()):
++            with self.assertRaises(PermissionError):
++                p.setFilename("x")
++        acquired = threading.Event()
++        def access():
++            with p.lock:
++                acquired.set()
++        t = threading.Thread(target=access, daemon=True)
++        t.start()
++        self.assertTrue(acquired.wait(1))
++        t.join()
++
++    def test_missing_and_saved(self):
++        with tempfile.TemporaryDirectory() as d:
++            f = Path(d)/"essai.tsk"
++            p = self.Poller()
++            self.addCleanup(p.stop)
++            p.onFileChanged = Mock()
++            p.setFilename(f)
++            p._check_once()
++            f.write_bytes(b"test")
++            p._check_once()
++            p.saved()
++            p._check_once()
++            p.onFileChanged.assert_called_once()
++
++    def test_timeout_retry(self):
++        gate, entered = threading.Event(), threading.Event()
++        class Slow(self.Poller):
++            stop_timeout = 0.02
++            def _check_once(self):
++                entered.set()
++                gate.wait(2)
++        p = Slow()
++        self.assertTrue(entered.wait(1))
++        try:
++            with self.assertRaises(TimeoutError):
++                p.stop()
++        finally:
++            gate.set()
++            p.stop_timeout = 2
++            p.stop()
++        self.assertFalse(p.is_alive())
++
++    def document(self):
++        f = self.File()
++        f._TaskFile__stopped = f._TaskFile__saving = f._TaskFile__loading = False
++        f._TaskFile__file_epoch = 0
++        f._TaskFile__monitor, f._TaskFile__efforts = Mock(), Mock()
++        f.removeInstance = Mock()
++        f._TaskFile__notifier = self.Poller()
++        self.addCleanup(f.stop)
++        f.setNotificationQueue(queue.SimpleQueue())
++        self.pub.reset_mock()
++        return f
++
++    def test_taskfile_release(self):
++        f = self.document()
++        f.stop()
++        f.stop()
++        self.assertFalse(f._TaskFile__notifier.is_alive())
++        for obj in (f, f._TaskFile__monitor, f._TaskFile__efforts):
++            obj.removeInstance.assert_called_once()
++
++    def test_disk_delivery(self):
++        f = self.document()
++        t = threading.Thread(target=f.onFileChanged)
++        t.start()
++        t.join(1)
++        self.pub.sendMessage.assert_not_called()
++        callback, args = f._TaskFile__notification_queue.get_nowait()
++        callback(*args)
++        self.pub.sendMessage.assert_called_once_with("taskfile.changed", taskFile=f)
++
++    def test_discard_old_events(self):
++        f = self.document()
++        for change in (lambda: setattr(f, "_TaskFile__file_epoch", 1), f.stop):
++            f.onFileChanged()
++            callback, args = f._TaskFile__notification_queue.get_nowait()
++            change()
++            callback(*args)
++        self.pub.sendMessage.assert_not_called()
++
++    def test_merge_failure(self):
++        class Temporary(self.File):
++            stop = Mock()
++            def load(self, path):
++                raise OSError()
++        with self.assertRaises(OSError):
++            Temporary().merge("bad")
++        Temporary.stop.assert_called_once()
++
++    def test_selection(self):
++        for error in (False, True):
++            io = self.IO()
++            selection = Mock()
++            io._saveSave = Mock(return_value=True)
++            if error:
++                io._saveSave.side_effect = OSError()
++            try:
++                io.saveselection([], "sample", TaskFileClass=lambda: selection)
++            except OSError:
++                self.assertTrue(error)
++            selection.stop.assert_called_once()
++
++    def test_selection_creation_error(self):
++        selection = Mock()
++        selection.tasks.return_value.extend.side_effect = ValueError()
++        with self.assertRaises(ValueError):
++            self.IO()._createSelectionFile([], lambda: selection)
++        selection.stop.assert_called_once()
++
++
++if __name__ == "__main__":
++    unittest.main()

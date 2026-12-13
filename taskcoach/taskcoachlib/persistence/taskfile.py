@@ -84,7 +84,7 @@ import logging
 import os
 import shutil
 import hashlib
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 import tempfile
 from io import TextIOWrapper
 import uuid
@@ -493,10 +493,9 @@ class TaskFile(patterns.Observer):
         # Ils sont SYNCHRONISÉS lors de la sauvegarde via mergeDiskChanges()
         self.__changedOnDisk = False
         # if kwargs.pop("poll", True):
-        if poll:
-            self.__notifier = TaskCoachFilesystemPollerNotifier(self)
-        else:
-            self.__notifier = TaskCoachFilesystemNotifier(self)
+        self.__stopped = False
+        self.__notification_queue = None
+        self.__file_epoch = 0
         self.__saving = False
 
         for collection in [self.__tasks, self.__categories, self.__notes]:
@@ -632,6 +631,12 @@ class TaskFile(patterns.Observer):
         log.info("TaskFile.__init__ : Notes initiales : %s", self.__notes)
         log.info("TaskFile.__init__ : Efforts initiaux : %s", self.__efforts)
         log.info("TaskFile initialisé !")
+
+        # Démarrer seulement après l’initialisation des observateurs.
+        if poll:
+            self.__notifier = TaskCoachFilesystemPollerNotifier(self)
+        else:
+            self.__notifier = TaskCoachFilesystemNotifier(self)
 
     def __str__(self):
         """Retourne une représentation sous forme de chaîne du fichier de tâches (le nom du fichier)."""
@@ -1082,6 +1087,7 @@ class TaskFile(patterns.Observer):
             self.__lastFilename = self.__filename
         self.__filename = filename
         self.__notifier.setFilename(filename)
+        self.__file_epoch += 1
         pub.sendMessage("taskfile.filenameChanged", filename=filename)
         log.info(
             # print(
@@ -1362,25 +1368,28 @@ class TaskFile(patterns.Observer):
         #   Sûr - Si on le nettoie par erreur, les données sur disque sont toujours là
         #   Non-problématique - Il n'affecte pas needSave() directement
 
-    def onFileChanged(self):
-        """
-        Gérer les modifications du fichier.
-        """
-        # Si une opération de sauvegarde n'est pas en cours :
-        if not self.__saving:
-            # import wx  # Not really clean but we're in another thread...
-            # Indiquer que le fichier a été modifié sur le disque.
-            self.__changedOnDisk = True
-            log.debug("TaskFile.onFileChanged : Appelle CallAfter.")
-            if GUI_NAME == "wx":
-                import wx
+    def setNotificationQueue(self, events):
+        """Utilise la file déjà consommée par TkinterApplication._poll."""
+        self.__notification_queue = events
 
-                wx.CallAfter(
-                    pub.sendMessage, "taskfile.changed", taskFile=self
-                )
-            elif GUI_NAME == "tk":
-                pub.sendMessage("taskfile.changed", taskFile=self)
-            log.debug("TaskFile.onFileChanged : CallAfter passé avec succès.")
+    def onFileChanged(self):
+        """Aucun appel Tk depuis le thread de surveillance."""
+        if self.__saving or self.__loading or self.__stopped:
+            return
+        epoch = self.__file_epoch
+        events = self.__notification_queue
+        if events is not None:
+            events.put((self._publish_disk_change, (epoch,)))
+        elif GUI_NAME == "wx":
+            import wx
+            wx.CallAfter(self._publish_disk_change, epoch)
+        elif GUI_NAME == "tk":
+            self._publish_disk_change(epoch)
+
+    def _publish_disk_change(self, epoch):
+        if not self.__stopped and epoch == self.__file_epoch and not self.__saving:
+            self.__changedOnDisk = True
+            pub.sendMessage("taskfile.changed", taskFile=self)
 
     def changedOnDisk(self):
         """
@@ -1534,11 +1543,16 @@ class TaskFile(patterns.Observer):
         # print("TaskFile.close terminé avec succès.")
 
     def stop(self):
-        """
-        Arrêter le notificateur du système de fichiers.
-        """
-        log.info("TaskFile.stop() appelé.")
-        self.__notifier.stop()
+        """Arrêt définitif. close() seul laisse le document réutilisable."""
+        if self.__stopped:
+            return
+        self.__stopped = True
+        self.__notification_queue = None
+        with ExitStack() as cleanup:
+            cleanup.callback(self.removeInstance)
+            cleanup.callback(self.__monitor.removeInstance)
+            cleanup.callback(self.__efforts.removeInstance)
+            cleanup.callback(self.__notifier.stop)
 
     def _read(self, fd):
         """
@@ -1758,6 +1772,7 @@ class TaskFile(patterns.Observer):
             raise
         finally:
             self.__loading = False
+        self.__file_epoch += 1
         self.__changedOnDisk = False
         try:
             self.markClean()
@@ -1824,6 +1839,7 @@ class TaskFile(patterns.Observer):
             self.__changes = changes
             changes[key] = self.__monitor
             self.__monitor.resetAllChanges()
+            self.__file_epoch += 1
             self.__changedOnDisk = False
         except BaseException:
             self.__needSave = True
@@ -1855,9 +1871,9 @@ class TaskFile(patterns.Observer):
         # Il faut enregistrer les liens de catégorie pour les tâches et notes
         # du mergeFile avant de les fusionner dans self.tasks() et self.notes().
         mergeFile = self.__class__()
-        mergeFile.load(filename)
-        self.__loading = True
         try:
+            mergeFile.load(filename)
+            self.__loading = True
             categoryMap = dict()
             # self.tasks().removeItems(
             #     self.objectsToOverwrite(self.tasks(), mergeFile.tasks())
@@ -1918,6 +1934,7 @@ class TaskFile(patterns.Observer):
             self.markDirty(force=True)
         finally:
             self.__loading = False
+            mergeFile.stop()
 
     def objectsToOverwrite(self, originalObjects, objectsToMerge):
         """

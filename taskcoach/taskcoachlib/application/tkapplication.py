@@ -150,6 +150,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
 
         self.taskFile = persistence.LockedTaskFile(poll=not settings.getboolean("file", "nopoll"))
         self._release(self.taskFile.stop)
+        self.taskFile.setNotificationQueue(self._events)
         self._autosaver = persistence.AutoSaver(settings, self.root)
         self._release(self._autosaver.stop)
         self._backup = persistence.AutoBackup(settings)
@@ -391,7 +392,11 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             _cleanup(self.root.after_cancel, handle)
         self._pending.clear()
         self._resources.close()
-        log.info("Nettoyage terminé | durée de session %.2f s",
+        remaining = [t.name for t in threading.enumerate()
+                     if (t.name or "").startswith("TaskCoach-") and t.is_alive()]
+        if remaining:
+            log.warning("Threads Task Coach encore actifs : %s", remaining)
+        log.info("Fin du nettoyage | durée de session %.2f s",
                  time.perf_counter() - self._started_at)
         if getattr(self.root, "_taskcoach_application", None) is self:
             del self.root._taskcoach_application

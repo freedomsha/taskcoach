@@ -545,12 +545,14 @@ class IOController(object):
             if not filename:
                 return False  # User didn't enter a filename, cancel save
         selectionFile = self._createSelectionFile(tasks, TaskFileClass)
-        if self._saveSave(selectionFile, showerror, filename):
-            return True
-        else:
-            return self.saveselection(
-                tasks, showerror=showerror, TaskFileClass=TaskFileClass
-            )
+        try:
+            if self._saveSave(selectionFile, showerror, filename):
+                return True
+        finally:
+            selectionFile.stop()
+        return self.saveselection(
+            tasks, showerror=showerror, TaskFileClass=TaskFileClass, fileExists=fileExists
+        )
 
     def _createSelectionFile(self, tasks, TaskFileClass):
         """
@@ -578,16 +580,20 @@ class IOController(object):
         """
         selectionFile = TaskFileClass()
         # Ajoute les tâches sélectionnées :
-        selectionFile.tasks().extend(tasks)
-        # Inclut les catégories utilisées par les tâches sélectionnées :
-        allCategories = set()
-        for task in tasks:
-            allCategories.update(task.categories())
-        # Inclut également les parents des catégories utilisées, récursivement :
-        for category in allCategories.copy():
-            allCategories.update(category.ancestors())
-        selectionFile.categories().extend(allCategories)
-        return selectionFile
+        try:
+            selectionFile.tasks().extend(tasks)
+            # Inclut les catégories utilisées par les tâches sélectionnées :
+            allCategories = set()
+            for task in tasks:
+                allCategories.update(task.categories())
+            # Inclut également les parents des catégories utilisées, récursivement :
+            for category in allCategories.copy():
+                allCategories.update(category.ancestors())
+            selectionFile.categories().extend(allCategories)
+            return selectionFile
+        except BaseException:
+            selectionFile.stop()
+            raise
 
     def _saveSave(self, taskFile, showerror, filename=None):
         """Enregistrez le fichier et affichez un message d'erreur si l'enregistrement échoue."""

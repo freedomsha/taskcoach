@@ -30,7 +30,7 @@ class NotifierBase(object):
     Attributs :
         _filename (str) : Le nom de fichier associé au notificateur.
         _path (str) : Le chemin du fichier.
-        _name (str) : Le nom du fichier.
+        _basename (str) : Le nom du fichier.
         stamp (float) : L'horodatage de modification du fichier.
     """
 
@@ -40,10 +40,14 @@ class NotifierBase(object):
 
         self._filename = None
         self._path = None
-        self._name = None
+        self._basename = None
         self.stamp = None
         # Enregistrer __stopWhenExit comme fonction à exécuter lors d'un arrêt normal du programme.
         atexit.register(self.__stopWhenExit)
+
+    def _unregister_exit(self):
+        """Libère la référence forte du filet de sécurité de Python."""
+        atexit.unregister(self.__stopWhenExit)
 
     def __stopWhenExit(self):
         """
@@ -85,11 +89,11 @@ class NotifierBase(object):
         self._filename = filename
         self.stamp = None
         if filename:
-            self._path, self._name = os.path.split(filename)
+            self._path, self._basename = os.path.split(filename)
             if os.path.exists(filename):
                 self.stamp = os.stat(filename).st_mtime
         else:
-            self._path, self._name = None, None
+            self._path, self._basename = None, None
 
     def saved(self):
         """
