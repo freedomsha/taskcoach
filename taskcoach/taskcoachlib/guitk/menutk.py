@@ -820,6 +820,7 @@ class ViewMenu(Menu):
                 setting="statusbar",
             )
         )
+        self.appendUICommands(None, uicommand.ResetWindowLayout())
         log.debug("ViewMenu initialisé avec succès !")
 
 

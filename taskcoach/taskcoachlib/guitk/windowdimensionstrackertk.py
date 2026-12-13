@@ -151,53 +151,37 @@ class WindowSizeAndPositionTracker(_Tracker):
         self._window = window
         self.__set_dimensions()
         # Bindings Tkinter pour suivre les changements de dimension et de position
-        self._window.bind('<Configure>', self.on_change_dimensions)
-        self._window.bind('<Unmap>', self.on_iconify)  # Minimisation ou fermeture (nécessite un état ultérieur)
+        self._window.bind("<Configure>", self.on_change_dimensions, add="+")
+        self._window.bind("<Unmap>", self.on_iconify, add="+")
 
-        # On a besoin d'un état interne pour suivre la maximisation/icônisation
-        self._is_maximized = self.get_setting("maximized")
-
-    def on_change_dimensions(self, event) -> None:
-        """ Gère les événements de configuration (taille/position). """
-        # Le binding <Configure> est appelé pour tout changement de taille ou de position
-        # Nous devons vérifier l'état de la fenêtre Tkinter
-
-        current_state = self._window.state()
-
-        if current_state == 'iconic':
-            # La fenêtre est icônisée/minimisée
+    def on_change_dimensions(self, event):
+        """Ignore les enfants, les fenêtres retirées et les tailles provisoires."""
+        if event.widget is not self._window:
+            return
+        state = self._window.state()
+        if state == "iconic":
             self.set_setting("iconized", True)
-            self.set_setting("maximized", False)
-        elif current_state == 'normal':
-            # La fenêtre est en état normal (non maximisée, non icônisée)
-            x = self._window.winfo_rootx()
-            y = self._window.winfo_rooty()
-            width = self._window.winfo_width()
-            height = self._window.winfo_height()
+            return
+        if state not in ("normal", "zoomed"):
+            return
+        size = self._window.winfo_width(), self._window.winfo_height()
+        if min(size) <= 1:
+            return
+        maximized = state == "zoomed"
+        if not maximized:
+            try:
+                maximized = self._window.tk.getboolean(self._window.attributes("-zoomed"))
+            except tk.TclError:
+                pass
+        self.set_setting("iconized", False)
+        self.set_setting("maximized", maximized)
+        if not maximized:
+            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
+            self.set_setting("size", size)
 
-            # Sauvegarde la position et la taille
-            self.set_setting("position", (x, y))
-            self.set_setting("size", (width, height))
-            self.set_setting("maximized", False)
-            self.set_setting("iconized", False)
-            self._is_maximized = False
-        elif current_state == 'zoomed':
-            # La fenêtre est maximisée ('zoomed' sous Windows, souvent 'normal' ou 'fullscreen' sur d'autres OS)
-            self.set_setting("maximized", True)
-            self.set_setting("iconized", False)
-            self._is_maximized = True
-
-        # Ignore les événements du widget root s'ils ne viennent pas de la fenêtre principale
-        # car <Configure> peut être déclenché par des widgets internes
-        if event.widget == self._window:
-            # Nous utilisons event.widget pour s'assurer que l'événement vient de la fenêtre elle-même
-            pass
-
-    def on_iconify(self, event) -> None:
-        """ Gère la minimisation de la fenêtre (événement <Unmap>). """
-        if self._window.state() == 'iconic':
+    def on_iconify(self, event):
+        if event.widget is self._window and self._window.state() == "iconic":
             self.set_setting("iconized", True)
-            self.set_setting("maximized", False)
 
     def __set_dimensions(self) -> None:
         """ Définit la position et la taille de la fenêtre en fonction des paramètres. """
@@ -205,35 +189,17 @@ class WindowSizeAndPositionTracker(_Tracker):
         width, height = self.get_setting("size")
 
         # Tkinter utilise 'widthxheight+x+y' pour geometry()
-        geometry_string = f"{width}x{height}+{x}+{y}"
-        self._window.geometry(geometry_string)
-
-        if self.get_setting("maximized"):
-            # En Tkinter, pour maximiser (Windows/Mac) ou mettre en plein écran (Linux/Mac),
-            # on utilise 'zoomed' ou 'full'
-            if operating_system.isMac():
-                # Mac OS X : Tkinter peut ne pas avoir 'zoomed'. On utilise 'normal' et 'full' ou set_resizable
-                # Ici, on utilise la maximisation système si disponible (souvent 'zoomed' ou 'normal' + taille écran)
-                # Nous allons simplifier en utilisant 'zoomed' si disponible, sinon on garde 'normal'
-                self._window.state('zoomed')
-            else:
-                # 'zoomed' fonctionne généralement bien pour maximiser sur Windows et certains Linux
-                # self._window.state('zoomed')
-                self._window.state('normal')
-
-        if self.get_setting("iconized"):
-            # Iconize (minimiser)
-            self._window.state('iconic')
-
-        # Le code original Taskcoach avait une vérification de l'affichage valide
-        # Tkinter ne fournit pas d'accès direct au Display.GetFromWindow comme wx.
-        # Si la position est trop loin (hors écran), Tkinter peut la corriger
-        # automatiquement, ou nous pourrions la recentrer.
-        # Nous allons vérifier si la position est trop petite (près de l'origine) comme le faisait l'original
-        # pour s'assurer qu'elle est visible, si elle était enregistrée hors écran.
         if x < 0 or y < 0:
-            # Repositionne sur une position par défaut si elle est négative (souvent hors écran)
-            self._window.geometry(f"{width}x{height}+50+50")
+            x, y = 50, 50
+        self._window.geometry(f"{width}x{height}+{x}+{y}")
+        if self.get_setting("maximized"):
+            try:
+                self._window.state("zoomed")
+            except tk.TclError:
+                try:
+                    self._window.attributes("-zoomed", True)
+                except tk.TclError:
+                    log.debug("Maximisation indisponible")
 
 
 class WindowDimensionsTracker(WindowSizeAndPositionTracker):
@@ -245,20 +211,7 @@ class WindowDimensionsTracker(WindowSizeAndPositionTracker):
         self.__settings = settings
 
         if self.__start_iconized():
-            # Si on doit démarrer icônisé
-            if operating_system.isMac() or operating_system.isGTK():
-                # Pour Mac/GTK, il est souvent nécessaire de montrer d'abord, puis d'icôniser
-                self._window.deiconify()  # Assure que la fenêtre est visible si elle était cachée
-
-            # Iconise la fenêtre
-            self._window.state('iconic')
-
-            if not operating_system.isMac() and \
-                    self.get_setting("hidewheniconized"):
-                # Hide() est l'équivalent de l'original window.Hide()
-                # En Tkinter, hide après iconify peut être redondant mais suit la logique originale
-                # On utilise after() pour simuler wx.CallAfter
-                self._window.after(10, self._window.withdraw)  # withdraw est la méthode Tkinter pour cacher
+            self._window.iconify()
 
     def __start_iconized(self):
         """ Retourne si la fenêtre doit être ouverte icônisée. """
@@ -272,17 +225,10 @@ class WindowDimensionsTracker(WindowSizeAndPositionTracker):
 
     def save_position(self) -> None:
         """ Sauvegarde la position de la fenêtre dans les paramètres. """
-        iconized = self._window.state() == 'iconic'
-        self.set_setting("iconized", iconized)
+        if self._window.state() == "normal" and not self.get_setting("maximized"):
+            self.set_setting("position", (self._window.winfo_rootx(), self._window.winfo_rooty()))
+        self.set_setting("iconized", self._window.state() == "iconic")
 
-        if not iconized:
-            # Obtient la position actuelle si elle n'est pas minimisée
-            x = self._window.winfo_rootx()
-            y = self._window.winfo_rooty()
-            self.set_setting("position", (x, y))
-
-
-# --- Exemple d'utilisation ---
 
 if __name__ == '__main__':
     # Objet de paramètres simulé pour les tests

@@ -392,8 +392,9 @@ class FileClose(IOCommand):
     def doCommand(self, event=None):
         # La logique de fermeture des éditeurs doit être gérée par MainWindow
         # et le contrôleur IO
-        self.mainWindow().closeEditors()
-        self.iocontroller.close()
+        if self.mainWindow().closeEditors() is False:
+            return False
+        return self.iocontroller.close()
 
 
 class FileSave(IOCommand):
@@ -5516,7 +5517,7 @@ class MainWindowRestore(base_uicommandtk.UICommand):
 
 
 class ResetWindowLayout(base_uicommandtk.UICommand):
-    """Delegate layout reset to MainWindow; unavailable until implemented there."""
+    """Restaure la disposition initiale des panneaux."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, menuText=_("Reset &window layout"), helpText=_("Reset all panes to their default positions"), bitmap="reset", **kwargs)
 

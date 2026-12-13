@@ -470,20 +470,9 @@ class TkinterApplication(
         # app = MainWindow(root, mock_iocontroller, mock_taskfile, mock_settings)
         # app = self.mainwindow = guitk.MainWindow(self.root, self.iocontroller, self.taskFile, self.settings)
         self.mainwindow = guitk.mainwindowtk.MainWindow(
-            self.root, self.iocontroller, self.taskFile, self.settings
-        )  # TODO : Attention, il y a un double appel de init (1 dans __init__, le suivant dans taskcoach.py), risque de double ouverture de mainwindow !
-        # app.pack(fill=tk.BOTH, expand=True)
-        # self.mainwindow.pack(fill=tk.BOTH, expand=True)
-        # self.mainwindow.grid(row=0, column=0, sticky="news")
-        # mainwindow est déjà instancié dans start mais
-
-        # Liez les événements de la fenêtre racine à l'instance de MainWindow
-        # self.root.protocol("WM_DELETE_WINDOW", app.onClose)
-        self.root.protocol("WM_DELETE_WINDOW", self.mainwindow.onClose)
-        # self.root.bind("<Unmap>", app.onIconify)
-        self.root.bind("<Unmap>", self.mainwindow.onIconify)
-        # self.root.bind("<Configure>", app.onResize)
-        self.root.bind("<Configure>", self.mainwindow.onResize)
+            self.root, self.iocontroller, self.taskFile, self.settings,
+            quit_application=self.quitApplication,
+        )
 
         # Définir l'icône de la fenêtre racine
         # self.root.iconphoto(False, artprovider.iconBundle("taskcoach"))
@@ -652,23 +641,8 @@ class TkinterApplication(
         # self.OnQuit()  # Appelle la méthode OnQuit pour gérer les arrêts de services
         # Elle est lancé par self.quitApplication()
         if self.mainwindow is not None:
-            log.info(
-                "TkinterApplication.on_end_session : appelle mainwindow.OnClose()."
-            )
-            self.mainwindow.onClose()  # Appelle la méthode de fermeture de MainWindow
-        else:
-            self.quitApplication(force=True)
-
-        # # Cette ligne est essentielle pour fermer la fenêtre Tkinter
-        # log.info(
-        #     "TkinterApplication.on_end_session : appelle détruit la fenêtre racine root."
-        # )
-        # self.root.destroy()
-        # log.info(
-        #     "TkinterApplication.on_end_session : appelle détruit le parent."
-        # )
-        # self.parent.destroy()  # TODO : Peut-être inutile !?
-        return True
+            return self.mainwindow.onClose(explicit_quit=True)
+        return self.quitApplication(force=False)
 
     def on_reopen_app(self):
         # Cette fonctionnalité est liée à l'icône de la barre des tâches et n'est pas applicable.

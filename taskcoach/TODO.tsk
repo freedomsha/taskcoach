@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<?taskcoach release="2.0.1" tskversion="37"?>
+<?taskcoach release="2.0.0" tskversion="38"?>
 
 <tasks>
 <task id="32223056:1175421187.64" status="1" subject="New screenshots" expandedContexts="('taskviewer',)" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999">
@@ -27,8 +27,7 @@ Excel can't read microseconds with 6 digits behind the comma.
 </description>
 <effort id="79480048:1274037225.04" status="1" start="2007-03-29 20:00:00" stop="2007-03-29 21:40:00" />
 </task>
-<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-13 05:41:00.985056" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" actualstartdate="2026-12-13 05:41:00">
-<effort id="659f61d2-f6af-11f1-859b-a4f933b218b7" status="1" start="2026-12-13 05:41:00" />
+<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-13 16:35:04.133078" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" actualstartdate="2026-12-13 05:41:00">
 <effort id="79413392:1274037225.03" status="1" start="2008-06-12 13:32:12" stop="2008-06-12 13:32:13" />
 </task>
 <task id="35059248:1170528487.35" status="1" subject="Make viewer layout persistent">
@@ -72,6 +71,20 @@ With a brief description.
 </note>
 <note id="50371088:1213270318.6" status="1" subject="and another note without a capital" />
 <note id="50371120:1213270318.6" status="1" subject="this is a note without a capital" />
+<syncmlconfig>
+<TaskCoach-00000128a28946576c0f901a000af5f36faa1c07>
+<spds>
+<sources>
+<TaskCoach-00000128a28946576c0f901a000af5f36faa1c07.Tasks />
+<TaskCoach-00000128a28946576c0f901a000af5f36faa1c07.Notes />
+</sources>
+<syncml>
+<Auth />
+<Conn />
+</syncml>
+</spds>
+</TaskCoach-00000128a28946576c0f901a000af5f36faa1c07>
+</syncmlconfig>
 <guid>
 00000128a28946576c0f901a000af5f36faa1c07
 </guid>
