@@ -668,6 +668,8 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info(
             "MainWindow.__init_window_components: ✅ Initialisation des composants principaux de la fenêtre et restauration de la perspective de la fenêtre :"
         )
+        # Restore the independent toolbar position before creating its widget.
+        self._onToolbarPositionChanged(self.settings.get("view", "toolbarposition"))
         # Affichage de la barre d'outils
         self.showToolBar(
             self.settings.getvalue("view", "toolbar")
@@ -859,6 +861,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         pub.subscribe(self.__onDirtyChanged, "taskfile.clean")
         pub.subscribe(self.showStatusBar, "settings.view.statusbar")
         pub.subscribe(self.showToolBar, "settings.view.toolbar")
+        pub.subscribe(self._onToolbarPositionChanged, "settings.view.toolbarposition")
         log.info(
             "MainWindow.__register_for_window_component_changes: ✅ Enregistrement effectué "
             "pour recevoir des notifications de changement de composants de fenêtre, "
@@ -1316,21 +1319,21 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         return uiCommands
 
     def setToolbarPosition(self, side):
-        """Déplace la barre d'outils sans la reconstruire.
-
-        Les positions latérales seront autorisées lorsque
-        AuiToolBar prendra réellement en charge l'orientation
-        verticale.
-        """
+        """Déplace la barre principale et mémorise le côté choisi par la poignée."""
         if side not in ("top", "bottom"):
-            raise ValueError(
-                "Position de barre d'outils non prise en charge : "
-                f"{side}"
-            )
+            raise ValueError(f"Position de barre d'outils invalide : {side!r}")
+        self.settings.settext("view", "toolbarposition", side)
+        # Idempotent even before PubSub registration or if the value is unchanged.
+        self._onToolbarPositionChanged(side)
 
-        self._toolbar_side = side
-
-        self._place_toolbar()
+    def _onToolbarPositionChanged(self, value):
+        """Applique la préférence (menu, démarrage ou poignée) sans reconstruction."""
+        if value not in ("top", "bottom"):
+            log.warning("Invalid toolbar position %r; using top", value)
+            value = "top"
+        if value != self._toolbar_side:
+            self._toolbar_side = value
+            self._place_toolbar()
 
     def getToolBarPerspective(self):
         """
@@ -1424,6 +1427,12 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
         if not value:
             return
+        if value is True:
+            value = (22, 22)
+        elif isinstance(value, int):
+            value = (value, value)
+        elif isinstance(value, list):
+            value = tuple(value)
 
         if value:
             # Création de la nouvelle barre d'outils avec le nouveau parent
@@ -1445,7 +1454,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             #     dock_direction=aui.AUI_DOCK_TOP,  # Mettre la toolbar en haut
             # )
 
-            self.toolbar.SetGripperVisible(False)
+            self.toolbar.SetGripperVisible(True)
 
             self._place_toolbar()
 

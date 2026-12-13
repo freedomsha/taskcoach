@@ -1,0 +1,1588 @@
+--- a/taskcoach/taskcoachlib/guitk/toolbarttk.py
++++ b/taskcoach/taskcoachlib/guitk/toolbarttk.py
+@@ -1,890 +1,674 @@
+-# Points clés et considérations :
+-#
+-# Gestion des images :
+-# L’exemple comprend des espaces réservés pour le chargement d’images à l’aide de PIL (Pillow).
+-# Vous devrez installer Pillow (pip install Pillow) et adapter la logique de chargement
+-# et de désactivation des images à votre format d’image spécifique
+-# et à vos exigences de désactivation.
+-
+-# createToolBarUICommands :
+-# Cette méthode, à l’origine dans MainWindow, devra être adaptée
+-# pour créer des instances de vos sous-classes UICommand compatibles avec Tkinter.
+-#
+-# Boîte de dialogue de personnalisation :
+-# La fonctionnalité ToolBarEditor doit être complètement réimplémentée
+-# à l’aide des boîtes de dialogue Tkinter.
+-# uniqueName :
+-# assurez-vous que vos sous-classes UICommand disposent d’une méthode uniqueName
+-# qui renvoie un identificateur de chaîne pour chaque commande.
+-# Ceci est utilisé pour conserver la perspective de la barre d’outils.
+-# Paramètres :
+-# L’objet settings (à l’origine pour stocker les paramètres spécifiques à wxPython)
+-# devra être adapté pour stocker et récupérer les données de configuration
+-# de la barre d’outils d’une manière compatible avec Tkinter
+-# (par exemple, en utilisant tkinter.filedialog
+-# ou un fichier de paramètres personnalisés).
+-
+-# La solution : Séparer le parent (widget) du contrôleur (logique)
+-#
+-# Le constructeur ToolBar utilise son premier argument window à deux fins :
+-#     Comme parent pour le widget ttk.Frame (dans super().__init__(window, **kwargs)).
+-#     Comme contrôleur pour obtenir la logique métier (comme getToolBarPerspective()).
+-#
+-# Le parent (visuel) doit être self._sizer.
+-# Le contrôleur (logique) doit être self (l'instance de Viewer,
+-# ex: Noteviewer, qui a bien la méthode getToolBarPerspective définie dans basetk.py).
+-#
+-# Nous devons modifier ToolBar pour qu'il accepte ces deux informations distinctement.
+-# Modifie le constructeur __init__ de la classe ToolBar
+-# pour accepter un parent (pour Tkinter) et une window (pour la logique).
++"""Task Coach: barres d'outils Tkinter natives et personnalisables.
++
++Les UICommand possèdent leurs widgets, variables, callbacks et infobulles.
++La barre possède leur disposition et leur index, pas leur logique métier.
++Le parent graphique et le contrôleur de perspective restent distincts.
++"""
++
++import logging
+ import tkinter as tk
+ from tkinter import ttk
+-import logging
+-
+-# from PIL import Image, ImageTk # If you need more image format support
+-from taskcoachlib.guitk.uicommand import uicommandtk
++
+ from taskcoachlib.guitk.uicommand import uicommandcontainertk
+ 
+-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_constants, tkauitoolbar
+-
+-# from taskcoachlib.guitk.dialog.toolbartk import ToolBarEditor  # Circular import
+-
+ log = logging.getLogger(__name__)
+ 
+-
+-class _Toolbar(tkauitoolbar.AuiToolBar):
++# Une chaîne vide historique signifie « utiliser les commandes par défaut ».
++# Ce marqueur permet de sauvegarder une barre volontairement vide ; wx ignore
++# les noms inconnus et obtient également une liste vide.
++EMPTY_PERSPECTIVE = "__empty__"
++CUSTOMIZE = "EditToolBarPerspective"
++
++
++def _exists(widget):
++    """Return whether the Tk widget is still alive."""
++    try:
++        return widget is not None and bool(widget.winfo_exists())
++    except (AttributeError, tk.TclError):
++        return False
++
++
++def _separator(command):
++    """Recognize both historical None and the explicit Separator object."""
++    return (command is None or getattr(command, "is_separator", False) is True
++            or getattr(command, "isSeparator", False) is True)
++
++
++def _normalize(command):
++    """Normalize structural elements for the editor and persistence."""
++    if _separator(command):
++        return None
++    if isinstance(command, bool):
++        raise TypeError("A boolean is not a toolbar spacer")
++    if isinstance(command, int):
++        if command < 1:
++            raise ValueError("A stretch spacer must be positive")
++        return int(command)
++    if not callable(getattr(command, "appendToToolBar", None)):
++        raise TypeError(f"Unsupported toolbar element: {command!r}")
++    return command
++
++
++def _name(command):
++    """Return the historical persistent identifier of a toolbar element."""
++    command = _normalize(command)
++    if command is None:
++        return "Separator"
++    if isinstance(command, int):
++        return "Spacer"
++    name = command.uniqueName()
++    if not isinstance(name, str) or not name.strip() or ',' in name:
++        raise ValueError(f"Invalid toolbar command name: {name!r}")
++    return name
++
++
++class _Toolbar(tk.Frame):
++    """Native horizontal toolbar; no independently painted AUI canvas."""
++
++    def __init__(self, parent, window, text="", style=None, **kwargs):
++        """Initialize the frame and the native toolbar registry."""
++        kwargs.setdefault("relief", "raised")
++        kwargs.setdefault("borderwidth", 1)
++        super().__init__(parent, **kwargs)
++        self.parent = parent
++        self._tool_bitmap_size = (16, 16)
++        self._tool_by_id = {}
++        self.tools = []
++        self._margins = (0, 0, 0, 0)
++        self._auiManager = None
++        self._gripper_visible = False
++        self._agwStyle = 0
++
++    def SetToolBitmapSize(self, size):
++        """Set the icon size used by subsequently created UICommands."""
++        if isinstance(size, bool):
++            raise TypeError("A boolean is not an icon size")
++        if isinstance(size, int):
++            size = (size, size)
++        width, height = size
++        if any(isinstance(n, bool) or not isinstance(n, int) or n <= 0
++               for n in (width, height)):
++            raise ValueError("Icon dimensions must be positive integers")
++        self._tool_bitmap_size = (width, height)
++
++    def GetToolBitmapSize(self):
++        """Return the actual configured icon size."""
++        return self._tool_bitmap_size
++
++    @property
++    def tool_bitmap_size(self):
++        """Compatibility property for the historical public attribute."""
++        return self.GetToolBitmapSize()
++
++    @tool_bitmap_size.setter
++    def tool_bitmap_size(self, size):
++        self.SetToolBitmapSize(size)
++
++    def GetToolSize(self):
++        """Return the historical nominal tool size (icon dimensions)."""
++        return self.GetToolBitmapSize()
++
++    def SetMargins(self, *args):
++        """Apply symmetric (x,y) or explicit (left,right,top,bottom) margins."""
++        if len(args) == 1:
++            args = tuple(args[0])
++        if len(args) == 2:
++            x, y = args
++            args = (x, x, y, y)
++        if len(args) != 4:
++            raise TypeError("SetMargins expects two or four dimensions")
++        if any(not isinstance(n, int) or n < 0 for n in args):
++            raise ValueError("Margins must be nonnegative integers")
++        self._margins = tuple(args)
++        # Frame supports symmetric padding only; asymmetric padding is
++        # represented by a border-independent pack padding on each tool.
++        left, right, top, bottom = self._margins
++        self.configure(padx=min(left, right), pady=min(top, bottom))
++        self._apply_margins()
++
++    def _apply_margins(self):
++        """Apply asymmetric remainder to first/last and all tool edges."""
++        widgets = self.pack_slaves()
++        left, right, top, bottom = self._margins
++        for index, widget in enumerate(widgets):
++            if not hasattr(widget, "_toolbar_base_padding"):
++                info = widget.pack_info()
++                widget._toolbar_base_padding = (info['padx'], info['pady'])
++            x, y = widget._toolbar_base_padding
++            def pair(value):
++                values = self.tk.splitlist(value) if isinstance(value, str) else value
++                if not isinstance(values, (tuple, list)):
++                    values = (values,)
++                values = tuple(self.winfo_pixels(v) for v in values)
++                return values * 2 if len(values) == 1 else values
++            x1, x2 = pair(x)
++            y1, y2 = pair(y)
++            widget.pack_configure(padx=(x1 + (max(0, left-right) if index == 0 else 0),
++                                        x2 + (max(0, right-left) if index == len(widgets)-1 else 0)),
++                                  pady=(y1+max(0, top-bottom), y2+max(0, bottom-top)))
++
++    def SetMarginsXY(self, x, y):
++        """Set symmetric margins."""
++        self.SetMargins(x, y)
++
++    def SetMarginsSize(self, size):
++        """Set symmetric margins from a pair."""
++        self.SetMargins(*size)
++
++    def GetMargins(self):
++        """Return left, right, top and bottom margins."""
++        return self._margins
++
++    def _register_widget(self, widget, tool_id=None):
++        """Index a direct child exactly once and remove it when destroyed."""
++        if not isinstance(widget, tk.Misc) or not _exists(widget) or widget.master is not self:
++            raise ValueError("A toolbar tool must be a live direct child")
++        if tool_id is not None:
++            previous = self.getToolWidget(tool_id)
++            if previous is not None and previous is not widget:
++                raise ValueError(f"Duplicate toolbar tool id: {tool_id!r}")
++            widget.ui_command_id = tool_id
++            self._tool_by_id[tool_id] = widget
++        if widget not in self.tools:
++            self.tools.append(widget)
++            widget.bind("<Destroy>", self._forget_widget, add="+")
++        if not widget.winfo_manager():
++            widget.pack(side=tk.LEFT, padx=2, pady=2)
++        elif widget.winfo_manager() != "pack":
++            raise ValueError("Toolbar children must use pack()")
++        if any(self._margins):
++            self._apply_margins()
++        return widget
++
++    def _forget_widget(self, event):
++        """Forget the exact destroyed widget, not a replacement with its ID."""
++        widget = event.widget
++        if widget in self.tools:
++            self.tools.remove(widget)
++        tool_id = getattr(widget, "ui_command_id", None)
++        if self._tool_by_id.get(tool_id) is widget:
++            del self._tool_by_id[tool_id]
++
++    def getToolWidget(self, tool_id):
++        """Return the live native widget for the command identifier."""
++        widget = self._tool_by_id.get(tool_id)
++        if _exists(widget):
++            return widget
++        self._tool_by_id.pop(tool_id, None)
++        return None
++
++    def FindTool(self, tool_id):
++        """Native equivalent of looking up a tool by its ID."""
++        return self.getToolWidget(tool_id)
++
++    def FindControl(self, tool_id):
++        """Return a native control by its ID."""
++        return self.getToolWidget(tool_id)
++
++    def GetToolCount(self):
++        """Return the number of registered graphical elements."""
++        return len(self.tools)
++
++    def GetToolIndex(self, tool_id):
++        """Return the position of a tool, or -1 if absent."""
++        widget = self.getToolWidget(tool_id)
++        return self.tools.index(widget) if widget in self.tools else -1
++
++    GetToolPos = GetToolIndex
++
++    def FindToolByIndex(self, pos):
++        """Return a tool at a zero-based position."""
++        return self.tools[pos] if 0 <= pos < len(self.tools) else None
++
++    def DeleteTool(self, tool):
++        """Destroy a tool by ID or by native widget."""
++        widget = tool if isinstance(tool, tk.Misc) else self.getToolWidget(tool)
++        if widget not in self.tools:
++            return False
++        widget.destroy()
++        return True
++
++    def DeleteToolByPos(self, pos):
++        """Destroy the registered tool at a given position."""
++        return self.DeleteTool(self.tools[pos]) if 0 <= pos < len(self.tools) else False
++
++    def AddControl(self, control, label=""):
++        """Register a native child created by a specialized command."""
++        return self._register_widget(control, getattr(control, "ui_command_id", id(control)))
++
++    def add_separator(self):
++        """Add a vertical separator to the horizontal toolbar."""
++        widget = ttk.Separator(self, orient=tk.VERTICAL)
++        widget.pack(side=tk.LEFT, fill=tk.Y, padx=3, pady=2)
++        return self._register_widget(widget)
++
++    AddSeparator = AppendSeparator = add_separator
++
++    def AddSpacer(self, pixels):
++        """Add a fixed-width horizontal spacer."""
++        return self._register_widget(ttk.Frame(self, width=max(0, int(pixels))))
++
++    def AddStretchSpacer(self, proportion=1):
++        """Add an expanding spacer; pack distributes excess space equally."""
++        if isinstance(proportion, bool) or not isinstance(proportion, int) or proportion < 1:
++            raise ValueError("Spacer proportion must be a positive integer")
++        widget = ttk.Frame(self, width=1)
++        widget.pack(side=tk.LEFT, expand=True, fill=tk.X)
++        return self._register_widget(widget)
++
++    AppendStretchSpacer = AddStretchSpacer
++
++    def EnableTool(self, tool_id, state):
++        """Set native widget availability without executing its action."""
++        widget = self.getToolWidget(tool_id)
++        if isinstance(widget, ttk.Widget):
++            widget.state(["!disabled" if state else "disabled"])
++        elif widget is not None and "state" in widget.keys():
++            widget.configure(state=tk.NORMAL if state else tk.DISABLED)
++
++    def GetToolEnabled(self, tool_id):
++        """Return whether a tool exists and is not disabled."""
++        widget = self.getToolWidget(tool_id)
++        if isinstance(widget, ttk.Widget):
++            return not widget.instate(["disabled"])
++        return bool(widget is not None and ("state" not in widget.keys()
++                    or str(widget.cget("state")) != tk.DISABLED))
++
++    @staticmethod
++    def _variable_state(widget):
++        """Return Tcl variable name, selected value and deselected value."""
++        variable = str(widget.cget("variable"))
++        if isinstance(widget, (tk.Radiobutton, ttk.Radiobutton)):
++            return variable, widget.cget("value"), ""
++        return variable, widget.cget("onvalue"), widget.cget("offvalue")
++
++    def GetToolState(self, tool_id):
++        """Read the real check/radio state or the normal button's pressed state."""
++        widget = self.getToolWidget(tool_id)
++        if isinstance(widget, (ttk.Checkbutton, ttk.Radiobutton)):
++            return widget.instate(["selected"])
++        if isinstance(widget, (tk.Checkbutton, tk.Radiobutton)):
++            variable, selected, _ = self._variable_state(widget)
++            try:
++                return bool(widget.tk.call("string", "equal", widget.getvar(variable), selected))
++            except tk.TclError:
++                return False
++        if isinstance(widget, ttk.Button):
++            return widget.instate(["pressed"])
++        return isinstance(widget, tk.Button) and str(widget.cget("relief")) == "sunken"
++
++    GetToolToggled = GetToolState
++
++    def ToggleTool(self, tool_id, state):
++        """Update selection without invoking the command or changing its settings."""
++        widget = self.getToolWidget(tool_id)
++        if isinstance(widget, (tk.Checkbutton, tk.Radiobutton, ttk.Checkbutton, ttk.Radiobutton)):
++            variable, selected, deselected = self._variable_state(widget)
++            if state:
++                widget.setvar(variable, selected)
++            elif self.GetToolState(tool_id):
++                widget.setvar(variable, deselected)
++        elif isinstance(widget, ttk.Button):
++            widget.state(["pressed" if state else "!pressed"])
++        elif isinstance(widget, tk.Button):
++            widget.configure(relief="sunken" if state else "raised")
++
++    def SetToolBitmap(self, tool_id, bitmap):
++        """Replace a widget image and retain its Python reference."""
++        widget = self.getToolWidget(tool_id)
++        if widget is not None and "image" in widget.keys():
++            widget.configure(image=bitmap if bitmap is not None else "")
++            widget.image = bitmap
++
++    SetToolNormalBitmap = SetToolBitmap
++
++    def GetToolBitmap(self, tool_id):
++        """Return the retained native image, if present."""
++        return getattr(self.getToolWidget(tool_id), "image", None)
++
++    def MakeDisabledBitmap(self, bitmap):
++        """Return a grayscale Tk image preserving transparency, if possible."""
++        if bitmap is None or isinstance(bitmap, str):
++            return None
++        try:
++            from PIL import Image, ImageOps, ImageTk
++            if isinstance(bitmap, Image.Image):
++                image = bitmap.convert("RGBA")
++            elif isinstance(bitmap, ImageTk.PhotoImage):
++                image = ImageTk.getimage(bitmap).convert("RGBA")
++            elif isinstance(bitmap, tk.PhotoImage):
++                import io
++                image = Image.open(io.BytesIO(bitmap.tk.call(str(bitmap), "data", "-format", "png"))).convert("RGBA")
++            else:
++                return None
++            gray = ImageOps.grayscale(image).convert("RGBA")
++            gray.putalpha(image.getchannel("A"))
++            return ImageTk.PhotoImage(gray, master=self)
++        except (ImportError, OSError, TypeError, ValueError, tk.TclError):
++            log.debug("No separate disabled image; use native disabled state", exc_info=True)
++            return None
++
++    def AddLabelTool(self, id, label, bitmap1=None, bitmap2=None, kind="normal", **kwargs):
++        """Compatibility entry point for direct native tools, not UICommands.
++
++        Use appendUICommand for Task Coach actions. Direct tools must supply
++        a command callback explicitly; no AUI paint or event synthesis occurs.
++        """
++        command = kwargs.pop("command", None)
++        variable = kwargs.pop("variable", None)
++        value = kwargs.pop("value", id)
++        short = kwargs.pop("shortHelp", "")
++        long = kwargs.pop("longHelp", "")
++        if kwargs:
++            raise TypeError(f"Unsupported tool options: {', '.join(kwargs)}")
++        if self.getToolWidget(id) is not None:
++            raise ValueError(f"Duplicate toolbar tool id: {id!r}")
++        options = dict(text=label, command=command, compound=tk.LEFT)
++        if bitmap1 is not None and not isinstance(bitmap1, str):
++            options['image'] = bitmap1
++        # Numeric values are the constants of this project's aui_tk_constants.
++        kind = {0: "normal", 1: "checkbutton", 3: "radiobutton"}.get(kind, kind)
++        if kind in ("check", "checkbutton"):
++            variable = variable if variable is not None else tk.BooleanVar(master=self)
++            widget = tk.Checkbutton(self, variable=variable, indicatoron=False, **options)
++        elif kind in ("radio", "radiobutton"):
++            variable = variable if variable is not None else tk.StringVar(master=self)
++            widget = tk.Radiobutton(self, variable=variable, value=value, indicatoron=False, **options)
++        elif kind == "normal":
++            widget = tk.Button(self, **options)
++        else:
++            raise ValueError(f"Unsupported native tool kind: {kind!r}")
++        widget.image = options.get('image')
++        widget._toolbar_variable = variable
++        widget._short_help, widget._long_help = short, long
++        widget._disabled_image = bitmap2
++        return self._register_widget(widget, id)
++
++    def SetGripperVisible(self, visible):
++        """The independent native toolbar has no AUI docking grip."""
++        if visible:
++            raise NotImplementedError("Native toolbar docking grips are not implemented")
++        self._gripper_visible = False
++
++    def GetGripperVisible(self):
++        """Return False for the independent toolbar."""
++        return False
++
++    def GetAuiManager(self):
++        """Return the optional manager reference, not a docking guarantee."""
++        return self._auiManager
++
++    def SetAuiManager(self, manager):
++        """Retain a manager reference for legacy callers."""
++        self._auiManager = manager
++
++    def Realize(self):
++        """Native geometry managers already schedule layout; no resize callback."""
++        return True
++
++    def clear(self):
++        """Destroy children and reset registries; callbacks run on Destroy."""
++        for widget in self.winfo_children():
++            widget.destroy()
++        self.tools.clear()
++        self._tool_by_id.clear()
++
++    def Clear(self):
++        """Compatibility alias using the subclass's clear implementation."""
++        self.clear()
++
++    ClearTools = Clear
++
++
++class ToolBar(_Toolbar, uicommandcontainertk.UICommandContainerMixin):
++    """Customizable toolbar for a MainWindow or viewer controller."""
++
++    def __init__(self, parent, window, settings, size=(32, 32), **kwargs):
++        """Create the toolbar; parent_window may explicitly identify MainWindow."""
++        main = kwargs.pop("parent_window", None)
++        customizable = kwargs.pop("customizable", True)
++        # MainWindow is normally the application's Tk root. _root() follows
++        # widget ownership rather than a potentially floating wm toplevel.
++        if main is None:
++            root = parent._root()
++            controller = getattr(root, "_taskcoach_mainwindow", None)
++            if isinstance(window, (tk.Tk, tk.Toplevel)):
++                main = window
++            elif isinstance(controller, (tk.Tk, tk.Toplevel)):
++                main = controller
++            else:
++                main = root
++        super().__init__(parent, window, **kwargs)
++        self.__window = window
++        self.__settings = settings
++        self.__cache = None
++        self.__visibleUICommands = []
++        self.__customizeId = None
++        self.__customizable = bool(customizable)
++        self._command_by_widget = {}
++        self._visible_widgets = []
++        try:
++            uicommandcontainertk.UICommandContainerMixin.__init__(self, main)
++            self.SetToolBitmapSize((32, 32) if size is True else size)
++            self.loadPerspective(window.getToolBarPerspective(), customizable)
++        except Exception:
++            self.destroy()
++            raise
++
++    @staticmethod
++    def perspectiveForCommands(commands):
++        """Serialize stable historical names, including an explicit empty list."""
++        names = [_name(command) for command in commands]
++        return ','.join(names) if names else EMPTY_PERSPECTIVE
++
++    def uiCommands(self, cache=True):
++        """Return a copy of the owner's command catalogue.
++
++        Only an explicit refresh recreates commands; the editor should reuse
++        the existing catalogue (some viewer factories have side effects).
++        """
++        if self.__cache is None or not cache:
++            commands = [_normalize(c) for c in self.__window.createToolBarUICommands()]
++            self.__cache = [c for c in commands if _name(c) != CUSTOMIZE]
++        return self.__cache[:]
++
++    def _filterCommands(self, perspective, cache=True):
++        """Resolve names without duplicates; retain repeated structural tools."""
++        catalogue = self.uiCommands(cache=cache)
++        if perspective is None or (isinstance(perspective, str) and not perspective.strip()):
++            names = [_name(command) for command in catalogue]
++        elif not isinstance(perspective, str):
++            raise TypeError("A toolbar perspective must be a string or None")
++        elif perspective.strip() == EMPTY_PERSPECTIVE:
++            return []
++        else:
++            names = [name.strip() for name in perspective.split(',')]
++        index = {}
++        for command in catalogue:
++            name = _name(command)
++            if name in index and name not in ("Separator", "Spacer"):
++                log.warning("Duplicate catalogue command: %s", name)
++            index.setdefault(name, command)
++        index.update(Separator=None, Spacer=1)
++        commands, seen = [], set()
++        for name in names:
++            if not name or name == CUSTOMIZE:
++                continue
++            if name not in index:
++                log.warning("Unknown toolbar command: %s", name)
++            elif name in ("Separator", "Spacer") or name not in seen:
++                commands.append(index[name])
++                seen.add(name)
++        return commands
++
++    def getDefaultPerspective(self):
++        """Read the configured factory perspective, as in the wx toolbar."""
++        section = self.__window.settingsSection() if hasattr(self.__window, 'settingsSection') else 'view'
++        return self.__settings.getDefault(section, 'toolbarperspective')
++
++    def defaultUICommands(self):
++        """Return the factory-visible subset of the existing catalogue."""
++        return self._filterCommands(self.getDefaultPerspective())
++
++    def _render(self, commands, customizable):
++        """Build native children and record the actual successful layout."""
++        self.clear()
++        try:
++            self.appendUICommands(*commands)
++            if customizable:
++                if not any(isinstance(c, int) for c in commands):
++                    self.AddStretchSpacer()
++                from taskcoachlib.guitk.dialog.toolbartk import ToolBarEditor
++                from taskcoachlib.guitk.uicommand.uicommandtk import EditToolBarPerspective
++                command = EditToolBarPerspective(self, ToolBarEditor, settings=self.__settings)
++                gear = self.appendUICommand(command)
++                # Reserve the gear's space before packing left-hand tools, so
++                # customization remains accessible even when width is scarce.
++                first = self.pack_slaves()[0]
++                if first is not gear:
++                    gear.pack_configure(side=tk.RIGHT, before=first)
++                else:
++                    gear.pack_configure(side=tk.RIGHT)
++                if any(self._margins):
++                    self._apply_margins()
++                self.__customizeId = command.id
++            self.Realize()
++        except Exception:
++            self.clear()
++            raise
++
++    def loadPerspective(self, perspective, customizable=None, cache=True):
++        """Apply a perspective; restore the previous layout on rendering failure."""
++        if customizable is None:
++            customizable = self.__customizable
++        previous = self.__visibleUICommands[:]
++        previous_custom = self.__customizable
++        previous_cache = self.__cache
++        had_layout = bool(self.tools)
++        try:
++            commands = self._filterCommands(perspective, cache=cache)
++        except Exception:
++            self.__cache = previous_cache
++            raise
++        try:
++            self._render(commands, bool(customizable))
++        except Exception:
++            self.__cache = previous_cache
++            if had_layout:
++                try:
++                    self._render(previous, previous_custom)
++                except Exception:
++                    log.exception("Unable to restore previous toolbar layout")
++            raise
++        self.__customizable = bool(customizable)
++
++    def perspective(self):
++        """Serialize only user-selected commands, never the customization gear."""
++        return self.perspectiveForCommands(self.__visibleUICommands)
++
++    def savePerspective(self, perspective):
++        """Apply and persist the canonical layout; roll back the UI on failure."""
++        previous = self.__visibleUICommands[:]
++        self.loadPerspective(perspective)
++        try:
++            self.__window.saveToolBarPerspective(self.perspective())
++        except Exception:
++            try:
++                self._render(previous, self.__customizable)
++            except Exception:
++                log.exception("Unable to restore toolbar after save failure")
++            raise
++
++    def visibleUICommands(self):
++        """Return a copy of visible user commands, excluding internal controls."""
++        return self.__visibleUICommands[:]
++
++    def getToolIdByCommand(self, commandName):
++        """Return the actual command ID (which may be a UUID), or None."""
++        if commandName == CUSTOMIZE:
++            return self.__customizeId if self.getToolWidget(self.__customizeId) is not None else None
++        for widget, command in self._command_by_widget.items():
++            if _exists(widget) and _name(command) == commandName:
++                return command.id
++        return None
++
++    def appendUICommand(self, ui_command):
++        """Append a command using its native widget creation contract."""
++        ui_command = _normalize(ui_command)
++        if ui_command is None:
++            return self.add_separator()
++        if isinstance(ui_command, int):
++            widget = self.AddStretchSpacer(ui_command)
++            self.__visibleUICommands.append(ui_command)
++            self._visible_widgets.append(widget)
++            return widget
++        tool_id = ui_command.id
++        if self.getToolWidget(tool_id) is not None:
++            raise ValueError(f"Duplicate toolbar command id: {tool_id!r}")
++        before = set(self.winfo_children())
++        try:
++            widget = ui_command.appendToToolBar(self)
++            if widget is None:
++                new = [w for w in self.winfo_children() if w not in before]
++                if len(new) != 1:
++                    raise RuntimeError(f"{_name(ui_command)} did not return a unique toolbar widget")
++                widget = new[0]
++            if widget in before:
++                raise ValueError("A UICommand must create a new toolbar widget")
++            self._register_widget(widget, tool_id)
++            self._command_by_widget[widget] = ui_command
++            if _name(ui_command) != CUSTOMIZE:
++                self.__visibleUICommands.append(ui_command)
++                self._visible_widgets.append(widget)
++            return widget
++        except Exception:
++            for child in self.winfo_children():
++                if child not in before:
++                    child.destroy()
++            raise
++
++    def add_separator(self):
++        """Append a separator, preserving the public visible model."""
++        widget = super().add_separator()
++        self.__visibleUICommands.append(None)
++        self._visible_widgets.append(widget)
++        return widget
++
++    AddSeparator = AppendSeparator = add_separator
++
++    def _forget_widget(self, event):
++        """Remove a dead widget and its associated command reference."""
++        self._command_by_widget.pop(event.widget, None)
++        if event.widget in self._visible_widgets:
++            index = self._visible_widgets.index(event.widget)
++            self._visible_widgets.pop(index)
++            self.__visibleUICommands.pop(index)
++        super()._forget_widget(event)
++
++    def clear(self):
++        """Remove all graphical attachments, retaining the command catalogue."""
++        super().clear()
++        self._command_by_widget.clear()
++        self._visible_widgets.clear()
++        self.__visibleUICommands = []
++        self.__customizeId = None
++
++    def detach(self):
++        """Release the toolbar's widgets and cached commands; safe to repeat."""
++        if _exists(self):
++            self.clear()
++        self.__cache = None
++
++    def destroy(self):
++        """Destroy native children before the frame and release the catalogue."""
++        if _exists(self):
++            self.detach()
++            super().destroy()
++
++
++class MainToolBar(ToolBar):
++    """MainWindow toolbar; its parent grid controls top/bottom placement.
++
++    No synthetic resize events, after timers or parent minimum-size changes
++    are necessary for the native toolbar.
+     """
+-    Une classe interne qui représente une barre d'outils basée sur la classe AuiToolBar de la bibliothèque wxPython.
+-
+-    Cette classe est utilisée comme base pour la classe ToolBar, qui ajoute des fonctionnalités de personnalisation à la barre d'outils.
+-
+-    AuiToolBar est une barre d'outils entièrement dessinée par le propriétaire,
+-    parfaitement intégrée au système de mise en page AUI. Cela permet le glisser-déposer des barres d'outils,
+-    le comportement d'ancrage/flottant et la possibilité de définir des éléments de « débordement » dans la barre d'outils elle-même.
+-
+-    Le thème par défaut utilisé est AuiDefaultToolBarArt, qui offre une apparence moderne et brillante.
+-    Le thème peut être modifié en appelant AuiToolBar.SetArtProvider.
+-    """
+-
+-    def __init__(self, parent, window, text, style):
+-        #
+-        # super().__init__(parent, agwStyle=aui.AUI_TB_NO_AUTORESIZE)
+-        super().__init__(parent, window, text=text)
+-
+-    def AddLabelTool(self, id, label, bitmap1, bitmap2, kind, **kwargs):
+-        """Ajoute un outil à la barre d'outils.
+-
+-        Il s'agit de la version complète d'wx.lib.agw.aui.auibar.AuiToolBar.AddTool.
+-
+-        Args:
+-            id:
+-            label:
+-            bitmap1:
+-            bitmap2:
+-            kind:
+-            **kwargs:
+-
+-        Returns:
+-
+-        """
+-
+-        long_help_string = kwargs.pop("longHelp", "")
+-        short_help_string = kwargs.pop("shortHelp", "")
+-        # bitmap2 = self.MakeDisabledBitmap(bitmap1)
+-        # TypeError: _Toolbar.MakeDisabledBitmap() takes 1 positional argument but 2 were given
+-        # Attention ligne 63 déclaration de MakeDisabledBitmap. Ne pas mettre staticmethod.
+-        # On vérifie bitmap1 avant de tenter de générer bitmap2
+-        if bitmap1 and not isinstance(bitmap1, str):
+-            bitmap2 = self.MakeDisabledBitmap(bitmap1)
+-        else:
+-            # # Si bitmap1 est une chaîne ou invalide, on utilise NullBitmap
+-            # # bitmap2 = wx.NullBitmap
+-            # bitmap2 = tk.PhotoImage.blank  # ?
+-            bitmap2 = None
+-            if isinstance(bitmap1, str):
+-                log.error(
+-                    f"AddLabelTool: bitmap1 pour '{label}' est une chaîne de caractères : {bitmap1}"
+-                )
+-                # bitmap1 = wx.NullBitmap
+-                bitmap1 = None
+-        # auibar..AuiToolBar.AddTool ajoute un outil à la barre d'outils. Il s'agit de la version complète de :meth:`AddTool` :
+-        super().AddTool(
+-            id,
+-            label,
+-            bitmap1,
+-            bitmap2,
+-            kind,
+-            short_help_string,
+-            long_help_string,
+-            None,
+-            None,
+-        )
+-        # bitmap2 est un NoneType ! ?
+-        # File
+-        # "/home/sylvain/Téléchargements/src/TaskCoach2.7/TaskCoach-future2/lib/python3.12/site-packages/wx/lib/agw/aui/auibar.py", line
+-        # 1834, in AddTool
+-        # if not item.disabled_bitmap.IsOk():
+-        #     ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^
+-        # AttributeError: 'NoneType' object has no attribute 'IsOk'
+-        #     def AddTool(self, tool_id, label, bitmap, disabled_bitmap, kind, short_help_string='', long_help_string='', client_data=None, target=None):
+-        #         """
+-        #         Ajoute un outil à la barre d'outils. Il s'agit de la version complète de :meth:`AddTool`.
+-        #
+-        #         :param integer `tool_id`: an integer by which the tool may be identified in subsequent operations;
+-        #         :param string `label`: the toolbar tool label;
+-        #         :param wx.Bitmap `bitmap`: the primary tool bitmap;
+-        #         :param wx.Bitmap `disabled_bitmap`: the bitmap to use when the tool is disabled. If it is equal to
+-        #          :class:`NullBitmap`, the disabled bitmap is automatically generated by greing the normal one;
+-        #         :param integer `kind`: the item kind. Can be one of the following:
+-        #
+-        #          ========================  =============================
+-        #          Item Kind                 Description
+-        #          ========================  =============================
+-        #          ``ITEM_CONTROL``          The item in the :class:`AuiToolBar` is a control
+-        #          ``ITEM_LABEL``            The item in the :class:`AuiToolBar` is a text label
+-        #          ``ITEM_SPACER``           The item in the :class:`AuiToolBar` is a spacer
+-        #          ``ITEM_SEPARATOR``        The item in the :class:`AuiToolBar` is a separator
+-        #          ``ITEM_CHECK``            The item in the :class:`AuiToolBar` is a toolbar check item
+-        #          ``ITEM_NORMAL``           The item in the :class:`AuiToolBar` is a standard toolbar item
+-        #          ``ITEM_RADIO``            The item in the :class:`AuiToolBar` is a toolbar radio item
+-        #          ========================  =============================
+-        #
+-        #         :param string `short_help_string`: this string is used for the tools tooltip;
+-        #         :param string `long_help_string`: this string is shown in the statusbar (if any) of the parent
+-        #          frame when the mouse pointer is inside the tool.
+-        #         :param PyObject `client_data`: whatever Python object to associate with the toolbar item.
+-        #         :param `target`: a custom string indicating that an instance of :class:`~wx.lib.agw.aui.framemanager.AuiPaneInfo`
+-        #          has been minimized into this toolbar.
+-        #          """
+-
+-    # def GetToolState(self, toolId):
+-    def GetToolState(self, tool_id):
+-        """wx.lib.agw.aui.auibar.AuiToolBar.GetToolToggle indique si un outil est activé ou non.
+-
+-        Args :
+-            tool_id (integer) : the toolbar item identifier.
+-        """
+-        # Cela s'applique uniquement à un outil qui a été spécifié comme outil toggle(à bascule).
+-        # return self.GetToolToggled(toolId)
+-        return self.GetToolToggled(tool_id)
+-
+-    def SetToolBitmapSize(self, size):
+-        """Définit la taille par défaut de chaque bitmap d'outil. La taille bitmap par défaut est de 16 x 15 pixels.
+-
+-        Args :
+-            size (wx.Size) : The size of the bitmaps in the toolbar.
+-        """
+-        self.__size = size
+-        # TODO : à remplacer par
+-        # super().SetToolBitmapSize(size)  # ?
+-
+-    def GetToolBitmapSize(self):
+-        """Renvoie la taille du bitmap attendue par la barre d'outils.
+-
+-        La taille bitmap par défaut est de 16 x 15 pixels.
+-        """
+-        # return self.__size
+-        # # TODO : à remplacer par wx.GetToolBitmapSize(self) inclut dans AuiToolBar
+-        # return self.ToolBar.GetToolBitmapSize()
+-        # return GetToolBitmapSize(self)
+-        return super().GetToolBitmapSize()  # existe ? oui
+-
+-    def GetToolSize(self):
+-        """Renvoie la taille du bitmap.
+-
+-        La taille bitmap par défaut est de 16 x 15 pixels.
+-        """
+-        return self.__size
+-
+-    def SetMargins(self, *args):
+-        """
+-        Définissez les valeurs à utiliser comme marges pour la barre d'outils.
+-
+-        Args :
+-
+-            x (int) : marge gauche, marge droite et valeur de séparation inter-outils ;
+-
+-            y (int) : marge supérieure, marge inférieure et valeur de séparation inter-outils.
+-
+-        ou
+-
+-            left (int) : la marge gauche de la barre d'outils;
+-
+-            right (int) : la marge droite de la barre d'outils;
+-
+-            top (int) : la marge supérieure de la barre d'outils;
+-
+-            bottom (int) : la marge inférieure de la barre d’outils.
+-        """
+-        if len(args) == 2:
+-            super().SetMarginsXY(args[0], args[1])
+-        else:
+-            super().SetMargins(*args)
+-
+-    # @staticmethod
+-    # def MakeDisabledBitmap(self, bitmap: wx.Bitmap) -> wx.Bitmap:
+-    def MakeDisabledBitmap(self, bitmap):
+-        """
+-        Crée une version en niveaux de gris d'un bitmap pour l'afficher en mode désactivé.
+-
+-        Args :
+-            bitmap (wx.Bitmap) : Le bitmap à convertir.
+-
+-        Returns :
+-            (wx.Bitmap) : Le bitmap converti en niveaux de gris.
+-        """
+-        # Penser à utiliser SetToolDisabledBitmap(self, tool_id, bitmap) qui
+-        # Définit le bitmap de l'outil désactivé pour l'outil identifié par tool_id.
+-
+-        # Paramètres :
+-
+-        # tool_id (entier) – l'identifiant de l'outil ;
+-
+-        # bitmap (wx.Bitmap) – le nouveau bitmap désactivé pour l'élément de la barre d'outils.
+-        # Eviter que si bitmap.ConvertToImage() retourne un objet invalide, le retour plantera.
+-        # Sécurité : vérifier si le bitmap est bien un objet wx.Bitmap
+-        if isinstance(bitmap, str):
+-            log.error(
+-                "MakeDisabledBitmap a reçu une chaîne ('%s') au lieu d'un wx.Bitmap. Utilisation d'un bitmap nul.",
+-                bitmap,
+-            )
+-            # return wx.NullBitmap
+-            return None
+-            # return bitmap
+-            # return artprovider.getBitmap(bitmap)
+-
+-        if not bitmap or not bitmap.IsOk():
+-            log.error(
+-                "Le bitmap fourni est invalide ou None dans MakeDisabledBitmap"
+-            )
+-            # return (
+-            #     wx.NullBitmap
+-            # )  # Retourner un bitmap nul plutôt que None pour éviter des erreurs en aval
+-            return None
+-        else:
+-            # return bitmap.ConvertToImage().ConvertToGreyscale().ConvertToBitmap()
+-            try:
+-                return (
+-                    bitmap.ConvertToImage()
+-                    .ConvertToGreyscale()
+-                    .ConvertToBitmap()
+-                )
+-            except Exception as e:
+-                log.error(
+-                    "Erreur lors de la conversion du bitmap en niveaux de gris : %s",
+-                    e,
+-                )
+-                return bitmap
+-
+-
+-# # class ToolBar(ttk.Frame, uicommandcontainertk.UICommandContainerMixin):
+-# class ToolBar(ttk.LabelFrame, uicommandcontainertk.UICommandContainerMixin):
+-class ToolBar(_Toolbar, uicommandcontainertk.UICommandContainerMixin):
+-    """A class that represents a customizable toolbar in the Task Coach UI."""
+-
+-    # La classe ToolBar hérite de ttk.LabelFrame et de uicommandcontainertk.UICommandContainerMixin.
+-    # Elle reçoit un parent et un window (qui est le contrôleur) lors de son initialisation.
+-    # Elle appelle loadPerspective pour charger la configuration de la barre d'outils.
+-    # Dans loadPerspective, la méthode appendUICommands est appelée pour ajouter les commandes à la barre d'outils.
+-
+-    # def __init__(self, window, settings, size=(32, 32), **kwargs):
+-    # CHANGEMENT : La signature accepte 'parent' (pour le widget) et 'window' (pour la logique)
+-    def __init__(self, parent, window, settings, size=(32, 32), **kwargs):
+-        # super().__init__(window, **kwargs)
+-        # CHANGEMENT : On passe 'parent' au constructeur de ttk.Frame
+-        super().__init__(parent, window, text="ToolBar", style=None, **kwargs)
+-        # log.debug(f"Initializing ToolBar in parent window: {type(window).__name__}, size: {size}")
+-        log.debug(
+-            f"ToolBar.__init__ : initialise dans le parent widget: {parent}{type(parent).__name__}, controller window: {type(window).__name__}, avec des icones de taille: {size}"
+-        )
+-        self.parent = parent
+-        self.__window = window  # On garde 'window' pour la logique
+-        self.__settings = settings
+-        self.__visibleUICommands = []
+-        self.__cache = None
+-        self.__customizeId = None
+-        self.tool_bitmap_size = size  # Store the tool bitmap size
+-
+-        self.tools = []  # Use a list to store the tools
+-        # self.load_perspective(window.getToolBarPerspective())
+-        # Cet appel fonctionne maintenant car self.__window est le Viewer
+-        self.loadPerspective(
+-            self.__window.getToolBarPerspective()
+-        )  # Appeler la méthode sur le contrôleur
+-        self.configure(
+-            relief="raised", borderwidth=1
+-        )  # Add border for visual appearance
+-        # La "bonne pratique" est la suivante :
+-        # si tu stockes une variable (window) dans une variable d'instance (self.__window),
+-        # c'est parce que tu as l'intention d'utiliser self.__window partout ailleurs dans la classe.
+-        #
+-        # Utiliser self.__window.get...() au lieu de window.get...() est plus cohérent.
+-        # Cela montre que la barre d'outils dépend de sa variable d'instance (self.__window) pour fonctionner,
+-        # et non d'une variable locale qui n'existe que dans __init__.
+-        # C'est plus propre et plus facile à maintenir si jamais on doit réorganiser le code.
+-
+-    def loadPerspective(self, perspective, customizable=True, cache=True):
+-        """
+-        Charge une perspective de la barre d'outils à partir d'une chaîne de caractères.
+-
+-        Args :
+-            perspective : Perspective de la barre d'outils sous forme de chaîne de caractères.
+-            customizable : Valeur booléenne indiquant si la barre d'outils est personnalisable.
+-            cache : Valeur booléenne indiquant si la mise en cache des commandes UI est activée.
+-
+-        Returns :
+-            None
+-        """
+-        log.debug(
+-            f"ToolBar.load_perspective: Commence la toolbar avec la liste de perspective: {perspective}"
+-        )
+-        self.clear()
+-        commands = self._filterCommands(perspective, cache=cache)
+-        log.debug(
+-            f"ToolBar.load_perspective: La liste des commandes filtrées sont: {commands}"
+-        )
+-        self.__visibleUICommands = commands[:]
+-
+-        if customizable:
+-            if 1 not in commands:
+-                commands.append(1)
+-
+-                # from taskcoachlib.gui.dialog.toolbar import ToolBarEditor  #Needs to be converted
+-            log.debug(
+-                "ToolBar.loadPerspective : Ajout du bouton de personnalisation de la barre d'outils"
+-            )
+-            from taskcoachlib.guitk.dialog.toolbartk import ToolBarEditor
+-
+-            uiCommand = (
+-                uicommandtk.EditToolBarPerspective(  # Needs to be converted
+-                    self, ToolBarEditor, settings=self.__settings
+-                )
+-            )
+-            commands.append(uiCommand)
+-            # self.__customizeId = uiCommand.id
+-            # if operating_system.isMac():
+-            #     commands.append(None)  # Errr...
+-        # self.add_separator()
+-        self.appendUICommands(*commands)
+-        log.debug(
+-            f"ToolBar.loadPerspective : Fin de la configuration de la barre d'outils:{self} qui devrait contenir les commandes: {self.__visibleUICommands}."
+-        )
+-
+-    # def perspective(self) -> str:
+-    def perspective(self):
+-        """
+-        Retourne la perspective actuelle de la barre d'outils sous forme de chaîne de caractères.
+-
+-        La perspective est une chaîne de caractères qui représente
+-        les commandes actuellement affichées sur la barre d'outils,
+-        dans l'ordre dans lequel elles apparaissent.
+-        """
+-        names = list()
+-        for uiCommand in self.__visibleUICommands:
+-            if uiCommand is None:
+-                names.append("Separator")
+-            elif isinstance(uiCommand, int):
+-                names.append("Spacer")
+-            else:
+-                names.append(uiCommand.uniqueName())
+-        return ",".join(names)  # Utiliser ", ", non ?
+-
+-    # def savePerspective(self, perspective: str):
+-    def savePerspective(self, perspective):
+-        """
+-        Enregistre la perspective actuelle de la barre d'outils dans les préférences de l'application.
+-
+-        Args :
+-            perspective (str) : La perspective à enregistrer.
+-        """
+-        self.loadPerspective(perspective)
+-        self.__window.saveToolBarPerspective(perspective)
+-
+-    def _filterCommands(
+-        self, perspective, cache=True
+-    ):  # Identique à la version wx.
+-        """Return the commands corresponding to a toolbar perspective.
+-
+-        Accept both comma-separated formats, with or without spaces.
+-        Ignore obsolete command identifiers.
+-        """
+-        # commands = []
+-        if not perspective:
+-            return []
+-        if perspective:
+-            index = {
+-                command.uniqueName(): command
+-                for command in self.uiCommands(cache=cache)
+-                if command is not None and not isinstance(command, int)
+-            }
+-            index["Separator"] = None
+-            index["Spacer"] = 1
+-
+-            commands = []
+-
+-            for class_name in perspective.split(","):
+-                class_name = class_name.strip()
+-                if class_name in index:
+-                    commands.append(index[class_name])
+-                # else:
+-                #     commands = list(self.uiCommands(cache=cache))
+-                elif class_name:
+-                    log.warning(
+-                        "Unknown toolbar command: %s", class_name
+-                    )
+-        return commands
+-
+-    def clear(self):
+-        # """Clears the toolbar and all its widgets."""
+-        """Détruit tous les widgets de la barre d'outils et réinitialise ses références."""
+-        # Parcourt une copie de la liste des widgets enfants de la barre d'outils.
+-        for widget in self.winfo_children():
+-            # Détruit le widget Tkinter afin de libérer également sa commande Tcl.
+-            widget.destroy()
+-
+-        # Supprime toutes les références Python vers les anciens widgets détruits.
+-        # Est-ce bien nécessaire ? self.tools ne sert-il pas à réinitialiser ?
+-        self.tools.clear()
+-
+-        # Supprime également l'éventuel dictionnaire secondaire des widgets.
+-        if hasattr(self, "_tool_by_id"):
+-            # Vide le dictionnaire qui pourrait contenir des références vers les widgets détruits.
+-            self._tool_by_id.clear()
+-
+-        # Réinitialise la liste des commandes actuellement visibles.
+-        self.__visibleUICommands = []
+-
+-    def detach(self):
+-        self.clear()
+-        self.__visibleUICommands = self.__cache = None
+-
+-    # def appendUICommands(self, *commands):  # Méthode de appendUICommands ! Contenu dans UICommandContainerMixin
+-    #     """Appends multiple UI commands to the toolbar."""
+-    #     for command in commands:
+-    #         self.appendUICommand(command)
+-
+-    def appendUICommand(self, ui_command):
+-        """Appends a single UI command to the toolbar."""
+-        log.debug(f"ToolBar.appendUICommand : Ajoute la command {ui_command}")
+-        if ui_command is None:
+-            # # Separator
+-            # # ttk.Separator(self, orient=tk.VERTICAL).pack(side=tk.LEFT, padx=2)
+-            # ttk.Separator(self, orient=tk.HORIZONTAL).pack(
+-            #     side=tk.LEFT, padx=2
+-            # )
+-            self.add_separator()
+-            return
+-        # elif isinstance(ui_command, int):
+-        if isinstance(ui_command, int):
+-            # Spacer (using an empty label with weight)
+-            spacer = ttk.Label(self, text="")  # TODO : obtenir les images !
+-            spacer.pack(
+-                side=tk.LEFT, expand=True, fill=tk.X
+-            )  # Expand and fill
+-            return
+-        # else:
+-        # UICommand (create a button)
+-        try:
+-            before_children = list(self.winfo_children())
+-            # # Adapt appendToToolBar to create ttk.Button
+-            # button = ui_command.appendToToolBar(self)  # Pass the toolbar instance
+-            # # button = ttk.Button()
+-            # # button.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2, pady=2)
+-            #
+-            # # On stocke l'ID dans le widget Tkinter lui-même pour le retrouver plus tard
+-            # button.ui_command_id = ui_command.id
+-            widget = ui_command.appendToToolBar(self)  # peut renvoyer None
+-            log.debug(
+-                "ToolBar.appendUICommand : appendToToolBar(%r) a retourné %r de type %s",
+-                ui_command,
+-                widget,
+-                type(widget).__name__ if widget is not None else "None",
+-            )
+-
+-            if widget is None:
+-                # Tentative de détection du widget créé (dernier nouvel enfant)
+-                after_children = list(self.winfo_children())
+-                new_children = [
+-                    w for w in after_children if w not in before_children
+-                ]
+-                if new_children:
+-                    widget = new_children[-1]
+-                    log.warning(
+-                        f"ToolBar.appendUICommand : détecte un nouveau widget {widget} créé par appendToToolBar.",
+-                        stack_info=True,
+-                    )
+-                elif hasattr(ui_command, "_widget"):
+-                    widget = getattr(ui_command, "_widget")
+-                    log.warning(
+-                        f"ToolBar.appendUICommand : récupère ui_command._widget : {widget}."
+-                    )
+-                else:
+-                    log.error(
+-                        "ToolBar.appendUICommand : appendToToolBar a renvoyé None et aucun widget détecté pour %r",
+-                        ui_command,
+-                    )
+-                    return
+-
+-                    # Ne pas écrire directement sur l'objet widget (sécurisé):
+-            try:
+-                widget.ui_command_id = ui_command.id
+-            except Exception:
+-                # Widget ne permet pas nouveaux attributs -> garder le mapping séparé
+-                if not hasattr(self, "_tool_by_id"):
+-                    self._tool_by_id = {}
+-                self._tool_by_id[ui_command.id] = widget
+-                log.exception(
+-                    "ToolBar.appendUICommand : erreur lors de l'ajout de la commande, appendToToolBar(%r) returned %r",
+-                    ui_command,
+-                    widget,
+-                )
+-
+-            # self.tools.append(button)
+-            self.tools.append(widget)
+-            log.info(
+-                f"ToolBar.appendUICommand : Les UICommands de ToolBar sont {self.tools}."
+-            )
+-        except Exception as e:
+-            # log.error(
+-            #     f"ToolBar.appendUICommand : Error adding command {ui_command.id}{ui_command}: {e}"
+-            # )
+-            command_id = getattr(ui_command, "id", "<id-inconnu>")
+-            log.exception(
+-                "ToolBar.appendUICommand : erreur lors de l'ajout de la commande %s%s",
+-                command_id,
+-                ui_command,
+-            )
+-            raise
+-        # if button:  # TODO : gérer le bouton ?
+-        #     return button
+-
+-    def uiCommands(self, cache=True):  # Identique à la version wx
+-        """Returns a list of UI commands to display on the toolbar."""
+-        if self.__cache is None or not cache:
+-            self.__cache = (
+-                self.__window.createToolBarUICommands()
+-            )  # needs to be converted
+-        return self.__cache
+-
+-    def visibleUICommands(self):  # Identique à v. wx
+-        """Returns a list of the UI commands currently displayed on the toolbar."""
+-        return self.__visibleUICommands[:]
+-
+-    def add_separator(self):
+-        # def appendSeparator(self):
+-        """
+-        Ajoute un séparateur à la barre d'outils.
+-        Cette méthode doit être implémentée par la classe qui utilise ce mixin.
+-        """
+-        # self.add_separator()
+-        # ttk.Separator(self, orient=tk.VERTICAL).pack(side=tk.LEFT, padx=2)
+-        # ttk.Separator(self, orient=tk.HORIZONTAL).pack(side=tk.BOTTOM, padx=2)  # Ne fonctionne pas directement ici !
+-        # ttk.Separator(self, orient=tk.HORIZONTAL).pack(
+-        #     side=tk.TOP, fill=tk.X, pady=2
+-        # )
+-        ttk.Separator(self, orient=tk.VERTICAL).pack(
+-            side=tk.LEFT, fill=tk.Y, pady=2
+-        )  # SUPER !
+-        # raise NotImplementedError("La méthode 'AppendSeparator' doit être implémentée par la classe qui utilise ce mixin.")
+-        # raise NotImplementedError("La méthode 'Add_h_Separator' doit être implémentée par la classe qui utilise ce mixin.")
+-
+-    def getToolWidget(self, tool_id):
+-        """
+-        Retourne le widget associé à un identifiant de commande encore existant.
+-
+-        Retrouve le widget dans la liste self.tools par son ID.
+-        """
+-        # Parcourt tous les widgets actuellement enregistrés dans la barre d'outils.
+-        for tool in self.tools:
+-            # # On vérifie si c'est un widget (pas un séparateur) et s'il a le bon ID
+-            # if (
+-            #     hasattr(tool, "ui_command_id")
+-            #     and tool.ui_command_id == tool_id
+-            # ):
+-            #     return tool
+-            # Vérifie que l'objet possède bien l'identifiant d'une commande.
+-            if not hasattr(tool, "ui_command_id"):
+-                # Ignore les widgets qui ne correspondent pas à une UICommand.
+-                continue
+-
+-            # Vérifie que l'identifiant du widget correspond à celui recherché.
+-            if tool.ui_command_id != tool_id:
+-                # Passe au widget suivant lorsque l'identifiant ne correspond pas.
+-                continue
+-
+-            # Vérifie que le widget existe encore réellement dans Tcl/Tk.
+-            try:
+-                if tool.winfo_exists():
+-                    # Retourne uniquement un widget encore valide.
+-                    return tool
+-            except tk.TclError:
+-                # Ignore une référence vers un widget dont la commande Tcl a disparu.
+-                continue
+-
+-        # Aucun widget valide correspondant à l'identifiant n'a été trouvé.
+-        return None
+-
+-    def GetToolState(self, tool_id):
+-        """
+-        Vérifie si l'outil est enfoncé.
+-        GetToolWidget indique si un outil est activé ou non.
+-
+-        Args :
+-            toolId/tool_id (integer) : the toolbar item identifier.
+-        """
+-        widget = self.getToolWidget(tool_id)
+-        if widget:
+-            return widget.cget("relief") == "sunken"
+-        return False
+-
+-    # def ToggleTool(self, tool_id, toggle):
+-    def ToggleTool(self, id, state):
+-        """Change le relief du widget trouvé dans la liste."""
+-        # widget = self.getToolWidget(tool_id)
+-        widget = self.getToolWidget(id)
+-        if widget:
+-            # widget.config(relief="sunken" if toggle else "raised")
+-            widget.config(relief="sunken" if state else "raised")
+-
+-
+-# classe de base_uicommand.py ! : à transférer !
+-# class UICommand:  # Base class, needs conversion
+-#     """Base class for UI commands."""
+-#     def __init__(self, toolbar, command=None, tooltip=None, image_path=None):
+-#         self.toolbar = toolbar
+-#         self.command = command
+-#         self.tooltip = tooltip
+-#         self.image_path = image_path
+-#         self.normal_image = None   # To store the normal image
+-#         self.disabled_image = None  # To store the disabled image
+-#         self.button = None
+-#
+-#     def appendToToolBar(self, toolbar):
+-#         """Creates a ttk.Button for the toolbar."""
+-#         # Load the image
+-#         # image = Image.open(self.image_path)
+-#         # self.normal_image = ImageTk.PhotoImage(image) # Store the normal image
+-#
+-#         # # Create a disabled version (e.g., grayscale)
+-#         # disabled_image = image.convert('L')  # Convert to grayscale
+-#         # self.disabled_image = ImageTk.PhotoImage(disabled_image) # Store the disabled image
+-#
+-#         button = ttk.Button(toolbar,
+-#                             # image=self.normal_image,  # Use the normal image initially
+-#                             state=tk.NORMAL,        # Start as enabled
+-#                             command=self.do_command,
+-#                             # compound=tk.TOP          # To put image above text
+-#                             )
+-#
+-#         button.pack(side=tk.LEFT, padx=1, pady=1)  # Pack the button into the toolbar
+-#         self.button = button
+-#
+-#         return button  # Return the button instance
+-#
+-#     def do_command(self):
+-#         """Executes the command associated with the UI command."""
+-#         if self.command:
+-#             self.command()
+-
+-# Example Usage (in your main application window):
+-# self.toolbar = ToolBar(self, self.settings, relief=tk.RAISED, bd=2)
+-# self.toolbar.pack(side=tk.TOP, fill=tk.X)
+-
+-class MainToolBar(ToolBar):
+-    """
+-    Une sous-classe de ToolBar qui est utilisée dans la fenêtre principale de Task Coach.
+-    """
+-
+-    def __init__(self, *args, **kwargs):
+-        """
+-        Initialise une nouvelle instance de la classe MainToolBar, utilisée dans la fenêtre principale.
+-
+-        Args :
+-            *args : Les arguments positionnels à passer à la méthode __init__ de la classe parent ToolBar.
+-            **kwargs : Les arguments par mot-clé à passer à la méthode __init__ de la classe parent ToolBar.
+-        """
+-        super().__init__(*args, **kwargs)
+-        # self.Bind(
+-        #     wx.EVT_SIZE, self._OnSize
+-        # )  # Je pense qu'il y a une erreur ici !
+-        # self.parent.bind("<Configure>", self._OnSize)
+-        # Le canvas de AuiToolBar possède déjà sa propre liaison <Configure>, qui appelle OnPaint() quand sa taille change.
+-        self._is_resizing = False
+-        self._resize_timer = None
+-        self._resize_delay_ms = 50  # régler si nécessaire
+-        # Dernière taille initialisé avec la taille actuelle de la barre d'outils.
+-        # Cela nous servira de point de référence pour déterminer si un changement "véritable" s'est produit.
+-        # Permet de s'assurer qu'un nouvel événement de taille n'est planifié
+-        # que si la taille de la barre d'outils a effectivement changé,
+-        # plutôt que d'être déclenché par une cascade d'événements à partir d'un seul changement de taille.
+-        # self._last_size = self.GetSize()
+-        log.debug(f"MainToolBar.__init__ : Initialisation de la barre d'outils {self.__class__.__name__}.")
+-        log.debug(f"MainToolBar.__init__ : qui a _last_size ? self.__window ? {self._ToolBar__window._last_size}.")
+-        # self._last_size = (self.parent.winfo_width(), self.parent.winfo_height())
+-        self._last_size = (self.winfo_width(), self.winfo_height())
+-
+-    # def _OnSize(self, event):
+-    #     """
+-    #     Gestionnaire d'événements pour le redimensionnement de la fenêtre.
+-    #
+-    #     Cette méthode ajuste la taille de la barre d'outils en fonction de la taille de la fenêtre parent.
+-    #
+-    #     Args :
+-    #         event (wx.SizeEvent) : L'événement de redimensionnement.
+-    #     """
+-    #     event.Skip()
+-    #     current_size = self.GetSize()
+-    #     if not self._is_resizing:
+-    #         return
+-    #     # # On Windows XP, the sizes are off by 1 pixel. I fear that this value depends
+-    #     # # on the user's config so let's take some margin.
+-    #     # if abs(event.GetSize()[0] - self.GetParent().GetClientSize()[0]) >= 10:
+-    #
+-    #     # Comparer la taille actuelle avec la dernière taille enregistrée :
+-    #     if current_size != self._last_size:
+-    #         # Mise à jour vers la nouvelle taille pour éviter les appels suivants si la taille reste la même.
+-    #         self._last_size = current_size
+-    #         # # A surveiller : Ces appels à wx.CallAfter sont parfois asynchrones et silencieux en cas d'échec.
+-    #         self._is_resizing = True
+-    #         log.debug(
+-    #             f"MainToolBar._OnSize : appel wx.CallAfter() sur self.getParent()={self.GetParent()}."
+-    #         )
+-    #         # CallAfter ne sera exécuté que si la taille a effectivement changé.
+-    #         wx.CallAfter(
+-    #             self.GetParent().SendSizeEvent
+-    #         )  # This function sends a dummy size event to the window allowing it to re-layout its children positions. Ne fonctionne pas sur MainWindow !
+-    #         log.debug(
+-    #             "MainToolBar._OnSize : L'appel wx.CallAfter(GetParent.SendSizeEvent) est passé."
+-    #         )
+-    #     self._is_resizing = False
+-    #     # # Voici une ventilation du problème :
+-    #     # #
+-    #     # # Lorsqu’un événement de taille se produit, la méthode _OnSize est déclenchée.
+-    #     # # Le code vérifie si la largeur de la barre d’outils est significativement
+-    #     # # différente de la largeur du client de sa fenêtre parente (une différence de 10 pixels ou plus).
+-    #     # #
+-    #     # # Si la condition est remplie, wx. CallAfter est utilisé pour planifier un nouveau SendSizeEvent pour la fenêtre parente.
+-    #     # #
+-    #     # # À son tour, ce SendSizeEvent déclenchera probablement à nouveau la méthode _OnSize, car la taille de la fenêtre a changé.
+-    #     # #
+-    #     # # Cela crée une boucle récursive : un événement size appelle _OnSize, qui planifie ensuite un autre événement size, et ainsi de suite.
+-    #     # #
+-    #     # # Le commentaire dans le code lui-même suggère que ce comportement était une solution de contournement
+-    #     # # pour un problème spécifique sous Windows XP, où les tailles étaient décalées d’un pixel.
+-    #     # # Cependant, dans votre environnement actuel, il semble que la méthode s’appelle elle-même à plusieurs reprises,
+-    #     # # ce qui conduit à la « boucle infinie » que vous observez.
+-
+-    def _OnSize(self, event):
+-        """
+-        Gestionnaire d'événements pour le redimensionnement de la fenêtre.
+-
+-        Cette méthode ajuste la taille de la barre d'outils en fonction de la taille de la fenêtre parent.
+-
+-        Args :
+-            event : L'événement de redimensionnement.
+-        """
+-        # log.debug(
+-        #     "MainToolBar._OnSize : appelé pour remettre la ToolBar à la taille de la fenêtre."
+-        # )
+-        # event.Skip()  # Le gestionnaire Tkinter appelle event.Skip(), méthode wxPython inexistante ;
+-        # une erreur survient lors du redimensionnement de la barre d’outils.
+-
+-        # current_size = self.GetSize()
+-        # current_size = (self.parent.winfo_width(), self.parent.winfo_height())
+-        current_size = (self.winfo_width(), self.winfo_height())
+-        # if self._is_resizing:
+-        #     return
+-        # Comparer la taille actuelle avec la dernière taille enregistrée :
+-        # if current_size == self._last_size:
+-        #     self._resize_timer.
+-
+-        # if current_size != self._last_size:
+-        #     # Mise à jour vers la nouvelle taille pour éviter les appels suivants si la taille reste la même.
+-        #     self._last_size = current_size
+-        #
+-        #     self._is_resizing = True
+-        #     log.debug(
+-        #         f"MainToolBar._OnSize : appel wx.CallAfter() sur self.getParent()={self.GetParent()}."
+-        #     )
+-        #     # wx.CallAfter(self._call_parent_send_size_and_unset_flag)
+-        #     log.debug(
+-        #         "MainToolBar._OnSize : L'appel wx.CallAfter(GetParent.SendSizeEvent) est passé."
+-        #     )
+-        if self._resize_timer is not None:
+-            # réarme le timer (cancel/restart) : CallLater retourne un objet, on l'arrêtera
+-            self._resize_timer.Stop()
+-            self._resize_timer = None
+-            # log.debug(
+-            #     "MainToolBar._OnSize: relance le timer pour le redimensionnement."
+-            # )
+-            # self._resize_timer = wx.CallLater(
+-            #     self._resize_delay_ms, self._do_parent_send_size
+-            # )
+-            self._resize_timer = self.parent.after(self._resize_delay_ms, self._do_parent_send_size)
+-        # self._is_resizing = False
+-        # log.debug("MainToolBar._OnSize : terminé !")
+-
+-    def _do_parent_send_size(self):
+-        # self._resize_timer = None
+-        # try:
+-        #     # log.debug(
+-        #     #     "MainToolBar._do_parent_send_size :  met à jour la nouvelle taille de fenêtre."
+-        #     # )
+-        #     self.SendSizeEvent()  # inutile avec tkinter !
+-        # except Exception as e:
+-        #     log.error(
+-        #         "MainToolBar._do_parent_send_size : Erreur en appelant SendSizeEvent depuis _do_parent_send_size: %s",
+-        #         e,
+-        #     )
+-        # log.debug(
+-        #     "MainToolBar._do_parent_send_size : ToolBar et fenêtre redimensionnées !"
+-        # )
+-        pass
+-
+-    def _call_parent_send_size_and_unset_flag(self):
+-        try:
+-            # self.GetParent().SendSizeEvent()
+-            self._do_parent_send_size()
+-        finally:
+-            self._is_resizing = False
+-            # log.debug(
+-            #     "MainToolBar._call_parent_send_size_and_unset_flag : _is_resizing remis à False après SendSizeEvent !"
+-            # )
+-
+-    def Realize(self):
+-        """aui.auibar.AuiToolBar.Realize Réalise la barre d'outils.
+-
+-        Cette fonction doit être appelée après avoir ajouté des outils.
+-        """
+-        #  limiter ou conditionner les CallAfter :
+-        #  si vous appelez SetMinSize et ensuite SendSizeEvent,
+-        #  assurez-vous que ces deux appels ne se déclenchent
+-        #  pas mutuellement en boucle sur certains systèmes.
+-        # voir wx.lib.agw.aui.auibar.AuiToolBar.SetAGWWindowStyleFlag
+-        # self._agwStyle &= ~aui.AUI_TB_NO_AUTORESIZE
+-        self._agwStyle &= ~aui_tk_constants.AUI_TB_NO_AUTORESIZE
+-        super().Realize()
+-        # self._agwStyle |= aui.AUI_TB_NO_AUTORESIZE
+-        self._agwStyle |= aui_tk_constants.AUI_TB_NO_AUTORESIZE
+-        # log.debug("MainToolBar.Realize : appel wx.CallAfter().")
+-        # # wx.CallAfter(self.GetParent().SendSizeEvent)
+-        # wx.CallAfter(self._call_parent_send_size_and_unset_flag)
+-        # wx.CallAfter(self._do_parent_send_size)
+-        self.parent.after(self._resize_delay_ms, self._do_parent_send_size)
+-        # log.debug("MainToolBar.Realize : L'appel wx.CallAfter(SendSizeEvent) est passé.")
+-        # w, h = self.GetParent().GetClientSizeTuple()
+-        # w, h = self.GetParent().GetClientSize()
+-        # w = self.parent.winfo_width()
+-        w = self.winfo_width()
+-        # h = self.parent.winfo_height()
+-        h = self.winfo_height()
+-        # log.debug("MainToolBar.Realize : appel CallAfter(self.SetMinSize).")
+-        # wx.CallAfter(self.SetMinSize, (w, -1))
+-        self.parent.after(self._resize_delay_ms, lambda: self.parent.SetMinSize((w, -1)))
+-        # Après les appels mise à jour pour nous assurer que notre suivi de taille est correct dès le départ.
+-        # self._last_size = self.parent.GetSize()
+-        self._last_size = (self.winfo_width(), self.winfo_height())
+-        # log.debug("MainToolBar.Realize : L'appel wx.CallAfter(SetMinSize) est passé.")
+-        # log.debug(
+-        #     "MainToolBar.Realize : Les appels wx.CallAfter(SendSizeEvent & SetMinSize) sont passé avec succès !"
+-        # )
+--- a/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
++++ b/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
+@@ -103,9 +103,10 @@
+         self._toolbar = toolbar
+         self._settings = settings
+         self._visible = list(toolbar.visibleUICommands())
+-        self._defaults = list(self.createToolBarUICommands())
++        catalogue = self.createToolBarUICommands()
++        self._defaults = list(toolbar.defaultUICommands())
+         self._available = {}
+-        for command in self._defaults + self._visible:
++        for command in list(catalogue) + self._visible:
+             if command is not None and not isinstance(command, int):
+                 self._available.setdefault(_name(command), command)
+         self._drag = None
+@@ -289,8 +290,8 @@
+     def getToolBarPerspective(self):
+-        """Serialize stable names using the current ToolBar parser separator."""
+-        return ", ".join(_name(command) for command in self._visible)
++        """Serialize using the toolbar's canonical format, including an empty layout."""
++        return self._toolbar.perspectiveForCommands(self._visible)
+ 
+     def createToolBarUICommands(self):
+-        """Obtain the toolbar owner's complete default command sequence."""
+-        return self._toolbar.uiCommands(cache=False)
++        """Reuse the catalogue without recreating commands or model subscriptions."""
++        return self._toolbar.uiCommands(cache=True)
+ 

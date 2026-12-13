@@ -803,9 +803,16 @@ class ViewMenu(Menu):
         )
         self.appendUICommands(None)
         self.appendMenu(
-            _("T&oolbar"), ToolBarMenu(self, parent_window, settings)
+            _("Main toolbar"), ToolBarMenu(self, parent_window, settings)
         )
         self.appendUICommands(
+            settings_uicommandtk.UICheckCommand(
+                settings=settings,
+                section="view",
+                setting="viewertoolbars",
+                menuText=_("Viewer toolbars"),
+                helpText=_("Show/hide viewer toolbars"),
+            ),
             settings_uicommandtk.UICheckCommand(
                 settings=settings,
                 menuText=_("Status&bar"),
@@ -969,6 +976,20 @@ class RoundingMenu(DynamicMenuThatGetsUICommandsFromViewer):
 class _ToolbarSizeCommand(settings_uicommandtk.UIRadioCommand):
     """Utilise des jetons Tcl scalaires pour les tuples de tailles et None."""
 
+    def isSettingChecked(self):
+        """Compare les valeurs Python, indépendamment du format du fichier INI."""
+        section, setting = self._setting_location()
+        current = self.settings.getvalue(section, setting)
+        if current is False or current is None:
+            current = None
+        elif current is True:
+            current = (22, 22)
+        elif isinstance(current, int):
+            current = (current, current)
+        elif isinstance(current, list):
+            current = tuple(current)
+        return current == ast.literal_eval(self.value)
+
     def doCommand(self, event=None):
         section, setting = self._setting_location()
         # Tk stores a scalar token; the settings API receives the Python value.
@@ -1017,6 +1038,15 @@ class ToolBarMenu(Menu):
                 )
             )
         self.appendUICommands(*toolbarCommands)
+        self.appendUICommands(None)
+        for side, label, help_text in (
+            ("top", _("Toolbar at the top"), _("Move the main toolbar to the top")),
+            ("bottom", _("Toolbar at the bottom"), _("Move the main toolbar to the bottom")),
+        ):
+            self.appendUICommand(settings_uicommandtk.UIRadioCommand(
+                settings=settings, section="view", setting="toolbarposition",
+                value=side, menuText=label, helpText=help_text,
+            ))
 
 
 class NewMenu(Menu):

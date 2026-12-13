@@ -1,0 +1,28 @@
+--- a/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
++++ b/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
+@@ -103,9 +103,10 @@
+         self._toolbar = toolbar
+         self._settings = settings
+         self._visible = list(toolbar.visibleUICommands())
+-        self._defaults = list(self.createToolBarUICommands())
++        catalogue = self.createToolBarUICommands()
++        self._defaults = list(toolbar.defaultUICommands())
+         self._available = {}
+-        for command in self._defaults + self._visible:
++        for command in list(catalogue) + self._visible:
+             if command is not None and not isinstance(command, int):
+                 self._available.setdefault(_name(command), command)
+         self._drag = None
+@@ -289,8 +290,8 @@
+     def getToolBarPerspective(self):
+-        """Serialize stable names using the current ToolBar parser separator."""
+-        return ", ".join(_name(command) for command in self._visible)
++        """Serialize using the toolbar's canonical format, including an empty layout."""
++        return self._toolbar.perspectiveForCommands(self._visible)
+ 
+     def createToolBarUICommands(self):
+-        """Obtain the toolbar owner's complete default command sequence."""
+-        return self._toolbar.uiCommands(cache=False)
++        """Reuse the catalogue without recreating commands or model subscriptions."""
++        return self._toolbar.uiCommands(cache=True)
+ 

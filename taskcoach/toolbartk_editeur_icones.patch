@@ -1,0 +1,79 @@
+--- a/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
++++ b/taskcoach/taskcoachlib/guitk/dialog/toolbartk.py
+@@ -21,4 +21,5 @@
+ import tkinter as tk
+ from tkinter import ttk, messagebox
+ 
++from taskcoachlib.guitk import artprovidertk
+ from taskcoachlib.widgetstk import dialogtk
+@@ -44,4 +45,30 @@
+     return command.getHelpText() or _name(command)
++
++
++class _CommandIcons:
++    """Cache d'images Tk propre au dialogue, jamais de commande exécutée."""
++
++    def __init__(self):
++        self._images = {}
++
++    def get(self, command, size=(16, 16)):
++        if command is None or isinstance(command, int):
++            return None
++        bitmap = getattr(command, "bitmap", None)
++        if not isinstance(bitmap, str) or not bitmap or bitmap == "nobitmap":
++            return None
++        size = tuple(size)
++        key = (bitmap, size)
++        if key not in self._images:
++            image = None
++            try:
++                image = artprovidertk.getIcon(bitmap, size)
++                if image is None and size != (16, 16):
++                    image = self.get(command, (16, 16))
++            except Exception:
++                log.warning("Unable to load toolbar editor icon %r", bitmap, exc_info=True)
++            self._images[key] = image
++        return self._images[key]
+ 
+ 
+ class _AutoWidthTree(ttk.Treeview):
+@@ -50,4 +77,5 @@
+-    def __init__(self, parent, **kwargs):
+-        """Create a stretchable single-column list."""
++    def __init__(self, parent, icons=None, **kwargs):
++        """Create a stretchable single-column list with persistent Tk images."""
++        self._icons = icons if icons is not None else _CommandIcons()
+         kwargs.setdefault("show", "tree")
+         kwargs.setdefault("selectmode", "browse")
+@@ -59,6 +87,8 @@
+     def append(self, command, enabled=True):
+-        """Insert a command and retain its original Python object."""
++        """Insert a command with its icon and retain its original Python object."""
++        image = self._icons.get(command)
++        options = {"image": image} if image is not None else {}
+         iid = self.insert("", "end", text=_label(command),
+-                          tags=() if enabled else ("disabled",))
++                          tags=() if enabled else ("disabled",), **options)
+         self._item_to_object[iid] = command
+         return iid
+@@ -103,3 +133,6 @@
+         self._toolbar = toolbar
+         self._settings = settings
++        self._icons = _CommandIcons()
++        size = toolbar.GetToolBitmapSize()
++        self._preview_icon_size = (size, size) if isinstance(size, int) else tuple(size)
+         self._visible = list(toolbar.visibleUICommands())
+@@ -155,2 +188,2 @@
+-        tree = _AutoWidthTree(frame)
++        tree = _AutoWidthTree(frame, icons=self._icons)
+         tree.grid(row=0, column=0, sticky="nsew")
+@@ -191,3 +224,8 @@
+             else:
+-                widget = ttk.Label(self._preview, text=_label(command), relief="ridge", padding=4)
++                image = self._icons.get(command, self._preview_icon_size)
++                if image is not None:
++                    widget = ttk.Label(self._preview, image=image, relief="ridge", padding=4)
++                    widget.image = image
++                else:
++                    widget = ttk.Label(self._preview, text=_label(command), relief="ridge", padding=4)
+             widget.pack(side="left", fill="y", padx=3, pady=4)

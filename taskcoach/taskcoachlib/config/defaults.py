@@ -40,8 +40,10 @@ defaults = {
     },
     "view": {
         "statusbar": "True",
-        "toolbar": "(22, 22)",  # TODO : provoque une erreur !
+        "toolbar": "(22, 22)",
+        "viewertoolbars": "True",
         "toolbarperspective": "FileOpen,Print,Separator,EditUndo,EditRedo,Separator,EffortStartButton,EffortStop",
+        "toolbarposition": "top",
         # Index of the active effort viewer in task editor:
         "effortviewerintaskeditor": "0",
         "taskviewercount": "1",  # Number of task viewers in main window

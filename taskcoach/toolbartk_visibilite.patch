@@ -1,0 +1,82 @@
+--- a/taskcoach/taskcoachlib/config/defaults.py
++++ b/taskcoach/taskcoachlib/config/defaults.py
+@@ -42,3 +42,4 @@
+         "statusbar": "True",
+-        "toolbar": "(22, 22)",  # TODO : provoque une erreur !
++        "toolbar": "(22, 22)",
++        "viewertoolbars": "True",
+         "toolbarperspective": "FileOpen,Print,Separator,EditUndo,EditRedo,Separator,EffortStartButton,EffortStop",
+--- a/taskcoach/taskcoachlib/guitk/menutk.py
++++ b/taskcoach/taskcoachlib/guitk/menutk.py
+@@ -804,9 +804,16 @@
+         self.appendUICommands(None)
+         self.appendMenu(
+-            _("T&oolbar"), ToolBarMenu(self, parent_window, settings)
++            _("Main toolbar"), ToolBarMenu(self, parent_window, settings)
+         )
+         self.appendUICommands(
+             settings_uicommandtk.UICheckCommand(
+                 settings=settings,
++                section="view",
++                setting="viewertoolbars",
++                menuText=_("Viewer toolbars"),
++                helpText=_("Show/hide viewer toolbars"),
++            ),
++            settings_uicommandtk.UICheckCommand(
++                settings=settings,
+                 menuText=_("Status&bar"),
+                 helpText=_("Show/hide status bar"),
+@@ -969,4 +976,18 @@
+ class _ToolbarSizeCommand(settings_uicommandtk.UIRadioCommand):
+     """Utilise des jetons Tcl scalaires pour les tuples de tailles et None."""
+ 
++    def isSettingChecked(self):
++        """Compare les valeurs Python, indépendamment du format du fichier INI."""
++        section, setting = self._setting_location()
++        current = self.settings.getvalue(section, setting)
++        if current is False or current is None:
++            current = None
++        elif current is True:
++            current = (22, 22)
++        elif isinstance(current, int):
++            current = (current, current)
++        elif isinstance(current, list):
++            current = tuple(current)
++        return current == ast.literal_eval(self.value)
++
+     def doCommand(self, event=None):
+--- a/taskcoach/taskcoachlib/guitk/viewer/basetk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/basetk.py
+@@ -370,3 +370,5 @@
+         self.toolbar = toolbarttk.ToolBar(self._sizer, self, self.settings, (16, 16))
+         self.toolbar.grid(row=0, column=0, columnspan=2, sticky='ew')
++        self._subscribe(self.showToolBar, 'settings.view.viewertoolbars')
++        self.showToolBar(self.settings.getboolean('view', 'viewertoolbars'))
+         for axis, row, column, sticky in (('y', 1, 1, 'ns'), ('x', 2, 0, 'ew')):
+@@ -382,3 +384,12 @@
+         self._bindActivationEvents(self)
+ 
++    def showToolBar(self, value):
++        """Affiche ou masque la barre sans la recréer ni changer sa perspective."""
++        if self._detached or not self._widget_is_available(self.toolbar):
++            return
++        if value:
++            self.toolbar.grid(row=0, column=0, columnspan=2, sticky='ew')
++        else:
++            self.toolbar.grid_remove()
++
+     def _bindActivationEvents(self, window):
+--- a/taskcoach/taskcoachlib/guitk/mainwindowtk.py
++++ b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+@@ -1424,5 +1424,11 @@
+ 
+         if not value:
+             return
++        if value is True:
++            value = (22, 22)
++        elif isinstance(value, int):
++            value = (value, value)
++        elif isinstance(value, list):
++            value = tuple(value)
+ 
+         if value:

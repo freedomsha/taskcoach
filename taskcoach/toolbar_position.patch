@@ -1,0 +1,160 @@
+--- a/taskcoach/taskcoachlib/guitk/toolbarttk.py
++++ b/taskcoach/taskcoachlib/guitk/toolbarttk.py
+@@ -672,3 +672,84 @@
+     No synthetic resize events, after timers or parent minimum-size changes
+     are necessary for the native toolbar.
+     """
++
++    def __init__(self, parent, window, settings, size=(32, 32), **kwargs):
++        """Keep the logical position controller separate from the Tk parent."""
++        self._position_controller = window
++        self._grip = None
++        self._drag_origin = None
++        super().__init__(parent, window, settings, size, **kwargs)
++        self.SetGripperVisible(True)
++
++    def SetGripperVisible(self, visible):
++        """Show a native drag handle, independent of the command registry."""
++        self._gripper_visible = bool(visible)
++        self._sync_gripper()
++
++    def GetGripperVisible(self):
++        """Return whether the drag handle is enabled."""
++        return self._gripper_visible
++
++    def _sync_gripper(self):
++        """Recreate the handle after a perspective rebuild, if necessary."""
++        if not self._gripper_visible:
++            if _exists(self._grip):
++                self._grip.destroy()
++            self._grip = None
++            self._drag_origin = None
++            return
++        if not _exists(self._grip):
++            grip = tk.Canvas(self, width=14, height=24, highlightthickness=0,
++                             borderwidth=0, cursor="fleur", takefocus=False,
++                             background=self.cget("background"))
++            self._grip = grip
++            grip.bind("<Configure>", self._draw_gripper)
++            grip.bind("<ButtonPress-1>", self._begin_toolbar_drag)
++            grip.bind("<ButtonRelease-1>", self._end_toolbar_drag)
++        first = next((w for w in self.pack_slaves() if w is not self._grip), None)
++        options = dict(side=tk.LEFT, fill=tk.Y, padx=(2, 4))
++        if first is not None:
++            options["before"] = first
++        self._grip.pack(**options)
++
++    def _draw_gripper(self, event):
++        """Draw two columns of dots centred in the actual handle height."""
++        grip = event.widget
++        grip.delete("dots")
++        for x in (4, 9):
++            for offset in (-7, 0, 7):
++                y = event.height // 2 + offset
++                grip.create_oval(x-1, y-1, x+1, y+1, fill="#777777",
++                                 outline="", tags="dots")
++
++    def _begin_toolbar_drag(self, event):
++        """Remember root coordinates; Tk supplies the implicit pointer grab."""
++        self._drag_origin = (event.x_root, event.y_root)
++        return "break"
++
++    def _end_toolbar_drag(self, event):
++        """Drop inside the layout's upper/lower half; ignore clicks/outside drops."""
++        origin, self._drag_origin = self._drag_origin, None
++        if origin is None or abs(event.y_root - origin[1]) < 8:
++            return "break"
++        host = self.master
++        x = event.x_root - host.winfo_rootx()
++        y = event.y_root - host.winfo_rooty()
++        if 0 <= x < host.winfo_width() and 0 <= y < host.winfo_height():
++            side = "top" if y < host.winfo_height() / 2 else "bottom"
++            setter = getattr(self._position_controller, "setToolbarPosition", None)
++            if callable(setter):
++                setter(side)
++        return "break"
++
++    def clear(self):
++        """Forget the handle before clearing; Realize recreates it if enabled."""
++        self._drag_origin = None
++        super().clear()
++        self._grip = None
++
++    def Realize(self):
++        """Finalize native layout and reserve the handle before other tools."""
++        result = super().Realize()
++        self._sync_gripper()
++        return result
+--- a/taskcoach/taskcoachlib/config/defaults.py
++++ b/taskcoach/taskcoachlib/config/defaults.py
+@@ -44,2 +44,3 @@
+         "toolbarperspective": "FileOpen,Print,Separator,EditUndo,EditRedo,Separator,EffortStartButton,EffortStop",
++        "toolbarposition": "top",
+         # Index of the active effort viewer in task editor:
+--- a/taskcoach/taskcoachlib/guitk/mainwindowtk.py
++++ b/taskcoach/taskcoachlib/guitk/mainwindowtk.py
+@@ -671,2 +671,4 @@
++        # Restore the independent toolbar position before creating its widget.
++        self._onToolbarPositionChanged(self.settings.get("view", "toolbarposition"))
+         # Affichage de la barre d'outils
+         self.showToolBar(
+@@ -860,4 +862,5 @@
+         pub.subscribe(self.showStatusBar, "settings.view.statusbar")
+         pub.subscribe(self.showToolBar, "settings.view.toolbar")
++        pub.subscribe(self._onToolbarPositionChanged, "settings.view.toolbarposition")
+         log.info(
+             "MainWindow.__register_for_window_component_changes: ✅ Enregistrement effectué "
+@@ -1318,18 +1321,18 @@
+     def setToolbarPosition(self, side):
+-        """Déplace la barre d'outils sans la reconstruire.
++        """Déplace la barre principale et mémorise le côté choisi par la poignée."""
++        if side not in ("top", "bottom"):
++            raise ValueError(f"Position de barre d'outils invalide : {side!r}")
++        self.settings.settext("view", "toolbarposition", side)
++        # Idempotent even before PubSub registration or if the value is unchanged.
++        self._onToolbarPositionChanged(side)
+ 
+-        Les positions latérales seront autorisées lorsque
+-        AuiToolBar prendra réellement en charge l'orientation
+-        verticale.
+-        """
+-        if side not in ("top", "bottom"):
+-            raise ValueError(
+-                "Position de barre d'outils non prise en charge : "
+-                f"{side}"
+-            )
+-
+-        self._toolbar_side = side
+-
+-        self._place_toolbar()
++    def _onToolbarPositionChanged(self, value):
++        """Applique la préférence (menu, démarrage ou poignée) sans reconstruction."""
++        if value not in ("top", "bottom"):
++            log.warning("Invalid toolbar position %r; using top", value)
++            value = "top"
++        if value != self._toolbar_side:
++            self._toolbar_side = value
++            self._place_toolbar()
+ 
+     def getToolBarPerspective(self):
+@@ -1448,3 +1451,3 @@
+-            self.toolbar.SetGripperVisible(False)
++            self.toolbar.SetGripperVisible(True)
+ 
+             self._place_toolbar()
+--- a/taskcoach/taskcoachlib/guitk/menutk.py
++++ b/taskcoach/taskcoachlib/guitk/menutk.py
+@@ -1019,4 +1019,13 @@
+         self.appendUICommands(*toolbarCommands)
++        self.appendUICommands(None)
++        for side, label, help_text in (
++            ("top", _("Toolbar at the top"), _("Move the main toolbar to the top")),
++            ("bottom", _("Toolbar at the bottom"), _("Move the main toolbar to the bottom")),
++        ):
++            self.appendUICommand(settings_uicommandtk.UIRadioCommand(
++                settings=settings, section="view", setting="toolbarposition",
++                value=side, menuText=label, helpText=help_text,
++            ))
+ 
+ 
+ class NewMenu(Menu):

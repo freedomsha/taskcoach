@@ -21,6 +21,7 @@ import logging
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from taskcoachlib.guitk import artprovidertk
 from taskcoachlib.widgetstk import dialogtk
 from taskcoachlib.help.balloontipstk import BalloonTipManager
 from taskcoachlib.i18n import _
@@ -44,11 +45,38 @@ def _label(command):
     return command.getHelpText() or _name(command)
 
 
+class _CommandIcons:
+    """Cache d'images Tk propre au dialogue, jamais de commande exécutée."""
+
+    def __init__(self):
+        self._images = {}
+
+    def get(self, command, size=(16, 16)):
+        if command is None or isinstance(command, int):
+            return None
+        bitmap = getattr(command, "bitmap", None)
+        if not isinstance(bitmap, str) or not bitmap or bitmap == "nobitmap":
+            return None
+        size = tuple(size)
+        key = (bitmap, size)
+        if key not in self._images:
+            image = None
+            try:
+                image = artprovidertk.getIcon(bitmap, size)
+                if image is None and size != (16, 16):
+                    image = self.get(command, (16, 16))
+            except Exception:
+                log.warning("Unable to load toolbar editor icon %r", bitmap, exc_info=True)
+            self._images[key] = image
+        return self._images[key]
+
+
 class _AutoWidthTree(ttk.Treeview):
     """Flat command list retaining Python objects outside Tcl."""
 
-    def __init__(self, parent, **kwargs):
-        """Create a stretchable single-column list."""
+    def __init__(self, parent, icons=None, **kwargs):
+        """Create a stretchable single-column list with persistent Tk images."""
+        self._icons = icons if icons is not None else _CommandIcons()
         kwargs.setdefault("show", "tree")
         kwargs.setdefault("selectmode", "browse")
         super().__init__(parent, **kwargs)
@@ -57,9 +85,11 @@ class _AutoWidthTree(ttk.Treeview):
         self._item_to_object = {}
 
     def append(self, command, enabled=True):
-        """Insert a command and retain its original Python object."""
+        """Insert a command with its icon and retain its original Python object."""
+        image = self._icons.get(command)
+        options = {"image": image} if image is not None else {}
         iid = self.insert("", "end", text=_label(command),
-                          tags=() if enabled else ("disabled",))
+                          tags=() if enabled else ("disabled",), **options)
         self._item_to_object[iid] = command
         return iid
 
@@ -102,10 +132,14 @@ class _ToolBarEditorInterior(ttk.Frame):
         super().__init__(parent)
         self._toolbar = toolbar
         self._settings = settings
+        self._icons = _CommandIcons()
+        size = toolbar.GetToolBitmapSize()
+        self._preview_icon_size = (size, size) if isinstance(size, int) else tuple(size)
         self._visible = list(toolbar.visibleUICommands())
-        self._defaults = list(self.createToolBarUICommands())
+        catalogue = self.createToolBarUICommands()
+        self._defaults = list(toolbar.defaultUICommands())
         self._available = {}
-        for command in self._defaults + self._visible:
+        for command in list(catalogue) + self._visible:
             if command is not None and not isinstance(command, int):
                 self._available.setdefault(_name(command), command)
         self._drag = None
@@ -152,7 +186,7 @@ class _ToolBarEditorInterior(ttk.Frame):
         frame.grid(row=1, column=column, sticky="nsew", padx=3, pady=5)
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
-        tree = _AutoWidthTree(frame)
+        tree = _AutoWidthTree(frame, icons=self._icons)
         tree.grid(row=0, column=0, sticky="nsew")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         scrollbar.grid(row=0, column=1, sticky="ns")
@@ -189,7 +223,12 @@ class _ToolBarEditorInterior(ttk.Frame):
             elif isinstance(command, int):
                 widget = ttk.Frame(self._preview, width=24)
             else:
-                widget = ttk.Label(self._preview, text=_label(command), relief="ridge", padding=4)
+                image = self._icons.get(command, self._preview_icon_size)
+                if image is not None:
+                    widget = ttk.Label(self._preview, image=image, relief="ridge", padding=4)
+                    widget.image = image
+                else:
+                    widget = ttk.Label(self._preview, text=_label(command), relief="ridge", padding=4)
             widget.pack(side="left", fill="y", padx=3, pady=4)
 
     def _can_add(self, iid):
@@ -287,12 +326,12 @@ class _ToolBarEditorInterior(ttk.Frame):
         self._refresh()
 
     def getToolBarPerspective(self):
-        """Serialize stable names using the current ToolBar parser separator."""
-        return ", ".join(_name(command) for command in self._visible)
+        """Serialize using the toolbar's canonical format, including an empty layout."""
+        return self._toolbar.perspectiveForCommands(self._visible)
 
     def createToolBarUICommands(self):
-        """Obtain the toolbar owner's complete default command sequence."""
-        return self._toolbar.uiCommands(cache=False)
+        """Reuse the catalogue without recreating commands or model subscriptions."""
+        return self._toolbar.uiCommands(cache=True)
 
 
 class ToolBarEditor(BalloonTipManager, dialogtk.Dialog):

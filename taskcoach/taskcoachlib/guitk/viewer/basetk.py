@@ -369,6 +369,8 @@ class Viewer(tk.Frame, patterns.Observer):
         self.widget.grid(row=1, column=0, sticky='nsew')
         self.toolbar = toolbarttk.ToolBar(self._sizer, self, self.settings, (16, 16))
         self.toolbar.grid(row=0, column=0, columnspan=2, sticky='ew')
+        self._subscribe(self.showToolBar, 'settings.view.viewertoolbars')
+        self.showToolBar(self.settings.getboolean('view', 'viewertoolbars'))
         for axis, row, column, sticky in (('y', 1, 1, 'ns'), ('x', 2, 0, 'ew')):
             view = getattr(self.widget, axis + 'view', None)
             option = axis + 'scrollcommand'
@@ -377,6 +379,15 @@ class Viewer(tk.Frame, patterns.Observer):
                 self.widget.configure(**{option: bar.set})
                 bar.grid(row=row, column=column, sticky=sticky)
         self._bindActivationEvents(self)
+
+    def showToolBar(self, value):
+        """Affiche ou masque la barre sans la recréer ni changer sa perspective."""
+        if self._detached or not self._widget_is_available(self.toolbar):
+            return
+        if value:
+            self.toolbar.grid(row=0, column=0, columnspan=2, sticky='ew')
+        else:
+            self.toolbar.grid_remove()
 
     def _bindActivationEvents(self, window):
         """Active le panneau depuis ses descendants sans forcer le focus clavier."""
