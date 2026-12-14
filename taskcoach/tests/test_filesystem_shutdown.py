@@ -73,7 +73,7 @@ class Shutdown(unittest.TestCase):
         import runpy
         from contextlib import redirect_stdout
         from io import StringIO
-        report = runpy.run_path(str(Path(__file__).with_name("check_shutdown_linux.py")))["report"]
+        report = runpy.run_path(str(BASE / "shutdown_linux.py"))["report"]
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/"audit.log"
             handler = logging.FileHandler(path, encoding="utf-8")
@@ -82,7 +82,7 @@ class Shutdown(unittest.TestCase):
             root = logging.getLogger()
             root.addHandler(handler)
             try:
-                with redirect_stdout(StringIO()) as console:
+                with patch.dict(os.environ, {"TASKCOACH_CONSOLE": "normal"}), redirect_stdout(StringIO()) as console:
                     report("surveillance", 0)
             finally:
                 root.removeHandler(handler)

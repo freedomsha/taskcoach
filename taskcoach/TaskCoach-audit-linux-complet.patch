@@ -1,0 +1,366 @@
+diff --git a/taskcoach/taskcoach.py b/taskcoach/taskcoach.py
+index 21efdce..e645b35 100644
+--- a/taskcoach/taskcoach.py
++++ b/taskcoach/taskcoach.py
+@@ -383,10 +383,22 @@ if __name__ == "__main__":
+     log.info(
+         "Lancement du programme Task Coach via taskcoach.py et les arguments d'ArgumentParser."
+     )
++    _audit_status = 3
++    _audit = None
++    if sys.platform.startswith("linux"):
++        try:
++            from taskcoachlib import shutdown_linux
++            _before = shutdown_linux.baseline()
++            _audit = shutdown_linux
++        except Exception:
++            log.exception("Initialisation de l’audit Linux impossible")
+     try:
+         start()
+     except Exception:
+         log.exception("Arrêt inattendu de Task Coach")
+         raise
+-    else:
+-        log.info("Fin de Task Coach")
++    finally:
++        if _audit is not None:
++            _audit_status = _audit.finish(
++                _before, diagnostic=globals().get("_diagnostic_linux", False))
++    log.info("Fin de Task Coach")
+diff --git a/taskcoach/taskcoachlib/application/tkapplication.py b/taskcoach/taskcoachlib/application/tkapplication.py
+index 5edbc90..8753b00 100644
+--- a/taskcoach/taskcoachlib/application/tkapplication.py
++++ b/taskcoach/taskcoachlib/application/tkapplication.py
+@@ -393,7 +393,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
+         self._pending.clear()
+         self._resources.close()
+         remaining = [t.name for t in threading.enumerate()
+-                     if t.name.startswith("TaskCoach-") and t.is_alive()]
++                     if (t.name or "").startswith("TaskCoach-") and t.is_alive()]
+         if remaining:
+             log.warning("Threads Task Coach encore actifs : %s", remaining)
+         log.info("Fin du nettoyage | durée de session %.2f s",
+diff --git a/taskcoach/taskcoachlib/filesystem/base.py b/taskcoach/taskcoachlib/filesystem/base.py
+index 9e1bf55..853a777 100644
+--- a/taskcoach/taskcoachlib/filesystem/base.py
++++ b/taskcoach/taskcoachlib/filesystem/base.py
+@@ -30,7 +30,7 @@ class NotifierBase(object):
+     Attributs :
+         _filename (str) : Le nom de fichier associé au notificateur.
+         _path (str) : Le chemin du fichier.
+-        _name (str) : Le nom du fichier.
++        _basename (str) : Le nom du fichier.
+         stamp (float) : L'horodatage de modification du fichier.
+     """
+ 
+@@ -40,7 +40,7 @@ class NotifierBase(object):
+ 
+         self._filename = None
+         self._path = None
+-        self._name = None
++        self._basename = None
+         self.stamp = None
+         # Enregistrer __stopWhenExit comme fonction à exécuter lors d'un arrêt normal du programme.
+         atexit.register(self.__stopWhenExit)
+@@ -89,11 +89,11 @@ class NotifierBase(object):
+         self._filename = filename
+         self.stamp = None
+         if filename:
+-            self._path, self._name = os.path.split(filename)
++            self._path, self._basename = os.path.split(filename)
+             if os.path.exists(filename):
+                 self.stamp = os.stat(filename).st_mtime
+         else:
+-            self._path, self._name = None, None
++            self._path, self._basename = None, None
+ 
+     def saved(self):
+         """
+diff --git a/taskcoach/taskcoachlib/shutdown_linux.py b/taskcoach/taskcoachlib/shutdown_linux.py
+new file mode 100644
+index 0000000..1c2e8e5
+--- /dev/null
++++ b/taskcoach/taskcoachlib/shutdown_linux.py
+@@ -0,0 +1,90 @@
++"""Instantané Linux après la boucle graphique, avant atexit et logging.shutdown."""
++import logging
++import os
++from pathlib import Path
++import sys
++import threading
++import time
++
++PROC = Path("/proc/self")
++SUFFIXES = (".tsk", ".lock", ".ini", ".delta", ".bak", ".tsktmpl")
++
++
++def report(*parts):
++    """Toujours écrire l'audit dans les journaux du lanceur, même en mode quiet."""
++    message = " ".join(map(str, parts))
++    record = logging.LogRecord("audit", logging.INFO, __file__, 0, message, (), None)
++    record.area = "AUDIT"
++    written = False
++    for handler in tuple(logging.getLogger().handlers):
++        if isinstance(handler, logging.FileHandler) and getattr(handler, "_taskcoach_owned", False):
++            handler.handle(record)
++            handler.flush()
++            written = True
++    if not written or os.getenv("TASKCOACH_CONSOLE") != "quiet":
++        stream = sys.stdout if sys.stdout is not None else sys.stderr
++        if stream is not None:
++            try:
++                print("[AUDIT]", message, file=stream, flush=True)
++            except (OSError, UnicodeError, ValueError):
++                pass
++
++
++def descriptors():
++    result = {}
++    for entry in (PROC / "fd").iterdir():
++        try:
++            result[entry.name] = os.readlink(entry)
++        except FileNotFoundError:
++            continue  # Le descripteur temporaire de lecture de /proc a disparu.
++    return result
++
++
++def baseline():
++    try:
++        return descriptors()
++    except OSError:
++        return None
++
++
++def inspect_resources(before):
++    threads = [t for t in threading.enumerate() if t is not threading.main_thread()]
++    report("Threads Python hors thread principal =", len(threads))
++    for t in threads:
++        report("thread", repr(t.name), "tid =", t.native_id, "daemon =", t.daemon)
++    tids = sorted(int(p.name) for p in (PROC / "task").iterdir())
++    report("Threads Linux =", len(tids), "| TID =", tids)
++    current = descriptors()
++    extra = {fd: path for fd, path in current.items() if before.get(fd) != path}
++    report("Descripteurs initiaux =", len(before), "| ouverts =", len(current))
++    report("Descripteurs nouveaux ou réaffectés =", len(extra))
++    targeted = 0
++    for fd, path in sorted(extra.items(), key=lambda item: int(item[0])):
++        name = path.removesuffix(" (deleted)").lower()
++        match = name.endswith(SUFFIXES) or name == "anon_inode:inotify"
++        targeted += int(match)
++        report("fd", fd, repr(path), "[ciblé]" if match else "")
++    report("Descripteurs ciblés encore ouverts =", targeted)
++    return bool(threads or targeted or len(tids) > 1)
++
++
++def finish(before, *, diagnostic=False):
++    """Ne pas masquer une exception de l'application par une erreur d'audit."""
++    try:
++        report("Fermeture Linux avant atexit | PID =", os.getpid())
++        if before is None:
++            report("Bilan avant atexit = incomplet | état initial de /proc indisponible")
++            return 3
++        pending = inspect_resources(before)
++        if diagnostic and pending:
++            time.sleep(2)
++            report("Second relevé après deux secondes")
++            pending = inspect_resources(before)
++        report("Bilan avant atexit =", "à examiner" if pending else "aucune alerte ciblée")
++        return 2 if pending else 0
++    except Exception as error:
++        try:
++            report("Bilan avant atexit = incomplet |", repr(error))
++        except Exception:
++            logging.getLogger(__name__).exception("Audit Linux indisponible")
++        return 3
+diff --git a/taskcoach/tests/check_shutdown_linux.py b/taskcoach/tests/check_shutdown_linux.py
+index 1403e54..cc92d36 100644
+--- a/taskcoach/tests/check_shutdown_linux.py
++++ b/taskcoach/tests/check_shutdown_linux.py
+@@ -1,57 +1,18 @@
+-"""Lancer Task Coach sous Linux et inspecter les ressources avant atexit."""
++"""Lance le même audit que Task Coach avec un second relevé si nécessaire."""
+ from pathlib import Path
+-import os
+ import runpy
+ import sys
+-import threading
+-import time
+-
+-
+-def descriptors():
+-    result = {}
+-    for entry in Path("/proc/self/fd").iterdir():
+-        try:
+-            result[entry.name] = os.readlink(entry)
+-        except FileNotFoundError:
+-            continue
+-    return result
+-
+-
+-def audit(before):
+-    threads = [t for t in threading.enumerate() if t is not threading.current_thread()]
+-    extra = {fd: target for fd, target in descriptors().items() if before.get(fd) != target}
+-    print("[AUDIT] Threads Python hors thread principal =", len(threads))
+-    for thread in threads:
+-        print("[AUDIT]", thread.name, "daemon =", thread.daemon)
+-    print("[AUDIT] Threads Linux =", len(list(Path("/proc/self/task").iterdir())))
+-    print("[AUDIT] Descripteurs nouveaux ou réaffectés =", len(extra))
+-    for fd, name in sorted(extra.items()):
+-        print("[AUDIT] fd", fd, name)
+-    suspicious = [f for f in extra.values() if f.removesuffix(" (deleted)").lower().endswith(
+-        (".tsk", ".lock", ".ini", ".delta", ".bak")) or "anon_inode:inotify" in f]
+-    if suspicious or threads:
+-        print("[AUDIT] À examiner avant la fin de Python")
+-    return bool(suspicious or threads)
+ 
+ 
+ def main():
++    if not sys.platform.startswith("linux"):
++        raise SystemExit("Ce diagnostic nécessite Linux")
+     launcher = Path(__file__).resolve().parents[1] / "taskcoach.py"
+-    if not Path("/proc/self/fd").is_dir():
+-        raise SystemExit("Ce diagnostic nécessite /proc sous Linux")
+     sys.path.insert(0, str(launcher.parent))
+     sys.argv[0] = str(launcher)
+-    before = descriptors()
+-    try:
+-        runpy.run_path(str(launcher), run_name="__main__")
+-    finally:
+-        print("[AUDIT] Retour du lanceur, avant atexit", flush=True)
+-        pending = audit(before)
+-        if pending:
+-            time.sleep(2)
+-            print("[AUDIT] Deux secondes plus tard")
+-            pending = audit(before)
+-        sys.stdout.flush()
+-    return 2 if pending else 0
++    result = runpy.run_path(str(launcher), run_name="__main__",
++                            init_globals={"_diagnostic_linux": True})
++    return result.get("_audit_status", 3)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/taskcoach/tests/test_filesystem_shutdown.py b/taskcoach/tests/test_filesystem_shutdown.py
+index 2591b9c..9711a66 100644
+--- a/taskcoach/tests/test_filesystem_shutdown.py
++++ b/taskcoach/tests/test_filesystem_shutdown.py
+@@ -59,6 +59,37 @@ class Shutdown(unittest.TestCase):
+         cls.IO = methods("guitk/iocontrollertk.py", "IOController",
+                          {"saveselection", "_createSelectionFile"})
+ 
++    def test_thread_name_survives_close(self):
++        p = self.Poller()
++        self.addCleanup(p.stop)
++        initial = p.name
++        self.assertTrue(initial.startswith("TaskCoach-poller-"))
++        p.setFilename("TODO.tsk")
++        self.assertEqual(p.name, initial)
++        p.setFilename("")
++        self.assertEqual(p.name, initial)
++
++    def test_report_in_log(self):
++        import runpy
++        from contextlib import redirect_stdout
++        from io import StringIO
++        report = runpy.run_path(str(BASE / "shutdown_linux.py"))["report"]
++        with tempfile.TemporaryDirectory() as d:
++            path = Path(d)/"audit.log"
++            handler = logging.FileHandler(path, encoding="utf-8")
++            handler._taskcoach_owned = True
++            handler.setFormatter(logging.Formatter("[%(area)s] %(message)s"))
++            root = logging.getLogger()
++            root.addHandler(handler)
++            try:
++                with patch.dict(os.environ, {"TASKCOACH_CONSOLE": "normal"}), redirect_stdout(StringIO()) as console:
++                    report("surveillance", 0)
++            finally:
++                root.removeHandler(handler)
++                handler.close()
++            self.assertEqual(console.getvalue(), "[AUDIT] surveillance 0\n")
++            self.assertEqual(path.read_text(encoding="utf-8"), console.getvalue())
++
+     def test_exit(self):
+         for command, expected in [("p.stop()", "STOP\nEND"), ("", "END\nSTOP")]:
+             with self.subTest(command=command):
+diff --git a/taskcoach/tests/test_shutdown_linux.py b/taskcoach/tests/test_shutdown_linux.py
+new file mode 100644
+index 0000000..7a4a121
+--- /dev/null
++++ b/taskcoach/tests/test_shutdown_linux.py
+@@ -0,0 +1,76 @@
++"""Contrôle du lanceur réel avec une boucle graphique de substitution."""
++import os
++from pathlib import Path
++import runpy
++import shutil
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++ROOT = Path(__file__).resolve().parents[1]
++MODULE = ROOT / "taskcoachlib/shutdown_linux.py"
++
++
++@unittest.skipUnless(sys.platform.startswith("linux"), "Linux requis")
++class AuditTests(unittest.TestCase):
++    def launch(self, body, diagnostic=False):
++        with tempfile.TemporaryDirectory() as d:
++            base = Path(d)
++            (base/"taskcoachlib").mkdir()
++            (base/"taskcoachlib/__init__.py").touch()
++            shutil.copy(MODULE, base/"taskcoachlib")
++            source = (ROOT/"taskcoach.py").read_text(encoding="utf-8")
++            source = source[:source.index("def start():")] + "def start():\n    " + body + "\n" + source[source.rindex('if __name__ == "__main__":'):]
++            path = base/"taskcoach.py"
++            path.write_text(source, encoding="utf-8")
++            if diagnostic:
++                (base/"tests").mkdir()
++                path = base/"tests/check_shutdown_linux.py"
++                shutil.copy(ROOT/"tests/check_shutdown_linux.py", path)
++            env = dict(os.environ, TASKCOACH_LOG_DIR=d, TASKCOACH_CONSOLE="quiet",
++                       TASKCOACH_LOG_LEVEL="INFO", TASKCOACH_DEBUG="", PYTHONPATH="")
++            result = subprocess.run([sys.executable, str(path)], cwd=d, env=env,
++                                    capture_output=True, timeout=12)
++            log = next(base.glob("taskcoach_*.log")).read_text(encoding="utf-8")
++            self.assertEqual(log.count("[AUDIT] Bilan avant atexit ="), 1, log)
++            return result, log
++
++    def test_normal(self):
++        result, log = self.launch("pass")
++        self.assertEqual(result.returncode, 0)
++        self.assertIn("[AUDIT] Threads Python hors thread principal = 0", log)
++        self.assertIn("aucune alerte ciblée", log)
++        self.assertLess(log.index("Bilan avant atexit"), log.index("Fin de Task Coach"))
++        self.assertNotIn(b"[AUDIT]", result.stdout)
++
++    def test_open_document(self):
++        result, log = self.launch('globals()["held"] = open("test.tsk", "w")')
++        self.assertEqual(result.returncode, 0)
++        self.assertIn("test.tsk", log)
++        self.assertIn("Descripteurs ciblés encore ouverts = 1", log)
++        self.assertIn("à examiner", log)
++        self.assertNotIn("Second relevé", log)
++
++    def test_diagnostic(self):
++        result, log = self.launch('globals()["held"] = open("test.lock", "w")', True)
++        self.assertEqual(result.returncode, 2)
++        self.assertIn("Second relevé", log)
++
++    def test_exception_preserved(self):
++        result, log = self.launch('raise ValueError("incident simulé")')
++        self.assertNotEqual(result.returncode, 0)
++        self.assertIn("incident simulé", log)
++        self.assertNotIn("Fin de Task Coach", log)
++
++    def test_missing_proc(self):
++        finish = runpy.run_path(str(MODULE))["finish"]
++        with patch.dict(finish.__globals__, {"report": lambda *args: None}):
++            self.assertEqual(finish(None), 3)
++            with patch.dict(finish.__globals__, {"PROC": Path("/proc/no-such-tc-dir")}):
++                self.assertEqual(finish({}), 3)
++
++
++if __name__ == "__main__":
++    unittest.main()

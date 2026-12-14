@@ -383,10 +383,22 @@ if __name__ == "__main__":
     log.info(
         "Lancement du programme Task Coach via taskcoach.py et les arguments d'ArgumentParser."
     )
+    _audit_status = 3
+    _audit = None
+    if sys.platform.startswith("linux"):
+        try:
+            from taskcoachlib import shutdown_linux
+            _before = shutdown_linux.baseline()
+            _audit = shutdown_linux
+        except Exception:
+            log.exception("Initialisation de l’audit Linux impossible")
     try:
         start()
     except Exception:
         log.exception("Arrêt inattendu de Task Coach")
         raise
-    else:
-        log.info("Fin de Task Coach")
+    finally:
+        if _audit is not None:
+            _audit_status = _audit.finish(
+                _before, diagnostic=globals().get("_diagnostic_linux", False))
+    log.info("Fin de Task Coach")
