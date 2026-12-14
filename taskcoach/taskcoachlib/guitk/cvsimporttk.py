@@ -419,7 +419,7 @@ class CSVImportOptionsPage(tk.Frame):
         # self.grid = ttk.Treeview(self, columns=columns, show='headings')
         # self.grid.heading('col1', text='Preview')  # En attendant de remplir les en-têtes
         self.treeview = ttk.Treeview(self, columns=columns, show='headings')
-        self.treeview.heading('col1', text='Preview') # En attendant de remplir les en-têtes
+        self.treeview.heading('col1', text=_('Preview')) # En attendant de remplir les en-têtes
 
         # Configuration du layout avec grid pour tous les widgets
         # grid_frame = tk.Frame(self)

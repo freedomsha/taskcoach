@@ -35,6 +35,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import tkinter as tk
 from tkinter import ttk
+from taskcoachlib.i18n import _
 from tkinter import filedialog
 import os
 
@@ -71,7 +72,7 @@ class DirectoryChooser(ttk.Frame):
         self.chooser_btn.pack(side=tk.LEFT, padx=(0, 5))
 
         # Crée la case à cocher "None"
-        self.checkbx = ttk.Checkbutton(self, text="None", variable=self.check_var, command=self.on_check)
+        self.checkbx = ttk.Checkbutton(self, text=_("None"), variable=self.check_var, command=self.on_check)
         self.checkbx.pack(side=tk.LEFT)
 
     def on_choose(self):

@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import logging
 import tkinter as tk
 from tkinter import ttk
+from taskcoachlib.i18n import _
 from tkinter import Toplevel
 from collections import OrderedDict
 
@@ -47,7 +48,7 @@ class CheckListBox(ttk.Treeview):
         super().__init__(master, columns='item', **kwargs)
 
         self.heading("#0", text="")  # Entête de la première colonne (vide)(case à cocher)
-        self.heading("item", text="Items")
+        self.heading("item", text=_("Items"))
         self.column("#0", width=30)
         self.column("item", width=300)
 

@@ -1,0 +1,1543 @@
+﻿Fichier;Ligne après correction;Texte source ou expression;Français;État
+taskcoachlib/guitk/__init__.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/artprovidertk.py;667;Arrow down;Flèche bas;Existant
+taskcoachlib/guitk/artprovidertk.py;668;Arrow down with status;Flèche bas avec état;Existant
+taskcoachlib/guitk/artprovidertk.py;669;Blue arrows looped;Flèches bleues circulaires;Existant
+taskcoachlib/guitk/artprovidertk.py;670;Green arrows looped;Flèches vertes circulaires;Existant
+taskcoachlib/guitk/artprovidertk.py;671;Arrow up;Flèche haut;Existant
+taskcoachlib/guitk/artprovidertk.py;672;Arrow up with status;Flèche haut avec état;Existant
+taskcoachlib/guitk/artprovidertk.py;673;Bomb;Bombe;Existant
+taskcoachlib/guitk/artprovidertk.py;674;Book;Livre;Existant
+taskcoachlib/guitk/artprovidertk.py;675;Books;Livres;Existant
+taskcoachlib/guitk/artprovidertk.py;676;Box;Boîte;Existant
+taskcoachlib/guitk/artprovidertk.py;677;Ladybug;Coccinelle;Existant
+taskcoachlib/guitk/artprovidertk.py;678;Cake;Gâteau;Existant
+taskcoachlib/guitk/artprovidertk.py;679;Calculator;Calculatrice;Existant
+taskcoachlib/guitk/artprovidertk.py;680;Calendar;Calendrier;Existant
+taskcoachlib/guitk/artprovidertk.py;681;Cat;Chat;Existant
+taskcoachlib/guitk/artprovidertk.py;682;Compact disc (CD);Disque compact (CD);Existant
+taskcoachlib/guitk/artprovidertk.py;683;Charts;Graphiques;Existant
+taskcoachlib/guitk/artprovidertk.py;684;Chatting;Discussion;Existant
+taskcoachlib/guitk/artprovidertk.py;685;Check mark;Coche;Existant
+taskcoachlib/guitk/artprovidertk.py;686;Check marks;Coches;Existant
+taskcoachlib/guitk/artprovidertk.py;687;Clock;Horloge;Existant
+taskcoachlib/guitk/artprovidertk.py;688;Alarm clock;Alarme;Existant
+taskcoachlib/guitk/artprovidertk.py;689;Stopwatch;Chronomètre;Existant
+taskcoachlib/guitk/artprovidertk.py;690;Cogwheel;Roue dentée;Existant
+taskcoachlib/guitk/artprovidertk.py;691;Cogwheels;Roues dentées;Existant
+taskcoachlib/guitk/artprovidertk.py;692;Desktop computer;Ordinateur de bureau;Existant
+taskcoachlib/guitk/artprovidertk.py;693;Laptop computer;Ordinateur portable;Existant
+taskcoachlib/guitk/artprovidertk.py;694;Handheld computer;Ordinateur de poche;Existant
+taskcoachlib/guitk/artprovidertk.py;695;Red cross;Croix rouge;Existant
+taskcoachlib/guitk/artprovidertk.py;696;Die;Dé;Existant
+taskcoachlib/guitk/artprovidertk.py;697;Document;Document;Existant
+taskcoachlib/guitk/artprovidertk.py;698;Blue earth;Terre bleue;Existant
+taskcoachlib/guitk/artprovidertk.py;699;Green earth;Terre verte;Existant
+taskcoachlib/guitk/artprovidertk.py;700;Envelope;Enveloppe;Existant
+taskcoachlib/guitk/artprovidertk.py;701;Envelopes;Enveloppes;Existant
+taskcoachlib/guitk/artprovidertk.py;702;Blue folder;Dossier bleu;Existant
+taskcoachlib/guitk/artprovidertk.py;703;Light blue folder;Dossier bleu clair;Existant
+taskcoachlib/guitk/artprovidertk.py;704;Green folder;Dossier vert;Existant
+taskcoachlib/guitk/artprovidertk.py;705;Grey folder;Dossier gris;Existant
+taskcoachlib/guitk/artprovidertk.py;706;Orange folder;Dossier orange;Existant
+taskcoachlib/guitk/artprovidertk.py;707;Purple folder;Répertoire pourpre;Existant
+taskcoachlib/guitk/artprovidertk.py;708;Red folder;Dossier rouge;Existant
+taskcoachlib/guitk/artprovidertk.py;709;Yellow folder;Dossier jaune;Existant
+taskcoachlib/guitk/artprovidertk.py;710;Blue folder with arrow;Dossier bleu avec flèche;Existant
+taskcoachlib/guitk/artprovidertk.py;711;Heart;Cœur;Existant
+taskcoachlib/guitk/artprovidertk.py;712;Hearts;Cœurs;Existant
+taskcoachlib/guitk/artprovidertk.py;713;Green house;Maison verte;Existant
+taskcoachlib/guitk/artprovidertk.py;714;Red house;Maison rouge;Existant
+taskcoachlib/guitk/artprovidertk.py;715;Key;Clef;Existant
+taskcoachlib/guitk/artprovidertk.py;716;Keys;Clefs;Existant
+taskcoachlib/guitk/artprovidertk.py;717;Lamp;Lampe;Existant
+taskcoachlib/guitk/artprovidertk.py;718;Question mark;Point d'interrogation;Existant
+taskcoachlib/guitk/artprovidertk.py;719;Information;Information;Existant
+taskcoachlib/guitk/artprovidertk.py;720;Blue led;Led bleue;Existant
+taskcoachlib/guitk/artprovidertk.py;721;Light blue led;Led bleu clair;Existant
+taskcoachlib/guitk/artprovidertk.py;722;Grey led;Led grise;Existant
+taskcoachlib/guitk/artprovidertk.py;723;Green led;Led verte;Existant
+taskcoachlib/guitk/artprovidertk.py;724;Light green led;Led vert clair;Existant
+taskcoachlib/guitk/artprovidertk.py;725;Orange led;Led orange;Existant
+taskcoachlib/guitk/artprovidertk.py;726;Purple led;Led pourpre;Existant
+taskcoachlib/guitk/artprovidertk.py;727;Red led;Led rouge;Existant
+taskcoachlib/guitk/artprovidertk.py;728;Yellow led;Led jaune;Existant
+taskcoachlib/guitk/artprovidertk.py;729;Life ring;Bouée de sauvetage;Existant
+taskcoachlib/guitk/artprovidertk.py;730;Locked lock;Cadenas fermé;Existant
+taskcoachlib/guitk/artprovidertk.py;731;Unlocked lock;Cadenas ouvert;Existant
+taskcoachlib/guitk/artprovidertk.py;732;Magnifier glass;Loupe;Existant
+taskcoachlib/guitk/artprovidertk.py;733;Piano;Piano;Existant
+taskcoachlib/guitk/artprovidertk.py;734;Music note;Note de musique;Existant
+taskcoachlib/guitk/artprovidertk.py;735;Note;Note;Existant
+taskcoachlib/guitk/artprovidertk.py;736;Palette;Palette;Existant
+taskcoachlib/guitk/artprovidertk.py;737;Paperclip;Trombone;Existant
+taskcoachlib/guitk/artprovidertk.py;738;Pencil;Crayon;Existant
+taskcoachlib/guitk/artprovidertk.py;739;Person;Personne;Existant
+taskcoachlib/guitk/artprovidertk.py;740;People;Gens;Existant
+taskcoachlib/guitk/artprovidertk.py;741;Identification;Identification;Existant
+taskcoachlib/guitk/artprovidertk.py;742;Person talking;Personne qui parle;Existant
+taskcoachlib/guitk/artprovidertk.py;743;Warning sign;Signe d'avertissement;Existant
+taskcoachlib/guitk/artprovidertk.py;744;Minus;Moins;Existant
+taskcoachlib/guitk/artprovidertk.py;745;Plus;Plus;Existant
+taskcoachlib/guitk/artprovidertk.py;746;Red star;Étoile rouge;Existant
+taskcoachlib/guitk/artprovidertk.py;747;Yellow star;Étoile jaune;Existant
+taskcoachlib/guitk/artprovidertk.py;748;Traffic light;Feux de circulation;Existant
+taskcoachlib/guitk/artprovidertk.py;749;Trashcan;Corbeille à papier;Existant
+taskcoachlib/guitk/artprovidertk.py;750;Lightning;Éclair;Existant
+taskcoachlib/guitk/artprovidertk.py;751;Umbrella;Parapluie;Existant
+taskcoachlib/guitk/artprovidertk.py;752;Partly sunny;Partiellement ensoleillé;Existant
+taskcoachlib/guitk/artprovidertk.py;753;Wrench;Clef à écrou;Existant
+taskcoachlib/guitk/artprovidertk.py;767;No icon;Pas d'icône;Existant
+taskcoachlib/guitk/backend.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/cvsimporttk.py;377;Comma;Virgule;Existant
+taskcoachlib/guitk/cvsimporttk.py;377;Tab;Tabulation;Existant
+taskcoachlib/guitk/cvsimporttk.py;377;Space;Espace;Existant
+taskcoachlib/guitk/cvsimporttk.py;377;Colon;Deux points;Existant
+taskcoachlib/guitk/cvsimporttk.py;377;Semicolon;Point virgule;Existant
+taskcoachlib/guitk/cvsimporttk.py;377;Pipe;Tube;Existant
+taskcoachlib/guitk/cvsimporttk.py;382;DD/MM (day first);JJ/MM (jour en premier);Existant
+taskcoachlib/guitk/cvsimporttk.py;382;MM/DD (month first);MM/JJ (mois en premier);Existant
+taskcoachlib/guitk/cvsimporttk.py;387;Simple quote;Guillemet simple;Existant
+taskcoachlib/guitk/cvsimporttk.py;387;Double quote;Guillemet double;Existant
+taskcoachlib/guitk/cvsimporttk.py;396;Double it;Le doubler;Existant
+taskcoachlib/guitk/cvsimporttk.py;399;Escape with;L'échapper avec;Existant
+taskcoachlib/guitk/cvsimporttk.py;411;Import only the selected rows;Importer que les colonnes sélectionnées;Existant
+taskcoachlib/guitk/cvsimporttk.py;412;First line describes fields;La première ligne décrit les champs;Existant
+taskcoachlib/guitk/cvsimporttk.py;422;Preview;Aperçu;Existant
+taskcoachlib/guitk/cvsimporttk.py;430;Delimiter;Séparateur;Existant
+taskcoachlib/guitk/cvsimporttk.py;435;Date format;Format de la Date;Existant
+taskcoachlib/guitk/cvsimporttk.py;440;Quote character;Caractère d'échappement;Existant
+taskcoachlib/guitk/cvsimporttk.py;445;Escape quote;Echapper les quotes;Existant
+taskcoachlib/guitk/cvsimporttk.py;540;Field #%d;Champ #%d;Existant
+taskcoachlib/guitk/cvsimporttk.py;589;Please select a file.;Veuillez sélectionner un fichier.;Existant
+taskcoachlib/guitk/cvsimporttk.py;599;None;Aucun;Existant
+taskcoachlib/guitk/cvsimporttk.py;600;ID;Identifiant;Existant
+taskcoachlib/guitk/cvsimporttk.py;601;Subject;Sujet;Existant
+taskcoachlib/guitk/cvsimporttk.py;602;Description;Description;Existant
+taskcoachlib/guitk/cvsimporttk.py;603;Category;Catégorie;Existant
+taskcoachlib/guitk/cvsimporttk.py;604;Priority;Priorité;Existant
+taskcoachlib/guitk/cvsimporttk.py;605;Planned start Date;Date de début prévue;Existant
+taskcoachlib/guitk/cvsimporttk.py;606;Due Date;Date d'échéance;Existant
+taskcoachlib/guitk/cvsimporttk.py;607;Actual start Date;Date de début effective;Existant
+taskcoachlib/guitk/cvsimporttk.py;608;Completion Date;Date d'achèvement;Existant
+taskcoachlib/guitk/cvsimporttk.py;609;Reminder Date;Date de rappel;Existant
+taskcoachlib/guitk/cvsimporttk.py;610;Budget;Budget;Existant
+taskcoachlib/guitk/cvsimporttk.py;611;Fixed fee;Montant fixe;Existant
+taskcoachlib/guitk/cvsimporttk.py;612;Hourly fee;Montant horaire;Existant
+taskcoachlib/guitk/cvsimporttk.py;613;Percent complete;Pourcentage d'avancement;Existant
+taskcoachlib/guitk/cvsimporttk.py;651;Column header in CSV file;En-têtes de colonnes dans le fichier CSV;Existant
+taskcoachlib/guitk/cvsimporttk.py;652;%s attribute;Attribut %s;Existant
+taskcoachlib/guitk/cvsimporttk.py;693;None;Aucun;Existant
+taskcoachlib/guitk/cvsimporttk.py;699;No field mapping.;Pas de correspondance de champs.;Existant
+taskcoachlib/guitk/cvsimporttk.py;702;"The ""%s"" field cannot be selected several times.";"Le champ ""%s"" ne peut pas être sélectionné plusieurs fois.";Existant
+taskcoachlib/guitk/cvsimporttk.py;705;The fields %s cannot be selected several times.;Les champs %s ne peuvent pas être sélectionnés plusieurs fois.;Existant
+taskcoachlib/guitk/cvsimporttk.py;772;Information;Information;Existant
+taskcoachlib/guitk/demos/demotkaui.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demotkautowidth.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demottkaui.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demottkauibook.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demottkframemanager.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demottkgridlayout.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/demos/demottkpanedlayout.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/dialog/attributesynctk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/dialog/backupmanagertk.py;90;Backup Manager;Gestionnaire de sauvegardes;Ajout
+taskcoachlib/guitk/dialog/backupmanagertk.py;114;Files;Fichiers;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;120;File;Fichier;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;121;Full path;Chemin complet;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;138;Backups;Sauvegardes;Ajout
+taskcoachlib/guitk/dialog/backupmanagertk.py;147;Date;Date;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;167;Restore;Rétablir;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;177;Close;Fermer;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;224;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;224;Could not list backups for the selected file.;Impossible de lister les sauvegardes du fichier sélectionné.;Ajout
+taskcoachlib/guitk/dialog/backupmanagertk.py;247;Choose the restoration destination;Choisisez la déstination du fichier rétabli;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;247;Task Coach files;Fichiers Task Coach;Ajout
+taskcoachlib/guitk/dialog/backupmanagertk.py;251;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/backupmanagertk.py;251;Could not restore the file.;Impossible de restaurer le fichier.;Ajout
+taskcoachlib/guitk/dialog/developer_messagetk.py;72;Message from the %s developers;Message de la part des développeurs de %s;Existant
+taskcoachlib/guitk/dialog/developer_messagetk.py;106;See:;Voir:;Existant
+taskcoachlib/guitk/dialog/developer_messagetk.py;124;OK;OK;Existant
+taskcoachlib/guitk/dialog/editor.py;194;Invalid value;Valeur incorrecte;Ajout
+taskcoachlib/guitk/dialog/editor.py;195;Mixed values: apply to all;Valeurs différentes • Appliquer à tous;Ajout
+taskcoachlib/guitk/dialog/editor.py;208;Invalid value;Valeur incorrecte;Ajout
+taskcoachlib/guitk/dialog/editor.py;208;Correct the invalid field before closing.;Corrigez le champ signalé avant de fermer.;Ajout
+taskcoachlib/guitk/dialog/editor.py;252;Description;Description;Existant
+taskcoachlib/guitk/dialog/editor.py;281;Subject;Sujet;Existant
+taskcoachlib/guitk/dialog/editor.py;283;Subject;Sujet;Existant
+taskcoachlib/guitk/dialog/editor.py;306;Description;Description;Existant
+taskcoachlib/guitk/dialog/editor.py;308;Description;Description;Existant
+taskcoachlib/guitk/dialog/editor.py;323;Creation date;Date de création;Ajout
+taskcoachlib/guitk/dialog/editor.py;327;Modification date;Date de modification;Ajout
+taskcoachlib/guitk/dialog/editor.py;378;Priority;Priorité;Existant
+taskcoachlib/guitk/dialog/editor.py;381;Priority;Priorité;Existant
+taskcoachlib/guitk/dialog/editor.py;414;No;Non;Existant
+taskcoachlib/guitk/dialog/editor.py;414;Yes;Oui;Existant
+taskcoachlib/guitk/dialog/editor.py;415;Mutually exclusive subcategories;Sous-catégories mutuellement exclusives;Ajout
+taskcoachlib/guitk/dialog/editor.py;417;Mutually exclusive subcategories;Sous-catégories mutuellement exclusives;Ajout
+taskcoachlib/guitk/dialog/editor.py;425;Style priority;Priorité du style;Ajout
+taskcoachlib/guitk/dialog/editor.py;429;Style priority;Priorité du style;Ajout
+taskcoachlib/guitk/dialog/editor.py;451;File;Fichier;Existant
+taskcoachlib/guitk/dialog/editor.py;451;URL;URL;Ajout
+taskcoachlib/guitk/dialog/editor.py;451;Mail;Courrier électronique;Ajout
+taskcoachlib/guitk/dialog/editor.py;452;Mixed;Valeurs différentes;Ajout
+taskcoachlib/guitk/dialog/editor.py;454;Type;Type;Existant
+taskcoachlib/guitk/dialog/editor.py;465;Browse;Parcourir;Existant
+taskcoachlib/guitk/dialog/editor.py;466;Location;Emplacement;Existant
+taskcoachlib/guitk/dialog/editor.py;468;Location;Emplacement;Existant
+taskcoachlib/guitk/dialog/editor.py;498;Appearance;Apparence;Existant
+taskcoachlib/guitk/dialog/editor.py;518;Derived values;Valeurs calculées;Ajout
+taskcoachlib/guitk/dialog/editor.py;519;Foreground color;Couleur d'avant plan;Existant
+taskcoachlib/guitk/dialog/editor.py;520;Background color;Couleur d'arrière plan;Existant
+taskcoachlib/guitk/dialog/editor.py;521;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/editor.py;521;Icon;Icône;Existant
+taskcoachlib/guitk/dialog/editor.py;522;Override values;Remplacer les valeurs;Ajout
+taskcoachlib/guitk/dialog/editor.py;526;Effective values;Valeurs effectives;Ajout
+taskcoachlib/guitk/dialog/editor.py;527;Foreground color;Couleur d'avant plan;Existant
+taskcoachlib/guitk/dialog/editor.py;527;Background color;Couleur d'arrière plan;Existant
+taskcoachlib/guitk/dialog/editor.py;528;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/editor.py;528;Icon;Icône;Existant
+taskcoachlib/guitk/dialog/editor.py;542;Foreground color;Couleur d'avant plan;Existant
+taskcoachlib/guitk/dialog/editor.py;543;Background color;Couleur d'arrière plan;Existant
+taskcoachlib/guitk/dialog/editor.py;561;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/editor.py;562;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/editor.py;569;Icon;Icône;Existant
+taskcoachlib/guitk/dialog/editor.py;570;Icon;Icône;Existant
+taskcoachlib/guitk/dialog/editor.py;606;Dates;Dates;Existant
+taskcoachlib/guitk/dialog/editor.py;618;Status;État;Ajout
+taskcoachlib/guitk/dialog/editor.py;641;Planned start date;Date de début prévue;Ajout
+taskcoachlib/guitk/dialog/editor.py;641;Due date;Date d’échéance;Ajout
+taskcoachlib/guitk/dialog/editor.py;641;Actual start date;Date de début réelle;Ajout
+taskcoachlib/guitk/dialog/editor.py;641;Completion date;Date d’achèvement;Ajout
+taskcoachlib/guitk/dialog/editor.py;680;Reminder;Rappel;Existant
+taskcoachlib/guitk/dialog/editor.py;687;Implicit;Implicite;Ajout
+taskcoachlib/guitk/dialog/editor.py;687;Adjust due date;Ajuster la date d’échéance;Ajout
+taskcoachlib/guitk/dialog/editor.py;687;Adjust start date;Ajuster la date de début;Ajout
+taskcoachlib/guitk/dialog/editor.py;690;Planned duration mode;Mode de calcul de la durée prévue;Ajout
+taskcoachlib/guitk/dialog/editor.py;691;Planned duration mode;Mode de calcul de la durée prévue;Ajout
+taskcoachlib/guitk/dialog/editor.py;696;Planned duration;Durée prévue;Ajout
+taskcoachlib/guitk/dialog/editor.py;697;Planned duration;Durée prévue;Ajout
+taskcoachlib/guitk/dialog/editor.py;704;Recurrence;Récurrence;Existant
+taskcoachlib/guitk/dialog/editor.py;705;Recurrence;Récurrence;Existant
+taskcoachlib/guitk/dialog/editor.py;714;Progress;Etat d'avancement;Existant
+taskcoachlib/guitk/dialog/editor.py;736;Progress (%);Avancement (%);Ajout
+taskcoachlib/guitk/dialog/editor.py;737;Progress (%);Avancement (%);Ajout
+taskcoachlib/guitk/dialog/editor.py;743;Use application-wide setting;Utiliser la configuration globale de l'application;Existant
+taskcoachlib/guitk/dialog/editor.py;743;No;Non;Existant
+taskcoachlib/guitk/dialog/editor.py;743;Yes;Oui;Existant
+taskcoachlib/guitk/dialog/editor.py;745;Mark task completed when all children are completed?;Marquer la tâche terminée lorsque toutes les filles sont terminées?;Existant
+taskcoachlib/guitk/dialog/editor.py;746;Completion behavior;Comportement à l’achèvement;Ajout
+taskcoachlib/guitk/dialog/editor.py;751;Budget;Budget;Existant
+taskcoachlib/guitk/dialog/editor.py;761;Budget;Budget;Existant
+taskcoachlib/guitk/dialog/editor.py;761;Hourly fee;Montant horaire;Existant
+taskcoachlib/guitk/dialog/editor.py;761;Fixed fee;Montant fixe;Existant
+taskcoachlib/guitk/dialog/editor.py;767;Time spent;Temps écoulé;Existant
+taskcoachlib/guitk/dialog/editor.py;767;Budget left;Budget restant;Existant
+taskcoachlib/guitk/dialog/editor.py;767;Revenue;Revenu;Existant
+taskcoachlib/guitk/dialog/editor.py;859;Categories;Catégories;Existant
+taskcoachlib/guitk/dialog/editor.py;881;Check all;Tout cocher;Ajout
+taskcoachlib/guitk/dialog/editor.py;882;Uncheck all;Tout décocher;Ajout
+taskcoachlib/guitk/dialog/editor.py;924;Effort;Effort;Existant
+taskcoachlib/guitk/dialog/editor.py;1041;Attachments;Pièces jointes;Existant
+taskcoachlib/guitk/dialog/editor.py;1148;Notes;Notes;Existant
+taskcoachlib/guitk/dialog/editor.py;1250;Prerequisites;Prérequis;Existant
+taskcoachlib/guitk/dialog/editor.py;1308;Path;Chemin;Ajout
+taskcoachlib/guitk/dialog/editor.py;1326;Refresh;Actualiser;Ajout
+taskcoachlib/guitk/dialog/editor.py;1371;Path;Chemin;Ajout
+taskcoachlib/guitk/dialog/editor.py;1374;Categories;Catégories;Existant
+taskcoachlib/guitk/dialog/editor.py;1374;Prerequisites;Prérequis;Existant
+taskcoachlib/guitk/dialog/editor.py;1374;Dependants;Tâches dépendantes;Ajout
+taskcoachlib/guitk/dialog/editor.py;1383;None;Aucun;Existant
+taskcoachlib/guitk/dialog/editor.py;1792;Edit task;Editer la tâche;Existant
+taskcoachlib/guitk/dialog/editor.py;1796;Task;Tâche;Existant
+taskcoachlib/guitk/dialog/editor.py;1797;Task;Tâche;Existant
+taskcoachlib/guitk/dialog/editor.py;1807;Start;Démarrer;Existant
+taskcoachlib/guitk/dialog/editor.py;1808;Start;Démarrer;Existant
+taskcoachlib/guitk/dialog/editor.py;1810;Minute(s);Minute(s);Existant
+taskcoachlib/guitk/dialog/editor.py;1810;Hour(s);Heure(s);Existant
+taskcoachlib/guitk/dialog/editor.py;1810;Day(s);Jour(s);Existant
+taskcoachlib/guitk/dialog/editor.py;1810;Week(s);Semaine(s);Existant
+taskcoachlib/guitk/dialog/editor.py;1815;Stop;Arrêter;Existant
+taskcoachlib/guitk/dialog/editor.py;1816;Stop;Arrêter;Existant
+taskcoachlib/guitk/dialog/editor.py;1829;Start tracking from last stop time;Démarrer le suivi depuis la dernière Date d'arrêt;Existant
+taskcoachlib/guitk/dialog/editor.py;1836;Stop tracking now;Arrêter le suivi maintenant;Ajout
+taskcoachlib/guitk/dialog/editor.py;1872;Warning: start must be earlier than stop;Attention : Le départ doit être plus tôt que l'arrêt;Existant
+taskcoachlib/guitk/dialog/editor.py;1896;Description;Description;Existant
+taskcoachlib/guitk/dialog/editor.py;1897;Description;Description;Existant
+taskcoachlib/guitk/dialog/editor.py;1933;Multiple items;Plusieurs éléments;Ajout
+taskcoachlib/guitk/dialog/editor.py;1933;%s;%s;Ajout
+taskcoachlib/guitk/dialog/editor.py;2020;Close;Fermer;Existant
+taskcoachlib/guitk/dialog/editor.py;2136;Multiple tasks;Tâches multiples;Existant
+taskcoachlib/guitk/dialog/editor.py;2137;%s (task);%s (tâche);Existant
+taskcoachlib/guitk/dialog/editor.py;2143;Multiple categories;Catégories multiples;Existant
+taskcoachlib/guitk/dialog/editor.py;2144;%s (category);%s (catégorie);Existant
+taskcoachlib/guitk/dialog/editor.py;2150;Multiple notes;Notes multiples;Existant
+taskcoachlib/guitk/dialog/editor.py;2151;%s (note);%s (note);Existant
+taskcoachlib/guitk/dialog/editor.py;2157;Multiple attachments;Pièces jointes multiples;Existant
+taskcoachlib/guitk/dialog/editor.py;2158;%s (attachment);%s (pièce jointe);Existant
+taskcoachlib/guitk/dialog/editor.py;2164;Multiple efforts;Efforts multiples;Existant
+taskcoachlib/guitk/dialog/editor.py;2165;%s (effort);%s (effort);Existant
+taskcoachlib/guitk/dialog/entrytk.py;203;Minute(s);Minute(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;203;Hour(s);Heure(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;204;Day(s);Jour(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;204;Week(s);Semaine(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;219;Relative;Relatif;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;250;Date/time is required;La date et l’heure sont obligatoires;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;258;Date/time is required;La date et l’heure sont obligatoires;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;280;Date/time is required;La date et l’heure sont obligatoires;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;366;Relative start date is required;La date de début relative est obligatoire;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;383;Date/time;Date et heure;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;388;Date;Date;Existant
+taskcoachlib/guitk/dialog/entrytk.py;389;Hour(s);Heure(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;390;Minute(s);Minute(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;392;Second(s);Seconde(s);Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Mon;Lun.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Tue;Mar.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Wed;Mer.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Thu;Jeu.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Fri;Ven.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Sat;Sam.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;415;Sun;Dim.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;445;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/entrytk.py;445;Invalid date/time;Date ou heure incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;455;Relative;Relatif;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;467;Minute(s);Minute(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;485;Minute(s);Minute(s);Existant
+taskcoachlib/guitk/dialog/entrytk.py;498;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/entrytk.py;498;Invalid duration;Durée incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;581;Invalid amount;Montant incorrect;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;630;Invalid percentage;Pourcentage incorrect;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;686;Invalid color;Couleur incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;693;Invalid color;Couleur incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;708;Choose font;Choisir une police;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;718;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/entrytk.py;721;Size;Taille;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;723;Bold;Gras;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;723;Italic;Italique;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;723;Underline;Souligné;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;723;Strikethrough;Barré;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;739;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/entrytk.py;739;Invalid font;Police incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;760;Use font:;Police de caractères:;Existant
+taskcoachlib/guitk/dialog/entrytk.py;764;Color;Couleur;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;883;Use color:;Utiliser la couleur:;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1026;No icon;Pas d'icône;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1114;None;Aucun;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1114;Daily;Quotidiennement;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1114;Weekly;Hebdomadaire;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1114;Monthly;Mensuel;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1114;Yearly;Annuellement;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1117;, every;, tous les;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1124;keeping dates on the same weekday;En conservant les dates sur le même jour de la semaine;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1127;On days:;Jours sélectionnés;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Mon;Lun.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Tue;Mar.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Wed;Mer.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Thu;Jeu.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Fri;Ven.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Sat;Sam.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1130;Sun;Dim.;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1135;Schedule each next recurrence based on;Planifier chaque prochaine récurrence en se basant sur;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1136;previous planned start and/or due date;date de début prévue ou date d’échéance précédente, ou les deux;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1136;last completion date;dernière date d’achèvement;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1141;Stop after;Arrêter après;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1146;recurrences;Récurrences;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1149;Stop after date;Arrêter après la date;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1211;Invalid recurrence;Récurrence incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1222;Invalid recurrence;Récurrence incorrecte;Ajout
+taskcoachlib/guitk/dialog/entrytk.py;1254;period,;Période;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1254;day(s),;jour(s),;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1254;week(s),;semaine(s),;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1254;month(s),;mois,;Existant
+taskcoachlib/guitk/dialog/entrytk.py;1254;year(s),;année(s),;Existant
+taskcoachlib/guitk/dialog/exporttk.py;124;Export items from:;Exporter depuis:;Existant
+taskcoachlib/guitk/dialog/exporttk.py;191;Columns to export:;Colonnes à exporter:;Existant
+taskcoachlib/guitk/dialog/exporttk.py;221;No hideable columns in this viewer.;Aucune colonne ne peut être masquée dans ce panneau.;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;302;Export only the selected items;N'exporter que la sélection;Existant
+taskcoachlib/guitk/dialog/exporttk.py;313;Put task dates and times in separate columns;Mettre les dates et temps dans des colonnes séparées;Existant
+taskcoachlib/guitk/dialog/exporttk.py;337;Write style information to a separate CSS file;Ecrire les informations de style dans un fichier CSS séparé;Existant
+taskcoachlib/guitk/dialog/exporttk.py;351;If a CSS file exists for the exported file, %(name)s will not overwrite it. This allows you to change the style information without losing your changes on the next export.;Si un fichier CSS existe pour le fichier exporté, %(name)s ne l'écrasera pas. Ceci vous permet de modifier le style sans perdre vos modification lors de l'exportation suivante.;Existant
+taskcoachlib/guitk/dialog/exporttk.py;412;OK;OK;Existant
+taskcoachlib/guitk/dialog/exporttk.py;418;Cancel;Annuler;Existant
+taskcoachlib/guitk/dialog/exporttk.py;481;Export as CSV;Exporter en CSV;Existant
+taskcoachlib/guitk/dialog/exporttk.py;540;Export as iCalendar;Exporter au format iCalendar;Existant
+taskcoachlib/guitk/dialog/exporttk.py;575;Export as HTML;Exporter en HTML;Existant
+taskcoachlib/guitk/dialog/exporttk.py;635;Export as Todo.txt;Exporter en tant que Todo.txt;Existant
+taskcoachlib/guitk/dialog/exporttk.py;707;Subject;Sujet;Existant
+taskcoachlib/guitk/dialog/exporttk.py;708;Due Date;Date d'échéance;Existant
+taskcoachlib/guitk/dialog/exporttk.py;709;Completed;Terminée;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;710;Category;Catégorie;Existant
+taskcoachlib/guitk/dialog/exporttk.py;714;Start Time;Heure de début;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;715;Duration;Durée;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;716;Task Subject;Sujet de la tâche;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;720;Category Name;Nom de la catégorie;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;721;Number of Notes;Nombre de notes;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;788;Task Viewer;Panneau des tâches;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;791;Effort Viewer;Panneau des efforts;Ajout
+taskcoachlib/guitk/dialog/exporttk.py;794;Category Viewer;Panneau des catégories;Ajout
+taskcoachlib/guitk/dialog/iphone.py;57;"Un appareil iPhone ou iPod Touch essaie
+de se synchroniser avec ce fichier de tâches pour
+la première fois. Quel type de synchronisation
+souhaitez-vous utiliser ?";"Un appareil iPhone ou iPod Touch essaie
+de se synchroniser avec ce fichier de tâches pour
+la première fois. Quel type de synchronisation
+souhaitez-vous utiliser ?";Source française
+taskcoachlib/guitk/dialog/iphone.py;63;Actualiser depuis le bureau;Actualiser depuis le bureau;Source française
+taskcoachlib/guitk/dialog/iphone.py;64;Actualiser depuis l'appareil;Actualiser depuis l'appareil;Source française
+taskcoachlib/guitk/dialog/iphone.py;65;Annuler;Annuler;Source française
+taskcoachlib/guitk/dialog/iphone.py;100;"Vous avez activé la fonctionnalité de synchronisation iPhone, qui
+nécessite Bonjour. Bonjour ne semble pas être installé sur
+votre système.";"Vous avez activé la fonctionnalité de synchronisation iPhone, qui
+nécessite Bonjour. Bonjour ne semble pas être installé sur
+votre système.";Source française
+taskcoachlib/guitk/dialog/iphone.py;105;"Veuillez télécharger et installer Bonjour pour Windows depuis
+";"Veuillez télécharger et installer Bonjour pour Windows depuis
+";Source française
+taskcoachlib/guitk/dialog/iphone.py;106;le site web d'Apple;le site web d'Apple;Source française
+taskcoachlib/guitk/dialog/iphone.py;110;"Le support de Bonjour pour Linux est généralement fourni par
+Avahi.";"Le support de Bonjour pour Linux est généralement fourni par
+Avahi.";Source française
+taskcoachlib/guitk/dialog/iphone.py;112;Vous pouvez trouver des détails pour votre distribution ici;Vous pouvez trouver des détails pour votre distribution ici;Source française
+taskcoachlib/guitk/dialog/iphone.py;115;"Notez que sur certains systèmes (Fedora), vous devrez peut-être
+installer le paquet avahi-compat-libdns_sd ainsi qu'Avahi pour que
+cela fonctionne.";"Notez que sur certains systèmes (Fedora), vous devrez peut-être
+installer le paquet avahi-compat-libdns_sd ainsi qu'Avahi pour que
+cela fonctionne.";Source française
+taskcoachlib/guitk/dialog/iphone.py;118;De plus, si vous avez un pare-feu, vérifiez que les ports 4096-4100 sont ouverts.;De plus, si vous avez un pare-feu, vérifiez que les ports 4096-4100 sont ouverts.;Source française
+taskcoachlib/guitk/dialog/iphone.py;120;OK;OK;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;60;Invalid color;Couleur incorrecte;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;69;Font family cannot contain a comma;Le nom de la famille de polices ne peut pas contenir de virgule;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;117;Untitled Page;Page sans titre;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;239;Value outside allowed range;Valeur hors limites;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;274;Not set;Non défini;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;373;Browse...;Parcourir…;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;381;If your language is not available, or the translation needs improving, please consider helping. See:;Si votre langue n'est pas disponible, ou que la traduction laisse à désirer, vous pouvez aider. Voir:;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;407;Choose...;Choisir…;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;464;Text color;Couleur du texte;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;464;Background color;Couleur d'arrière plan;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;464;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;464;Icon;Icône;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;475;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;518;Window behavior;Comportement des fenêtres;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;526;Show splash screen on startup;Afficher l'écran d'accueil au démarrage;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;527;Show tips window on startup;Afficher les astuces au démarrage;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;528;Start with the main window iconized;Démarrer en réduisant la fenêtre principale;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;528;Never;Jamais;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;528;Always;Toujours;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;528;If it was iconized last session;Si elle a été réduite lors de la session précédente;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;529;Check for new version of %(name)s on startup;Vérifier les nouvelles versions de %(name)s au démarrage;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;530;Check for messages from the %(name)s developers on startup;Vérifier les messages de la part des développeurs de %(name)s au démarrage;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;531;Hide main window when iconized;Cacher la fenêtre principale lorsqu'elle est minimisée;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;532;Minimize main window when closed;Minimiser la fenêtre principale lorsqu'elle est fermée;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;534;Make clock in the task bar tick when tracking effort;Animer l'horloge dans la barre des tâches lors du suivi d'un effort;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;541;Task dates;Dates de la tâche;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;549;Mark parent task completed when all children are completed;Marquer la tâche parente terminée lorsque toutes les filles sont terminées;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;550;Number of hours that tasks are considered to be 'due soon';Nombre d'heures pour qu'une tâche soit considérée dûe bientôt;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;551;Nothing;Rien;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;551;Changing the planned start date changes the due date;Modifier la date de début prévue ajuste la date d’échéance;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;551;Changing the due date changes the planned start date;Modifier la date d’échéance ajuste la date de début prévue;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;552;What to do with planned start and due date if the other one is changed;Lorsqu’une date change, comment ajuster l’autre date (début prévu ou échéance) ?;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;553;Preset;Pré-réglage;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;553;Propose;Proposer;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;554;Today;Aujourd'hui;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;554;Tomorrow;Demain;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;554;Day after tomorrow;Après-demain;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;554;Next Friday;Vendredi prochain;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;554;Next Monday;Lundi prochain;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;555;Start of day;Début du jour;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;555;Start of working day;Début du jour de travail;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;555;Current time;Heure actuelle;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;555;End of working day;Fin du jour de travail;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;555;End of day;Fin du jour;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;556;Default planned start date and time;Date et heure de début prévues par défaut;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;557;Default due date and time;Date et heure d’échéance par défaut;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;558;Default actual start date and time;Date et heure de début réelles par défaut;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;559;Default completion date and time;Date et heure d’achèvement par défaut;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;560;Default reminder date and time;Date et heure de rappel par défaut;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;565;"New tasks start with ""Preset"" dates and times filled in and checked. 
+        ""Proposed"" dates and times are filled in, but not checked.
+
+        ""Start of day"" is midnight and ""End of day"" is just before midnight.
+         When using these, task viewers hide the time and show only the Date.
+
+        ""Start of working day"" and ""End of working day"" use the working day as set
+         in the Features tab of this preferences dialog.";"À la création d’une tâche, les dates et heures « prédéfinies » sont renseignées et cochées. Les dates et heures « proposées » sont renseignées et restent décochées.
+
+Le jour commence à minuit et se termine juste avant minuit. Pour ces deux choix, les panneaux de tâches affichent uniquement la date.
+
+Le début et la fin de la journée de travail suivent les horaires définis dans l’onglet Fonctionnalités des préférences.";Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;577;Task reminders;Rappels des tâches;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;587;Notification system to use for reminders;Notification système pour les rappels;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;589;(Needs espeak);(Nécessite espeak);Existant
+taskcoachlib/guitk/dialog/preferencestk.py;591;Let the computer say the reminder;Laisser l'ordinateur faire le rappel;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;596;Default snooze time to use after reminder;Délai par défaut pour effectuer le rappel;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;598;Snooze times to offer in task reminder dialog;Délais de répétition à proposer lors du rappel;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;604;Files;Fichiers;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;610;Auto save after every change;Sauvegarder automatiquement aprés chaque modification;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;611;Auto load when the file changes on disk;Rechargement automatique si le fichier est modifié sur le disque;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;612;Smart filesystem monitoring;Surveillance intelligente du système de fichiers;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;612;"Try to detect changes to the task file in real time.
+Do not check this if your task file is on a network share.
+You must restart %s after changing this.";"Essayer de détecter les changements effectués dans le fichier de tâches en temps réel.
+Ne cochez pas cette option si votre fichier de tâches est situé sur un partage réseau.
+Vous devez redémarrer %s pour que cette option soit prise en compte.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;613;"Save settings (%s.ini) in the same
+directory as the program";"Sauvegarder les préférences (%s.ini)
+dans le même répertoire que le programme";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;613;For running %s from a removable medium;Pour éxécuter %s depuis un périphérique amovible;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;614;Attachment base directory;Répertoire de base des pièces jointes;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;614;"When adding an attachment, try to make
+its path relative to this one.";"Lors de l'ajout d'une pièce jointe, tenter de transformer
+son chemin en chemin relatif par rapport à ce
+répertoire.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;615;Before saving, automatically import from;Avant la sauvegarde, importer automatiquement à partir de;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;615;Todo.txt format;Format Todo.txt;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;615;"Before saving, %s automatically imports tasks
+from a Todo.txt file with the same name as the task file,
+but with extension .txt";"Avant la sauvegarde, %s importe automatiquement
+les tâches depuis un fichier Todo.txt avec le même nom
+que le fichier de tâches mais sans l'extension .txt";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;616;When saving, automatically export to;Lors de l'enregistrement, exporte automatiquement vers;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;616;Todo.txt format;Format Todo.txt;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;616;"When saving, %s automatically exports tasks
+to a Todo.txt file with the same name as the task file,
+but with extension .txt";"Pendant la sauvegarde, %s exporte automatiquement
+les tâches vers un fichier Todo.txt avec le même nom
+que le fichier de tâches, mais sans l'extension .txt";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;623;Language;Langue;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;629;Let the system determine the language;Laisser le système déterminer la langue;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;633;Language;Langue;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;634;Changing the language requires restarting the application.;Redémarrez l’application pour changer de langue.;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;636;Language not found?;Langue non trouvée?;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;648;Task appearance;Apparence de la tâche;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;657;These appearance settings can be overridden for individual tasks in the task edit dialog.;"Ces réglages d'apparence peuvent être supplantés pour chaque tâche dans
+le dialogue d'édition des tâches.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;665;Features;Fonctionnalités;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;671;All settings on this tab require a restart of %s to take effect;Tous les réglages de cet onglet nécessitent un redémarrage de %s;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;679;Enable SyncML;Activer SyncML;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;680;Enable iPhone synchronization;Activer la synchronisation avec l'iPhone;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;682;Use X11 session management;Utiliser le gestionnaire de session X11;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;683;Start of work week;Début de semaine de travail;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;683;Monday;Lundi;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;683;Sunday;Dimanche;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;684;Hour of start of work day;Première heure de la journée de travail;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;685;Hour of end of work day;Dernière heure de la journée de travail;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;685;End of day;Fin du jour;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;686;"Use gradients in calendar views.
+This may slow down Task Coach.";"Utiliser des gradients dans la vue calendrier.
+Peut ralentir Task Coach.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;688;Minutes between suggested times;Minutes entre les temps suggérés;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;688;"In popup-menus for time selection (e.g. for setting the start 
+time of an effort) %(name)s will suggest times using this 
+setting. The smaller the number of minutes, the more times 
+are suggested. Of course, you can also enter any time you 
+want beside the suggested times.";"Dans les menus contextuels pour la sélection du temps (par exemple
+pour régler le début d'un effort) %(name)s suggèrera des temps en
+utilisant ce réglage. Plus celui-ci est petit, plus il y aura de suggestions.
+Bien entendu, vous pouvez aussi entrer un temps arbitraire.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;689;Idle time notice;Notification de veille;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;689;"If there is no user input for this amount of time
+(in minutes), %(name)s will ask what to do about current efforts.";"S'il n'y a pas d'activité de la part de l'utilisateur pendant
+autant de temps (en minutes), %(name)s demandera quoi
+faire des efforts en cours.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;690;Use decimal times for effort entries.;Utiliser la notation décimale pour les efforts.;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;690;"Display one hour, fifteen minutes as 1.25 instead of 1:15
+This is useful when creating invoices.";"Affiche une heure, quinze minutes sous la forme 1.25 au lieu de 1:15
+Utile lors de l'édition de factures.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;691;"Show a popup with the description of an item
+when hovering over it";Afficher la description d'un objet dans une fenêtre popup lorsqu'on le survole avec la souris;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;702;iPhone;iPhone;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;708;Password for synchronization with iPhone;Mot de passe pour la synchronisation avec l'iPhone;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;708;When synchronizing, enter this password on the iPhone to authorize it;Lors d'une synchronisation, entrer ce mot de passe sur l'iPhone;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;709;Bonjour service name;Nom du service Bonjour;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;709;Requires restart;Redémarrage nécessaire;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;710;Upload completed tasks to device;Tâche d'envoi terminée sur le périphérique;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;711;Show the synchronization log;Afficher le journal de synchronisation;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;717;Editor;Éditeur;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;725;Check spelling in editors;Vérifier l'orthographe dans les champs de saisie;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;726;Font to use in the description field of edit dialogs;Police de caractères à utiliser dans le champ description des dialogues d'édition;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;727;Font;Police de caractères;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;739;macOS Specific;Options propres à macOS;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;745;Get e-mail subject from Mail.app;Récupérer le sujet des Emails depuis Mail.app;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;745;"When dropping an e-mail from Mail.app, try to get its subject.
+This takes up to 20 seconds.";"Lorsqu'un Email est déposé depuis Mail.app, essayer de récupérer
+son sujet. Ceci peut prendre jusqu'à 20 secondes.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;751;Linux Specific;Options propres à Linux;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;757;Focus task subject in task editor;Donner le focus au sujet dans l'éditeur de tâches;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;757;"When opening the task editor, select the task subject and focus it.
+This overwrites the X selection.";"À l'ouverture de l'éditeur de tâche, sélectionner le sujet et lui
+donner le focus. Ceci écrase la sélection X.";Existant
+taskcoachlib/guitk/dialog/preferencestk.py;765;Preferences;Préférences;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;790;OK;OK;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;791;Cancel;Annuler;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;932;Invalid preferences;Préférences incorrectes;Ajout
+taskcoachlib/guitk/dialog/preferencestk.py;943;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/preferencestk.py;943;Could not apply all preferences. Some changes may already have been saved.;Impossible d’appliquer toutes les préférences. Certaines modifications ont peut-être déjà été enregistrées.;Ajout
+taskcoachlib/guitk/dialog/remindertk.py;65;Don't snooze;Ne pas reporter le rappel;Révision
+taskcoachlib/guitk/dialog/remindertk.py;141;%(name)s reminder - %(task)s;%(name)s rappel - %(task)s;Existant
+taskcoachlib/guitk/dialog/remindertk.py;154;Reminder;Rappel;Existant
+taskcoachlib/guitk/dialog/remindertk.py;202;OK;OK;Existant
+taskcoachlib/guitk/dialog/remindertk.py;204;Task;Tâche;Existant
+taskcoachlib/guitk/dialog/remindertk.py;214;Reminder Date/time;Rappel de la Date/heure;Existant
+taskcoachlib/guitk/dialog/remindertk.py;216;Snooze;Veille;Existant
+taskcoachlib/guitk/dialog/remindertk.py;220;Also make this the default snooze time for future reminders;Faire de ceci le temps de rappel par défaut pour les rappels ultérieurs;Existant
+taskcoachlib/guitk/dialog/remindertk.py;221;Mark task completed;Marquer la tâche terminée;Existant
+taskcoachlib/guitk/dialog/remindertk.py;258;Stop Tracking;Arrêter le suivi;Ajout
+taskcoachlib/guitk/dialog/remindertk.py;258;Start Tracking;Démarrer le suivi;Ajout
+taskcoachlib/guitk/dialog/syncpreferences.py;71;Untitled SyncML Page;Page SyncML sans titre;Ajout
+taskcoachlib/guitk/dialog/syncpreferences.py;95;SyncML Access;Accès SyncML;Ajout
+taskcoachlib/guitk/dialog/syncpreferences.py;101;SyncML server;Serveur SyncML;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;102;Custom;Personnalisé;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;102;MemoToo (http://www.memotoo.com/);MemoToo (http://www.memotoo.com/);Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;103;Horde-based;Basé sur Horde;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;106;SyncML server URL;URL du serveur SyncML;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;107;User name/ID;Nom/ID d'utilisateur;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;108;Two way;Bidirectionnel;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;108;Slow;Lent;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;109;One way from client;Unidirectionnel, depuis le client;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;110;Refresh from client;Rafraîchissement depuis le client;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;111;One way from server;Unidirectionnel, depuis le serveur;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;112;Refresh from server;Rafraîchissement depuis le serveur;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;114;Enable tasks synchronization;Activer la synchronisation des tâches;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;114;Tasks database name;Nom de la base de données des tâches;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;115;Enable notes synchronization;Activer la synchronisation des notes;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;115;Notes database name;Nom de la base de données des notes;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;120;Preferred synchronization mode;Mode de synchronisation préféré;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;163;SyncML Preferences;Préférences SyncML;Ajout
+taskcoachlib/guitk/dialog/syncpreferences.py;180;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/syncpreferences.py;180;Could not apply SyncML preferences.;Impossible d’appliquer les préférences SyncML.;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;143;Task Templates;Modèles de tâches;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;167;OK;OK;Existant
+taskcoachlib/guitk/dialog/templatestk.py;169;Cancel;Annuler;Existant
+taskcoachlib/guitk/dialog/templatestk.py;207;Add;Ajouter;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;207;Delete;Supprimer;Existant
+taskcoachlib/guitk/dialog/templatestk.py;208;Up;Monter;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;208;Down;Descendre;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;228;label;;Libellé dynamique contrôlé séparément
+taskcoachlib/guitk/dialog/templatestk.py;402;New task template;Nouveau modèle de tâche;Existant
+taskcoachlib/guitk/dialog/templatestk.py;460;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/templatestk.py;460;label;;Libellé dynamique contrôlé séparément
+taskcoachlib/guitk/dialog/templatestk.py;460;Invalid time expression;Expression temporelle incorrecte;Ajout
+taskcoachlib/guitk/dialog/templatestk.py;471;Error;Erreur;Existant
+taskcoachlib/guitk/dialog/templatestk.py;471;Could not save templates. Check files before retrying.;Impossible d’enregistrer les modèles. Vérifiez les fichiers avant de réessayer.;Ajout
+taskcoachlib/guitk/dialog/test_attributesynctk.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/dialog/test_preferencestk.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/dialog/test_remindertk.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/dialog/toolbartk.py;44;_name(command);;Libellé dynamique contrôlé séparément
+taskcoachlib/guitk/dialog/toolbartk.py;149;Preview;Aperçu;Existant
+taskcoachlib/guitk/dialog/toolbartk.py;159;Available tools;Outils disponibles;Existant
+taskcoachlib/guitk/dialog/toolbartk.py;160;Tools;Outils;Existant
+taskcoachlib/guitk/dialog/toolbartk.py;344;Customize Toolbar;Personnaliser la barre d’outils;Ajout
+taskcoachlib/guitk/dialog/toolbartk.py;357;Drag and drop;Glisser/déposer;Existant
+taskcoachlib/guitk/dialog/toolbartk.py;358;Reorder toolbar buttons by drag and dropping them in this list.;Réordonnez les boutons de la barre d'outil par glisser/déplacer dans cette liste.;Existant
+taskcoachlib/guitk/dialog/toolbartk.py;369;Reset to Default;Rétablir les valeurs par défaut;Ajout
+taskcoachlib/guitk/dialog/toolbartk.py;383;Customize Toolbar;Personnaliser la barre d’outils;Ajout
+taskcoachlib/guitk/dialog/versiontk.py;74;OK;OK;Existant
+taskcoachlib/guitk/dialog/versiontk.py;91;Nouvelle version de %(name)s disponible;Nouvelle version de %(name)s disponible;Source française
+taskcoachlib/guitk/dialog/versiontk.py;97;Une nouvelle version de %(name)s, version %(version)s, est disponible.;Une nouvelle version de %(name)s, version %(version)s, est disponible.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;100;Vous utilisez %(name)s version %(currentVersion)s.;Vous utilisez %(name)s version %(currentVersion)s.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;105;La version %(version)s de %(name)s est disponible sur;La version %(version)s de %(name)s est disponible sur;Source française
+taskcoachlib/guitk/dialog/versiontk.py;113;%(name)s est à jour;%(name)s est à jour;Source française
+taskcoachlib/guitk/dialog/versiontk.py;116;%(name)s est à jour à la version %(version)s.;%(name)s est à jour à la version %(version)s.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;121;Impossible de trouver la dernière version;Impossible de trouver la dernière version;Source française
+taskcoachlib/guitk/dialog/versiontk.py;124;Impossible de savoir quelle est la dernière version de %(name)s.;Impossible de savoir quelle est la dernière version de %(name)s.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;130;Version de pré-lancement;Version de pré-lancement;Source française
+taskcoachlib/guitk/dialog/versiontk.py;133;Vous utilisez une version de pré-lancement de %(name)s version %(currentVersion)s.;Vous utilisez une version de pré-lancement de %(name)s version %(currentVersion)s.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;136;La dernière version publiée de %(name)s est la version %(version)s.;La dernière version publiée de %(name)s est la version %(version)s.;Source française
+taskcoachlib/guitk/dialog/versiontk.py;142;La version %(version)s de %(name)s est disponible sur;La version %(version)s de %(name)s est disponible sur;Source française
+taskcoachlib/guitk/dialog/xfce4warningtk.py;112;Warning;Avertissement;Existant
+taskcoachlib/guitk/dialog/xfce4warningtk.py;132;"Task Coach has known issues with XFCE4 session management.
+";"Task Coach rencontre des problèmes connus avec le gestionnaire de session XFCE4
+";Existant
+taskcoachlib/guitk/dialog/xfce4warningtk.py;133;"If you experience random freeze at startup, please uncheck
+the ""Use X11 session management"" in the Features tab of the preferences.
+";"Si vous constatez des gels aléatoires au démarrage, veuillez
+décocher ""Utiliser la gestion de session X11"" dans l'onglet
+Fonctionnalités des préférences
+";Existant
+taskcoachlib/guitk/dialog/xfce4warningtk.py;149;Do not show this dialog at startup;Ne plus afficher cette boîte de dialogue au démarrage;Existant
+taskcoachlib/guitk/idlecontrollertk.py;94;"No user input since %s. The following task was
+being tracked:";"Pas d'activité utilisateur depuis %s. La tâche suivante
+était suivie:";Existant
+taskcoachlib/guitk/idlecontrollertk.py;111;Do nothing;Ne rien faire;Existant
+taskcoachlib/guitk/idlecontrollertk.py;117;Stop it at %s;Arrêter le suivi à %s;Existant
+taskcoachlib/guitk/idlecontrollertk.py;124;Stop it at %s and resume Now;Arrêter le suivi à %s et recommencer maintenant;Existant
+taskcoachlib/guitk/idlecontrollertk.py;245;Notification;Notification;Existant
+taskcoachlib/guitk/iocontrollertk.py;106;%s files;Fichiers %s;Ajout
+taskcoachlib/guitk/iocontrollertk.py;107;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;114;%s files;Fichiers %s;Ajout
+taskcoachlib/guitk/iocontrollertk.py;115;Backup files;Fichiers de sauvegarde;Ajout
+taskcoachlib/guitk/iocontrollertk.py;116;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;123;iCalendar files;Fichiers iCalendar;Ajout
+taskcoachlib/guitk/iocontrollertk.py;124;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;131;HTML files;Fichiers HTML;Ajout
+taskcoachlib/guitk/iocontrollertk.py;132;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;139;CSV files;Fichiers CSV;Ajout
+taskcoachlib/guitk/iocontrollertk.py;140;Text files;Fichiers texte;Ajout
+taskcoachlib/guitk/iocontrollertk.py;141;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;148;Todo.txt files;Fichiers Todo.txt;Ajout
+taskcoachlib/guitk/iocontrollertk.py;149;All files;Tous les fichiers;Ajout
+taskcoachlib/guitk/iocontrollertk.py;154;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;296;File Open Error;Erreur d’ouverture du fichier;Ajout
+taskcoachlib/guitk/iocontrollertk.py;297;Expected exactly one task-file path.;Indiquez le chemin d’un seul fichier de tâches.;Ajout
+taskcoachlib/guitk/iocontrollertk.py;363;Open;Ouvrir;Existant
+taskcoachlib/guitk/iocontrollertk.py;390;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;402;Loaded %(nrtasks)d tasks from %(filename)s;%(nrtasks)d tâches chargées depuis %(filename)s;Existant
+taskcoachlib/guitk/iocontrollertk.py;410;Cannot open %s because it doesn't exist;Impossible d'ouvrir %s car il n'existe pas;Existant
+taskcoachlib/guitk/iocontrollertk.py;412;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;429;Merge;Fusionner;Existant
+taskcoachlib/guitk/iocontrollertk.py;436;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;437;"Cannot open %(filename)s
+because it is locked.";"Impossible d'ouvrir le fichier %(filename)s
+car il est verrouillé.";Existant
+taskcoachlib/guitk/iocontrollertk.py;448;Merged %(filename)s;%(filename)s fusionné;Existant
+taskcoachlib/guitk/iocontrollertk.py;496;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;520;Save as;Enregistrer sous;Existant
+taskcoachlib/guitk/iocontrollertk.py;540;Save selection;Enregistrer la sélection;Existant
+taskcoachlib/guitk/iocontrollertk.py;611;"Cannot save %s
+It is locked by another instance of %s.
+";"Impossible de sauvegarder %s
+Il est verrouillé par une autre instance de %s.
+";Existant
+taskcoachlib/guitk/iocontrollertk.py;614;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;618;"Cannot save %s
+%s";"Impossible de sauvegarder %s
+%s";Existant
+taskcoachlib/guitk/iocontrollertk.py;622;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;657;Import template;Importer un modèle;Existant
+taskcoachlib/guitk/iocontrollertk.py;661;%s template files;Fichiers de modèles %s;Ajout
+taskcoachlib/guitk/iocontrollertk.py;673;"Cannot import template %s
+%s";"Impossible d'importer le modèle %s
+%s";Existant
+taskcoachlib/guitk/iocontrollertk.py;677;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;798;Exported %(count)d items to %(filename)s;%(count)d éléments exportés dans le fichier %(filename)s;Existant
+taskcoachlib/guitk/iocontrollertk.py;833;Export as HTML;Exporter en HTML;Existant
+taskcoachlib/guitk/iocontrollertk.py;873;Export as CSV;Exporter en CSV;Existant
+taskcoachlib/guitk/iocontrollertk.py;901;Export as iCalendar;Exporter au format iCalendar;Existant
+taskcoachlib/guitk/iocontrollertk.py;927;Export as Todo.txt;Exporter en tant que Todo.txt;Existant
+taskcoachlib/guitk/iocontrollertk.py;986;SyncML Password;Mot de passe SyncML;Ajout
+taskcoachlib/guitk/iocontrollertk.py;998;Synchronization status;Etat de la synchronisation;Existant
+taskcoachlib/guitk/iocontrollertk.py;999;Authentication failed. Would you like to reset?;Échec de l’authentification. Voulez-vous réinitialiser les paramètres ?;Ajout
+taskcoachlib/guitk/iocontrollertk.py;1002;Finished synchronization;Synchronisation terminée;Existant
+taskcoachlib/guitk/iocontrollertk.py;1040;Synchronization status;Etat de la synchronisation;Existant
+taskcoachlib/guitk/iocontrollertk.py;1065;"Cannot open %s
+%s";"Impossible d'ouvrir %s
+%s";Existant
+taskcoachlib/guitk/iocontrollertk.py;1069;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;1177;"A file named %s already exists.
+Do you want to replace it?";"Un fichier nommé %s existe.
+Voulez-vous l'écraser ?";Existant
+taskcoachlib/guitk/iocontrollertk.py;1216;%s: save changes?;%s: sauvegarder les modifications ?;Existant
+taskcoachlib/guitk/iocontrollertk.py;1217;"You have unsaved changes.
+Save before closing?";"Vous avez des modifications non enregistrées.
+Sauvegarder avant de fermer ?";Existant
+taskcoachlib/guitk/iocontrollertk.py;1241;%s: file locked;%s: fichier verrouillé;Existant
+taskcoachlib/guitk/iocontrollertk.py;1242;"Cannot open %s because it is locked.
+
+                                 This means either that another instance of TaskCoach
+                                 is running and has this file opened, or that a previous
+                                 instance of Task Coach crashed. If no other instance is
+                                 running, you can safely break the lock.
+
+                                 Break the lock?";"Impossible d’ouvrir %s car le fichier est verrouillé.
+
+Une autre instance de Task Coach utilise peut-être ce fichier. Il est également possible qu’une instance précédente se soit arrêtée brusquement. Si aucune autre instance n’est en cours d’exécution, vous pouvez lever le verrou.
+
+Lever le verrou ?";Ajout
+taskcoachlib/guitk/iocontrollertk.py;1266;%s: file locked;%s: fichier verrouillé;Existant
+taskcoachlib/guitk/iocontrollertk.py;1267;"Cannot acquire a lock because locking is not supported
+on the location of %s.
+Open %s unlocked?";"Impossible d'obtenir un verrou car le verrouillage n'est pas supporté
+à l'emplacement de %s.
+Ouvrir %s pas de verrou?";Existant
+taskcoachlib/guitk/iocontrollertk.py;1288;Closed %s;%s fermé;Existant
+taskcoachlib/guitk/iocontrollertk.py;1302;Saved %(nrtasks)d tasks to %(filename)s;%(nrtasks)d sauvegardées dans %(filename)s;Existant
+taskcoachlib/guitk/iocontrollertk.py;1321;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/iocontrollertk.py;1322;"Cannot open %(filename)s
+because it was created by a newer version of %(name)s.
+Please upgrade %(name)s.";"Impossible d'ouvrir le fichier %(filename)s
+car il a été créé par une version plus récente de %(name)s.
+Veuillez svp mettre à jour %(name)s.";Existant
+taskcoachlib/guitk/iocontrollertk.py;1348;"Error while reading %s:
+";"Erreur lors de la lecture de %s:
+";Existant
+taskcoachlib/guitk/iocontrollertk.py;1351;"The backup manager will Now open to allow you to restore
+an older version of this file.";"Le module de sauvegarde va démarrer pour vous permettre de rétablir
+une version ancienne du fichier.";Existant
+taskcoachlib/guitk/iocontrollertk.py;1354;%s file error;Erreur avec le fichier %s;Existant
+taskcoachlib/guitk/mainwindowtk.py;52;iPhone/iPod;iPhone/iPod;Existant
+taskcoachlib/guitk/mainwindowtk.py;55;Synchronizing...;Synchronisation en cours...;Existant
+taskcoachlib/guitk/mainwindowtk.py;63;OK;OK;Existant
+taskcoachlib/guitk/mainwindowtk.py;70;Synchronizing with %s...;Synchronisation avec %s...;Existant
+taskcoachlib/guitk/mainwindowtk.py;259;Welcome to %(name)s version %(version)s;Bienvenue dans %(name)s version %(version)s;Existant
+taskcoachlib/guitk/mainwindowtk.py;729;Synchronization type;Type de synchronisation;Existant
+taskcoachlib/guitk/mainwindowtk.py;738;Choose which data to keep. The other copy will be replaced.;Choisissez les données à conserver. L’autre copie sera remplacée.;Ajout
+taskcoachlib/guitk/mainwindowtk.py;739;Refresh from desktop;Rafraîchir depuis le bureau;Existant
+taskcoachlib/guitk/mainwindowtk.py;739;Refresh from device;Rafraîchir depuis le périphérique;Existant
+taskcoachlib/guitk/mainwindowtk.py;739;Cancel;Annuler;Existant
+taskcoachlib/guitk/mainwindowtk.py;750;Error;Erreur;Existant
+taskcoachlib/guitk/mainwindowtk.py;750;iPhone/iPod synchronization failed.;Échec de la synchronisation avec l’iPhone ou l’iPod.;Ajout
+taskcoachlib/guitk/mainwindowtk_new_20261030.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/mainwindowtk_v1.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/menutk.py;410;Menu unavailable;Menu indisponible;Ajout
+taskcoachlib/guitk/menutk.py;419;No items available;Aucun élément disponible;Ajout
+taskcoachlib/guitk/menutk.py;496;&File;&Fichier;Existant
+taskcoachlib/guitk/menutk.py;497;&Edit;&Éditer;Révision
+taskcoachlib/guitk/menutk.py;498;&View;&Affichage;Existant
+taskcoachlib/guitk/menutk.py;499;&New;&Nouveau;Existant
+taskcoachlib/guitk/menutk.py;500;&Actions;&Actions;Existant
+taskcoachlib/guitk/menutk.py;501;&Help;A&ide;Existant
+taskcoachlib/guitk/menutk.py;566;&Import;&Importer;Existant
+taskcoachlib/guitk/menutk.py;567;&Export;&Exporter;Existant
+taskcoachlib/guitk/menutk.py;568;Recent &files;&Fichiers récents;Ajout
+taskcoachlib/guitk/menutk.py;708;&Select;&Sélectionner;Existant
+taskcoachlib/guitk/menutk.py;749;&New viewer;&Nouvelle vue;Existant
+taskcoachlib/guitk/menutk.py;754;&Visible viewers;Panneaux &visibles;Ajout
+taskcoachlib/guitk/menutk.py;763;&Activate next viewer	Ctrl+PgDn;&Activer la vue suivante	Ctrl+PgDn;Existant
+taskcoachlib/guitk/menutk.py;770;Activate &previous viewer	Ctrl+PgUp;Activer la vue &précédente	Ctrl+PgUp;Existant
+taskcoachlib/guitk/menutk.py;780;&Move viewer;&Déplacer le panneau;Ajout
+taskcoachlib/guitk/menutk.py;783;&Mode;&Mode;Existant
+taskcoachlib/guitk/menutk.py;783;&Mode;&Mode;Existant
+taskcoachlib/guitk/menutk.py;787;&Filter;&Filtrer;Existant
+taskcoachlib/guitk/menutk.py;787;&Filter;&Filtrer;Existant
+taskcoachlib/guitk/menutk.py;790;&Sort;&Trier;Existant
+taskcoachlib/guitk/menutk.py;790;&Sort;&Trier;Existant
+taskcoachlib/guitk/menutk.py;793;&Columns;&Colonnes;Existant
+taskcoachlib/guitk/menutk.py;793;&Columns;&Colonnes;Existant
+taskcoachlib/guitk/menutk.py;796;&Rounding;A&rrondi;Existant
+taskcoachlib/guitk/menutk.py;797;&Rounding;A&rrondi;Existant
+taskcoachlib/guitk/menutk.py;801;&Tree options;Options de l'&arbre;Existant
+taskcoachlib/guitk/menutk.py;806;Main toolbar;Barre d’outils principale;Ajout
+taskcoachlib/guitk/menutk.py;813;Viewer toolbars;Barres d’outils des panneaux;Ajout
+taskcoachlib/guitk/menutk.py;814;Show/hide viewer toolbars;Afficher ou masquer les barres d’outils des panneaux;Ajout
+taskcoachlib/guitk/menutk.py;818;Status&bar;&Barre d'état;Existant
+taskcoachlib/guitk/menutk.py;819;Show/hide status bar;Afficher/masquer la barre d'état;Existant
+taskcoachlib/guitk/menutk.py;874;&Task;&Tâche;Existant
+taskcoachlib/guitk/menutk.py;874;Open a new tab with a viewer that displays tasks;Ouvrir un nouvel onglet avec une vue affichant les tâches;Existant
+taskcoachlib/guitk/menutk.py;875;Task &statistics;&Statistiques des tâches;Existant
+taskcoachlib/guitk/menutk.py;875;Open a new tab with a viewer that displays task statistics;Nouvel onglet avec une vue des statistiques des tâches;Existant
+taskcoachlib/guitk/menutk.py;876;Task &square map;Tâches en &carrés;Existant
+taskcoachlib/guitk/menutk.py;876;Open a new tab with a viewer that displays tasks in a square map;Ouvrir un nouvel onglet avec une vue affichant les tâches en carrés;Existant
+taskcoachlib/guitk/menutk.py;877;T&imeline;Chronologie;Existant
+taskcoachlib/guitk/menutk.py;877;Open a new tab with a viewer that displays a timeline of tasks and effort;Afficher dans un nouvel onglet la chronologie des tâches et des efforts;Existant
+taskcoachlib/guitk/menutk.py;878;&Calendar;&Calendrier;Existant
+taskcoachlib/guitk/menutk.py;878;Open a new tab with a viewer that displays tasks in a calendar;Ouvre un nouvel onglet avec une vue de type calendrier;Existant
+taskcoachlib/guitk/menutk.py;879;&Hierarchical calendar;Calendrier &hiérarchique;Existant
+taskcoachlib/guitk/menutk.py;879;Open a new tab with a viewer that displays task hierarchy in a calendar;Ouvre un nouvel onglet avec une vue qui affiche les tâches sous forme hiérarchique dans un calendrier;Existant
+taskcoachlib/guitk/menutk.py;880;&Category;&Catégorie;Existant
+taskcoachlib/guitk/menutk.py;880;Open a new tab with a viewer that displays categories;Ouvre un nouvel onglet avec une vue affichant les catégories;Existant
+taskcoachlib/guitk/menutk.py;881;&Category;&Catégorie;Existant
+taskcoachlib/guitk/menutk.py;881;Open a new tab with a viewer that displays categories;Ouvre un nouvel onglet avec une vue affichant les catégories;Existant
+taskcoachlib/guitk/menutk.py;882;&Effort;&Effort;Existant
+taskcoachlib/guitk/menutk.py;882;Open a new tab with a viewer that displays efforts;Ouvrir un nouvel onglet avec une vue affichant les efforts;Existant
+taskcoachlib/guitk/menutk.py;883;Eff&ort for selected task(s);Eff&ort pour la (les) tâche(s) sélectionnée(s);Existant
+taskcoachlib/guitk/menutk.py;883;Open a new tab with a viewer that displays efforts for the selected task;Ouvrir un nouvel onglet avec une vue affichant les efforts pour la tâche sélectionnée;Existant
+taskcoachlib/guitk/menutk.py;884;&Note;&Note;Existant
+taskcoachlib/guitk/menutk.py;884;Open a new tab with a viewer that displays notes;Ouvrir un nouvel onglet avec une vue affichant les notes;Existant
+taskcoachlib/guitk/menutk.py;885;&Dependency Graph;Graphe des &dépendances;Ajout
+taskcoachlib/guitk/menutk.py;885;Open a dependency graph viewer;Ouvrir le graphe des dépendances;Ajout
+taskcoachlib/guitk/menutk.py;1015;&Hide;Cac&her;Existant
+taskcoachlib/guitk/menutk.py;1015;Hide the toolbar;Cacher la barre d'outils;Existant
+taskcoachlib/guitk/menutk.py;1018;&Small images;Petite&s images;Existant
+taskcoachlib/guitk/menutk.py;1019;Small images (16x16) on the toolbar;Afficher de petites images (16x16) dans la barre d'outils;Existant
+taskcoachlib/guitk/menutk.py;1023;&Medium-sized images;Images &Moyennes;Existant
+taskcoachlib/guitk/menutk.py;1024;Medium-sized images (22x22) on the toolbar;Afficher des images moyennes (22x22) dans la barre d'outils;Existant
+taskcoachlib/guitk/menutk.py;1028;&Large images;&Grandes images;Existant
+taskcoachlib/guitk/menutk.py;1029;Large images (32x32) on the toolbar;Afficher de grandes images (32x32) dans la barre d'outils;Existant
+taskcoachlib/guitk/menutk.py;1044;Toolbar at the top;Barre d’outils en haut;Ajout
+taskcoachlib/guitk/menutk.py;1044;Move the main toolbar to the top;Déplacer la barre d’outils principale en haut;Ajout
+taskcoachlib/guitk/menutk.py;1045;Toolbar at the bottom;Barre d’outils en bas;Ajout
+taskcoachlib/guitk/menutk.py;1045;Move the main toolbar to the bottom;Déplacer la barre d’outils principale en bas;Ajout
+taskcoachlib/guitk/menutk.py;1075;New task from &template;Nouvelle tâche depuis un &modèle;Existant
+taskcoachlib/guitk/menutk.py;1122;&Toggle category;Permuter la catégorie;Existant
+taskcoachlib/guitk/menutk.py;1144;Change task &priority;Modifier la &priorité de la tâche;Existant
+taskcoachlib/guitk/menutk.py;1209;New task from &template;Nouvelle tâche depuis un &modèle;Existant
+taskcoachlib/guitk/menutk.py;1214;&Start tracking effort;Démarrer le &suivi de l'effort;Existant
+taskcoachlib/guitk/menutk.py;1241;No items available;Aucun élément disponible;Ajout
+taskcoachlib/guitk/menutk.py;1256;%s (subcategories);%s (sous-catégories);Existant
+taskcoachlib/guitk/menutk.py;1282;No items available;Aucun élément disponible;Ajout
+taskcoachlib/guitk/menutk.py;1293;%s (subtasks);%s (sous-tâches);Existant
+taskcoachlib/guitk/menutk.py;1346;&Toggle category;Permuter la catégorie;Existant
+taskcoachlib/guitk/menutk.py;1362;&Priority;&Priorité;Existant
+taskcoachlib/guitk/menutk.py;1503;&Toggle category;Permuter la catégorie;Existant
+taskcoachlib/guitk/newidtk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/printertk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/remindercontrollertk.py;182;%s Reminder;%s Rappel;Existant
+taskcoachlib/guitk/splashtk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/statustk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/toolbarttk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/toolbarttk_v1.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/uicommand/__init__.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/uicommand/base_uicommandtk.py;90;None;Aucun;Existant
+taskcoachlib/guitk/uicommand/base_uicommandtk.py;472;Error;Erreur;Existant
+taskcoachlib/guitk/uicommand/mixin_uicommandtk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/uicommand/settings_uicommandtk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/uicommand/uicommandcontainertk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/uicommand/uicommandtk.py;330;&Open...	Ctrl+O;&Ouvrir...	Ctrl+O;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;351;Open %s;Ouvrir %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;367;&Merge...;F&usionner...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;368;Merge tasks from another file with the current file;Fusionner les tâches d'un autre fichier avec le fichier courant;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;385;&Close	Ctrl+W;&Fermer	Ctrl+W;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;407;&Save	Ctrl+S;&Sauvegarder	Ctrl+S;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;428;Merge &disk changes	Shift-Ctrl-M;Fusionner les mo&difications sur le disque	Shift-Ctrl-M;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;449;S&ave as...	Shift+Ctrl+S;S&auvegarder sous...	Shift+Ctrl+S;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;472;Sa&ve selected tasks to new taskfile...;Sau&vegarder les tâches sélectionnées dans un nouveau fichier...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;473;Save the selected tasks to a separate taskfile;Sauvegarder les tâches sélectionnées dans un fichiers de tâches séparé;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;498;Save selected task as &template;Sauvegarder la tâche sélectionnée en tant que &modèle;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;499;Save the selected task as a task template;Sauvegarder la tâche sélectionnée comme modèle de tâche;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;521;&Import template...;&Importer un modèle...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;522;Import a new template from a template file;Importer un nouveau modèle depuis un fichier;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;544;Edit templates...;Editer les modèles...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;545;Edit existing templates;Editer les modèles existants;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;575;&Purge deleted items;&Purger les objets supprimés;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;576;Actually delete deleted tasks and notes (see the SyncML chapter in Help);Vraiment supprimer des tâches et notes supprimées (voir le chapitre SyncML dans l'aide);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;594;Warning;Avertissement;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;595;"Purging deleted items is undoable.
+                        If you're planning on enabling
+                        the SyncML feature again with the
+                        same server you used previously,
+                        these items will probably come back.
+    
+                        Do you still want to purge?";"La purge des éléments supprimés peut être annulée. Si vous réactivez SyncML avec le même serveur, ces éléments réapparaîtront probablement.
+
+Voulez-vous poursuivre la purge ?";Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;628;Page setup;Mise en page;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;632;Top margin (mm);Marge supérieure (mm);Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;632;Bottom margin (mm);Marge inférieure (mm);Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;632;Left margin (mm);Marge gauche (mm);Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;632;Right margin (mm);Marge droite (mm);Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;639;Portrait;Portrait;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;640;Landscape;Paysage;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;649;Error;Erreur;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;649;Margins must be non-negative integers and orientation must be selected.;Saisissez des marges entières positives ou nulles et sélectionnez une orientation.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;674;&Page setup...	Shift+Ctrl+P;&Mise en page...	Shift+Ctrl+P;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;793;&Print preview...;A&perçu d'impression...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;794;Show a preview of what the print will look like;Afficher un aperçu de ce à quoi l'impression ressemblera;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;803;Printing;Impression;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;803;Printing is not available in the Tkinter backend yet.;L’impression n’est pas encore disponible dans l’interface Tkinter.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;820;&Print...	Ctrl+P;&Imprimer...	Ctrl+P;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;830;Printing;Impression;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;830;Printing is not available in the Tkinter backend yet.;L’impression n’est pas encore disponible dans l’interface Tkinter.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;867;Manage backups...;Gérer les fichiers sauvegardés...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;868;Manage all task file backups;Gérer tous les fichiers des tâches sauvegardés;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;884;Error;Erreur;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;907;Export as &HTML...;Exporter en &HTML...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;908;Export items from a viewer in HTML format;Exporter les objets d'une vue au format HTML;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;934;Export as &CSV...;Exporter en &CSV...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;935;Export items from a viewer in Comma Separated Values (CSV) format;Exporter les objets d'une vue au format CSV (champs séparés par virgule);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;964;Export as &iCalendar...;Exporter au format &iCalendar...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;965;Export items from a viewer in iCalendar format;Exporter les objets d'une vue au format iCalendar;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1007;Export as &Todo.txt...;Exporter en tant que &Todo.txt ...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1008;Export items from a viewer in Todo.txt format (see todotxt.com);Exporter les objets visualisés dans un format Todo.txt (Voir todotxt.com);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1051;&Import CSV...;&Importer un fichier CSV...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1052;Import tasks from a Comma Separated Values (CSV) file;Importer des tâches depuis un fichier CSV;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1068;Import CSV;Importation CSV;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1070;CSV files;Fichiers CSV;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1081;The selected file is empty.;Le fichier sélectionné est vide.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1091;Import;Importer;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1103;Next;Suivant;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1121;&Import Todo.txt...;&Importer Todo.txt ...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1122;Import tasks from a Todo.txt (see todotxt.com) file;Importer des tâches depuis un fichier Todo.txt (Voir todotxt.com);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1141;Import Todo.txt;Importer Todo.txt;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1142;Text files;Fichiers texte;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1161;S&yncML synchronization...;S&ynchronisation SyncML...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1162;Synchronize with a SyncML server;Synchronisation avec un serveur SyncML;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1186;&Quit	Ctrl+Q;&Quitter	Ctrl+Q;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1235;E&xit	Ctrl+Q;&Quitter	Ctrl+Q;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1288;&Undo;&Défaire;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1304;&Undo;&Défaire;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1348;&Redo;&Refaire;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1364;&Redo;&Refaire;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1395;Cu&t	Ctrl+X;Cou&per	Ctrl+X;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1459;&Copy	Ctrl+C;&Copier	Ctrl+C;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;1507;&Paste	Ctrl+V;Co&ller	Ctrl+V;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1564;P&aste as subitem	Shift+Ctrl+V;C&oller en tant qu'objet fils	Shift+Ctrl+V;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1626;&Preferences...	Alt+P;&Préférences...	Alt+P;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1682;&SyncML preferences...;Préférences &SyncML...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1683;Edit SyncML preferences;Editer les préférences SyncML;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1703;SyncML preferences;SyncML préférences;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1736;Customize toolbar;Personnaliser la barre d'outils;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1738;Customize;Personnaliser;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1758;Customize toolbar;Personnaliser la barre d'outils;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1776;&All	Ctrl+A;&Tout	Ctrl+A;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1816;&Clear selection;&Supprimer la sélection;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1817;Unselect all items;Tout déselectionner;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1839;&Clear all filters	Shift-Ctrl-R;&Supprimer tous les filtres	Shift-Ctrl-R;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1871;&Reset all categories	Ctrl-R;&Réinitialiser toutes les catégories	Ctrl-R;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;1913;Show/hide items belonging to %s;Afficher/masquer les objets appartenant à %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2043;&Rename viewer...;&Renommer la vue...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2044;Rename the selected viewer;Renomme la vue sélectionnée;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2064;Rename viewer;Renommer la vue;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2065;New title for the viewer:;Nouveau titre pour la vue:;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2130;&Hide this column;Cac&her cette colonne;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2131;Hide the selected column;Cacher la colonne sélectionnée;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2300;&Expand all items	Shift+Ctrl+E;&Déployer tous les objets	Shift+Ctrl+E;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2333;&Collapse all items	Shift+Ctrl+C;&Effondrer tous les objets	Shift+Ctrl+C;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2411;&Ascending;Croiss&ant;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2412;Sort ascending (checked) or descending (unchecked);Tri ascendant (coché) ou descendant (non coché);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2449;Sort &case sensitive;Tri sensible à la &casse;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2450;When comparing text, sorting is case sensitive (checked) or insensitive (unchecked);Lors d'une comparaison de texte, le tri est sensible à la casse (coché) ou insensible à la casse (non coché);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2490;Sort by status &first;T&rier par état d'abord;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2491;Sort tasks by status (active/inactive/completed) first;Trier par état (actif/inactif/terminé) d'abord;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2647;Hide c&omposite tasks;Cacher les tâches c&omposites;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2648;Show/hide tasks with subtasks in list mode;Afficher/masquer les tâches ayant des sous-tâches en liste;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2694;&Edit...	RETURN;&Éditer...	RETURN;Révision
+taskcoachlib/guitk/uicommand/uicommandtk.py;2695;Edit the selected item(s);Editer les objets sélectionnés;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2780;Edit &tracked task...	Shift-Alt-T;Editer la &tâche suivie...	Shift-Alt-T;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2781;Edit the currently tracked task(s);Editer les tâches actuellement suivies;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2837;&Delete	Ctrl+DEL;&Supprimer	Ctrl+DEL;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2838;Delete the selected item(s);Supprimer les objets sélectionnés;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;2925;Cannot Delete - Category In Use;Suppression impossible – Catégorie utilisée;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;2927;Cannot delete the selected category/categories because they have assigned objects:;Impossible de supprimer les catégories sélectionnées tant que les objets suivants leur sont associés.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;2936;Category: %s;Catégorie — %s;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;2941;Please remove these assignments before deleting the category.;Supprimez ces associations avant de supprimer la catégorie.;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;2942;OK;OK;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3159;Create a new task from the template %s;Créer une tâche à partir du modèle %s;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;3255;New task from &template;Nouvelle tâche depuis un &modèle;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3264;Create a new task from a template;Créer une nouvelle tâche à partir d'un modèle;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3280;New task with selected &categories...;Nouvelle tâche avec les &catégories sélectionnées...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3281;Insert a new task with the selected categories checked;Crée une nouvelle tâche appartenant aux catégories sélectionnées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3316;New task with selected tasks as &prerequisites...;Nouvelle tâche avec les tâches sélectionnées comme &pré-requis...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3317;Insert a new task with the selected tasks as prerequisite tasks;Insère une nouvelle tâche ayant les tâches sélectionnées comme pré-requis;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3349;New task with selected tasks as &dependents...;Nouvelle tâche ayant la sélection comme &dépendances...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3350;Insert a new task with the selected tasks as dependent tasks;Insère une nouvelle tâche ayant les tâches sélectionnées comme dépendances;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3386;New &subitem...;Nouveau &sous-objet...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3388;New &subtask...;Nouvelle &sous-tâche...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3389;New &subnote...;Nouvelle &sous-note...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3390;New &subcategory...;Nouvelle &sous-catégorie...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3396;Insert a new subitem of the selected item;Créer un nouveau sous-objet de l'objet sélectionné;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3435;Mark task &active	Alt+RETURN;Marquer les tâches &actives	Alt+RETURN;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3436;Mark the selected task(s) active;Activer les tâches sélectionnées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3477;Mark task &inactive	Ctrl+Alt+RETURN;Marquer les tâches &inactives	Ctrl+Alt+RETURN;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3478;Mark the selected task(s) inactive;Désactiver les tâches sélectionnées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3515;Mark task &completed	Ctrl+RETURN;Marquer les tâches a&chevées	Ctrl+RETURN;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3516;Mark the selected task(s) completed;Marquer les tâches sélectionnées comme terminées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3540;Priority;Priorité;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3561;&Maximize priority	Shift+Ctrl+I;&Maximiser la priorité	Shift+Ctrl+I;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3589;&Minimize priority	Shift+Ctrl+D;&Minimiser la priorité	Shift+Ctrl+D;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3617;&Increase priority	Ctrl+I;&Incrémenter la priorité	Ctrl+I;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3645;&Decrease priority	Ctrl+D;&Décrémenter la priorité	Ctrl+D;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3787;Toggle %s;Permuter %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3846;&Mail...	Shift-Ctrl-M;&Courrier...	Shift-Ctrl-M;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3848;&Mail...	Ctrl-M;&Email...	Ctrl-M;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3872;Several things;Plusieurs choses;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3875;and;et;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3925;%s mail error;Erreur avec l'Email %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3925;"Cannot send email:
+%s";"Impossible d'envoyer l'Email:
+%s";Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3948;Add &note...	Ctrl+B;Ajouter une &note...	Ctrl+B;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;3990;Open all notes...	Shift+Ctrl+B;Ouvrir toutes les notes...	Shift+Ctrl+B;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4037;&New effort...	Ctrl+E;&Nouvel effort...	Ctrl+E;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4082;&Start tracking effort	Ctrl-T;Démarrer le &suivi de l'effort	Ctrl-T;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4117;&Start tracking effort;Démarrer le &suivi de l'effort;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4118;Start tracking effort for the task(s) of the selected effort(s);Démarrer le suivi de l'effort pour les tâches de l'effort sélecté;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4159;(No subject);(Pas de sujet);Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4163;Start tracking effort for %s;Démarrer le suivi pour %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4192;&Start tracking effort;Démarrer le &suivi de l'effort;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4193;Select a task via the menu and start tracking effort for it;Sélectionnez une tâche depuis le menu et commencez à enregistrer un effort pour celle-ci;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4277;Stop tracking or resume tracking effort	Shift+Ctrl+T;Arrêter ou reprendre le suivi d'effort	Shift+Ctrl+T;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4281;St&op tracking %s	Shift+Ctrl+T;St&opper le suivi de %s	Shift+Ctrl+T;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4282;Stop tracking effort for the active task(s);Arrêter le suivi de l'effort pour les tâches actives;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4283;&Resume tracking %s	Shift+Ctrl+T;Pour&suivre le suivi de %s	Shift+Ctrl+T;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4284;Resume tracking effort for the last tracked task;Poursuivre le suivi de l'effort de la dernière tâche suivie;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4391;multiple tasks;tâches multiples;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4450;New category...	Ctrl-G;Nouvelle catégorie...	Ctrl-G;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4525;Check &all categories;Cocher &toutes les catégories;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;4525;Check all category checkboxes;Cocher toutes les cases des catégories;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;4537;&Uncheck all categories;&Décocher toutes les catégories;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;4537;Uncheck all category checkboxes;Décocher toutes les cases des catégories;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;4568;New note...	Ctrl-J;Nouvelle note...	Ctrl-J;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4628;New &note with selected categories...;Nouvelle &note avec les catégories sélectionnées...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4629;Insert a new note with the selected categories checked;Crée une nouvelle note appartenant aux catégories sélectionnées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4779;&Add attachment...	Shift-Ctrl-A;&Ajouter une pièce jointe...	Shift-Ctrl-A;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4833;Error opening attachment;Erreur lors de l'ouverture d'une pièce jointe;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;4923;&Open all attachments...	Shift+Ctrl+O;&Ouvrir toutes les pièces jointes...	Shift+Ctrl+O;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5054;&Help contents	Ctrl+?;Contenu de l'&aide	Ctrl+?;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5057;&Help contents	Ctrl+H;Contenu de l'&aide	Ctrl+H;Révision
+taskcoachlib/guitk/uicommand/uicommandtk.py;5062;Help;Aide;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5095;&Tips;&Astuces;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5096;Tips about the program;Astuces du programme;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5138;Anonymize;Anonymiser;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5139;Anonymize a task file to attach it to a bug report;Rendre anonyme un fichier de tâches pour le joindre à un rapport de plantage;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5155;Finished;Terminé;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5156;Your task file has been anonymized and saved to:;Votre fichier de tâches a été anonymisé et sauvegardé dans:;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5185;&About...;À &propos…;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5202;About Task Coach;À propos de Task Coach;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5217;&License;&Licence;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5218;%s license;Licence de %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5219;%s license;Licence de %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5255;Check for update;Vérifier les mises à jour;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5256;Check for the availability of a new version of %s;Vérifier la disponibilité d'une nouvelle version de %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5305;%s URL error;Erreur d'adresse URL %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5305;"Cannot open URL:
+%s";"Impossible d'ouvrir l'adresse URL:
+%s";Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5327;&Frequently asked questions;Questions fréquemment posées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5328;Browse the frequently asked questions and answers;Naviguer dans les questions fréquemment posées et leurs réponses;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5355;Report a &bug...;Rapport de &bogue...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5356;Report a bug or browse known bugs;Rapporter un bogue ou consulter les bogues connus;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5383;Request a &feature...;&Demande d'évolution...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5384;Request a new feature or vote for existing requests;Demander une nouvelle fonctionnalité ou voter pour une demande existante;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5409;Request &support...;Demande d'&aide...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5410;Request user support from the developers;Demander un support utilisateur de la part des développeurs;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5425;Support &request...;Demande d’&assistance…;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5438;Error;Erreur;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5438;"Failed to open URL: %(url)s
+%(error)s";"Impossible d’ouvrir l’adresse %(url)s
+%(error)s";Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5459;Help improve &translations...;Aider à &traduire...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5460;Help improve the translations of %s;Aider à améliorer la traduction de %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5485;&Donate...;Faire un &don...;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5486;Donate to support the development of %s;Faire un don pour aider au développement de %s;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5508;&Restore;&Restaurer;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5509;Restore the window to its previous state;Restaure la fenêtre à son état précédent;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5523;Reset &window layout;Réinitialiser la disposition des &fenêtres;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5523;Reset all panes to their default positions;Rétablir la position par défaut de tous les panneaux;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;5570;Search;Rechercher;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5965;Effort details;Détails des efforts;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5966;Effort per day;Efforts par jour;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5967;Effort per week;Efforts par semaine;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5968;Effort per month;Efforts par mois;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;5973;Aggregation mode;Mode d'aggrégation;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6045;Tree;Arborescence;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6045;List;Liste;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6051;When checked, show tasks as tree, otherwise show tasks as list;Si coché, affiche les tâches en arbre, sinon en liste.;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6145;Filter on all checked categories;Filtrer sur toutes les catégories cochées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6146;Filter on any checked category;Filtrer sur n'importe laquelle des catégories cochées;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6156;When checked, filter on all checked categories, otherwise on any checked category;Si coché, filtrer sur toutes les catégories cochées, sinon sur n'importe laquelle;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6225;Budget;Budget;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6226;Time spent;Temps écoulé;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6227;Fixed fee;Montant fixe;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6228;Revenue;Revenu;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6229;Priority;Priorité;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6234;Order choice;Choix de l'ordre;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6294;&Configure;&Configurer;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6295;Configure the calendar viewer;Configurer le calendrier;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6312;Configure the hierarchical calendar viewer;Configurer le calendrier hiérarchique;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6367;&Next period;Période &suivante;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6368;Show next period;Afficher la période suivante;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6391;&Next period;Période &suivante;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6392;Show next period;Afficher la période suivante;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6418;&Previous period;Période &précédente;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6419;Show previous period;Afficher la période précédente;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6425;&Previous period;Période &précédente;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6426;Show previous period;Afficher la période précédente;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6452;&Today;&Ajourd'hui;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6453;Show Today;Aujourd'hui;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6459;&Today;&Ajourd'hui;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6460;Show Today;Aujourd'hui;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6496;&Automatic column resizing;Dimensionnement &automatique des colonnes;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6497;When checked, automatically resize columns to fill available space;Lorsque cette option est cochée, redimensionner automatiquement les colonnes afin de remplir tout l'espace disponible;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6554;Set pie chart angle;Régler l'angle du camembert;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6620;No rounding;Ne pas arrondir;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6621;1 minute;1 minute;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6624;%d minutes;%d minutes;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6631;Rounding precision;Précision de l'arrondi;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6715;&Always round up;Toujours &arrondir;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6716;Always round up to the next rounding increment;Toujours arrondir au prochain incrément;Existant
+taskcoachlib/guitk/uicommand/uicommandtk.py;6791;&Consolidate efforts per task;&Regrouper les efforts par tâche;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6792;Consolidate all efforts per task to a single effort before rounding;Regrouper les efforts de chaque tâche en un seul effort avant l’arrondi;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6933;Move viewer &Left;Déplacer le panneau à &gauche;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6934;Dock the current viewer to the left;Ancrer le panneau actif à gauche;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6942;Move viewer &Right;Déplacer le panneau à &droite;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6943;Dock the current viewer to the right;Ancrer le panneau actif à droite;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6951;Move viewer &Top;Déplacer le panneau en &haut;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6952;Dock the current viewer to the top;Ancrer le panneau actif en haut;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6960;Move viewer &Bottom;Déplacer le panneau en &bas;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6961;Dock the current viewer to the bottom;Ancrer le panneau actif en bas;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6969;Move viewer &Left (Outer);Déplacer le panneau tout à &gauche;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6970;Dock the current viewer to the far left;Ancrer le panneau actif au bord gauche;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6978;Move viewer &Right (Outer);Déplacer le panneau tout à &droite;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6979;Dock the current viewer to the far right;Ancrer le panneau actif au bord droit;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6987;Move viewer &Top (Outer);Déplacer le panneau tout en &haut;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6988;Dock the current viewer to the far top;Ancrer le panneau actif au bord supérieur;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6996;Move viewer &Bottom (Outer);Déplacer le panneau tout en &bas;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;6997;Dock the current viewer to the far bottom;Ancrer le panneau actif au bord inférieur;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;7005;Move viewer &Center;Déplacer le panneau au &centre;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk.py;7006;Dock the current viewer to the center;Ancrer le panneau actif au centre;Ajout
+taskcoachlib/guitk/uicommand/uicommandtk_audite.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/__init__.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/viewer/apply_category_audit.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/attachmenttk.py;63;New attachment;Nouvelle pièce jointe;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;64;New attachments;Nouvelles pièces jointes;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;69;New attachment;Nouvelle pièce jointe;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;126;Attachments;Pièces jointes;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;134;File;Fichier;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;134;Folder;Dossier;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;134;Link;Lien;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;135;Email;Courriel;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;135;Unknown;Inconnu;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;296;Type;Type;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;299;Subject;Sujet;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;301;Sub&ject;Su&jet;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;301;Sort by subject;Trier par sujet;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;302;Description;Description;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;304;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;304;Sort by description;Trier par description;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;305;Notes;Notes;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;309;Creation date;Date de création;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;310;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;310;Sort by creation date;Trier par date de création;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;311;Modification date;Date de modification;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;313;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;313;Sort by last modification date;Trier par date de dernière modification;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;314;ID;Identifiant;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;315;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;315;Sort by ID;Trier par identifiant;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;326;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;326;Sort by ID;Trier par identifiant;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;333;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;333;Show/hide description column;Afficher/masquer la colonne description;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;334;&Notes;&Notes;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;334;Show/hide notes column;Afficher/masquer la colonne des notes;Existant
+taskcoachlib/guitk/viewer/attachmenttk.py;335;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;335;Show/hide creation date column;Afficher ou masquer la colonne de la date de création;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;336;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;336;Show/hide last modification date column;Afficher ou masquer la colonne de la dernière modification;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;337;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;337;Show/hide ID column;Afficher ou masquer la colonne des identifiants;Ajout
+taskcoachlib/guitk/viewer/attachmenttk.py;401;File not found;Fichier introuvable;Ajout
+taskcoachlib/guitk/viewer/basetk.py;114;Toolbars are customizable;Les barres d'outils sont personnalisables;Existant
+taskcoachlib/guitk/viewer/basetk.py;115;Click on the gear icon on the right to add buttons and rearrange them.;Cliquez sur l'icône Engrenage à droite pour ajouter des boutons et les réordonner.;Existant
+taskcoachlib/guitk/viewer/basetk.py;1545;Reordering in tree mode;Réordonnancement en mode arbre;Existant
+taskcoachlib/guitk/viewer/basetk.py;1546;When in tree mode, manual ordering is only possible when all selected items are siblings.;"En mode arbre, l'ordonnancement manuel n'est possible que lorsque tous
+les objets sélectionnés sont voisins.";Existant
+taskcoachlib/guitk/viewer/basetk.py;1549;Reordering in tree mode;Réordonnancement en mode arbre;Existant
+taskcoachlib/guitk/viewer/basetk.py;1550;When in tree mode, you can only put objects at the same level (parent).;En mode arbre, vous ne pouvez glisser les objets qu'au même niveau (parent).;Existant
+taskcoachlib/guitk/viewer/categorybak1.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/categorytk.py;93;Categories;Catégories;Existant
+taskcoachlib/guitk/viewer/categorytk.py;197;Subject;Sujet;Existant
+taskcoachlib/guitk/viewer/categorytk.py;202;Description;Description;Existant
+taskcoachlib/guitk/viewer/categorytk.py;206;Attachments;Pièces jointes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;210;Notes;Notes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;214;Creation date;Date de création;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;217;Modification date;Date de modification;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;220;ID;Identifiant;Existant
+taskcoachlib/guitk/viewer/categorytk.py;241;&Manual ordering;Ordonnancement &manuel;Existant
+taskcoachlib/guitk/viewer/categorytk.py;241;Show/hide the manual ordering column;Afficher/masquer la colonne d'ordonnancement manuel;Existant
+taskcoachlib/guitk/viewer/categorytk.py;242;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/categorytk.py;242;Show/hide description column;Afficher/masquer la colonne description;Existant
+taskcoachlib/guitk/viewer/categorytk.py;243;&Attachments;&Pièces jointes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;243;Show/hide attachments column;Afficher/masquer la colonne des pièces jointes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;244;&Notes;&Notes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;244;Show/hide notes column;Afficher/masquer la colonne des notes;Existant
+taskcoachlib/guitk/viewer/categorytk.py;245;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;245;Show/hide creation date column;Afficher ou masquer la colonne de la date de création;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;246;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;246;Show/hide last modification date column;Afficher ou masquer la colonne de la dernière modification;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;247;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;247;Show/hide ID column;Afficher ou masquer la colonne des identifiants;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;254;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;254;Sort categories by ID;Trier les catégories par identifiant;Ajout
+taskcoachlib/guitk/viewer/categorytk.py;363;Categories: %d selected, %d total;Catégories: %d sélectionnées sur %d;Existant
+taskcoachlib/guitk/viewer/categorytk.py;364;Status: %d filtered;Etat: %d filtrées;Existant
+taskcoachlib/guitk/viewer/containertk.py;647;No viewer available;Aucun panneau disponible;Ajout
+taskcoachlib/guitk/viewer/effort.bak1.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/efforttk.py;56;Effort;Effort;Existant
+taskcoachlib/guitk/viewer/efforttk.py;291;Period;Période;Existant
+taskcoachlib/guitk/viewer/efforttk.py;298;Task;Tâche;Existant
+taskcoachlib/guitk/viewer/efforttk.py;305;Description;Description;Existant
+taskcoachlib/guitk/viewer/efforttk.py;315;Categories;Catégories;Existant
+taskcoachlib/guitk/viewer/efforttk.py;334;Time spent;Temps écoulé;Existant
+taskcoachlib/guitk/viewer/efforttk.py;340;Total time spent;Temps passé au total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;346;Revenue;Revenu;Existant
+taskcoachlib/guitk/viewer/efforttk.py;352;Total revenue;Revenu total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;371;Monday;Lundi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;377;Tuesday;Mardi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;383;Wednesday;Mercredi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;389;Thursday;Jeudi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;395;Friday;Vendredi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;401;Saturday;Samedi;Existant
+taskcoachlib/guitk/viewer/efforttk.py;407;Sunday;Dimanche;Existant
+taskcoachlib/guitk/viewer/efforttk.py;431;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/efforttk.py;432;Show/hide description column;Afficher/masquer la colonne description;Existant
+taskcoachlib/guitk/viewer/efforttk.py;437;&Categories;&Catégories;Existant
+taskcoachlib/guitk/viewer/efforttk.py;438;Show/hide categories column;Afficher/masquer la colonne des catégories;Existant
+taskcoachlib/guitk/viewer/efforttk.py;443;&Time spent;&Temps passé;Existant
+taskcoachlib/guitk/viewer/efforttk.py;444;Show/hide time spent column;Afficher/masquer la colonne temps passé;Existant
+taskcoachlib/guitk/viewer/efforttk.py;449;&Revenue;&Revenu;Existant
+taskcoachlib/guitk/viewer/efforttk.py;450;Show/hide revenue column;Afficher/masquer la colonne revenu;Existant
+taskcoachlib/guitk/viewer/efforttk.py;459;&Total time spent;&Temps total passé;Existant
+taskcoachlib/guitk/viewer/efforttk.py;460;Show/hide total time spent column;Afficher/masquer la colonne temps passé total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;468;&Total revenue;Revenu &total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;469;Show/hide total revenue column;Afficher/masquer la colonne revenu total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;477;Effort per weekday;Effort par jour de la semaine;Existant
+taskcoachlib/guitk/viewer/efforttk.py;478;Show/hide time spent per weekday columns;Afficher/masquer la colonne du temps passé par jour de la semaine;Existant
+taskcoachlib/guitk/viewer/efforttk.py;571;Effort aggregation;Aggrégation des efforts;Existant
+taskcoachlib/guitk/viewer/efforttk.py;599;Details:;Détails :;Existant
+taskcoachlib/guitk/viewer/efforttk.py;649;Effort: %d selected, %d visible, %d total. Time spent: %s selected, %s visible, %s total;Effort: %d sélectionné(s), %d visible(s), %d total. Temps écoulé: %s selectionné(s), %s visible(s), %s total;Existant
+taskcoachlib/guitk/viewer/efforttk.py;652;Status: %d tracking;Etat: suivi de %d;Existant
+taskcoachlib/guitk/viewer/efforttk.py;916;Effort for selected task(s);Effort pour la (les) tâche(s) sélectionnée(s);Existant
+taskcoachlib/guitk/viewer/factorytk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/viewer/inplace_editortk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/viewer/mixintk.py;230;&Categories;&Catégories;Existant
+taskcoachlib/guitk/viewer/mixintk.py;257;%s (subcategories);%s (sous-catégories);Existant
+taskcoachlib/guitk/viewer/mixintk.py;492;Sub&ject;Su&jet;Existant
+taskcoachlib/guitk/viewer/mixintk.py;498;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/mixintk.py;504;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;510;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;555;&Manual ordering;Ordonnancement &manuel;Existant
+taskcoachlib/guitk/viewer/mixintk.py;571;Sort categories by subject;Trier les catégories par sujet;Existant
+taskcoachlib/guitk/viewer/mixintk.py;572;Sort categories by description;Trier les catégories par description;Existant
+taskcoachlib/guitk/viewer/mixintk.py;573;Sort categories by creation date;Trier les catégories par date de création;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;574;Sort categories by last modification date;Trier les catégories par date de dernière modification;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;577;Sort categories manually;Trier les catégories manuellement;Existant
+taskcoachlib/guitk/viewer/mixintk.py;590;&Category;&Catégorie;Existant
+taskcoachlib/guitk/viewer/mixintk.py;600;Sort attachments by subject;Trier les pièces jointes par sujet;Existant
+taskcoachlib/guitk/viewer/mixintk.py;601;Sort attachments by description;Trier les pièces jointes par description;Existant
+taskcoachlib/guitk/viewer/mixintk.py;602;Sort attachments by category;Trier les pièces jointes par catégorie;Existant
+taskcoachlib/guitk/viewer/mixintk.py;603;Sort attachments by creation date;Trier les pièces jointes par date de création;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;604;Sort attachments by last modification date;Trier les pièces jointes par date de dernière modification;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;614;Sort notes by subject;Trier les notes par sujet;Existant
+taskcoachlib/guitk/viewer/mixintk.py;615;Sort notes by description;Trier les notes par description;Existant
+taskcoachlib/guitk/viewer/mixintk.py;616;Sort notes by category;Trier les notes par catégorie;Existant
+taskcoachlib/guitk/viewer/mixintk.py;617;Sort notes by creation date;Trier les notes par date de création;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;618;Sort notes by last modification date;Trier les notes par date de dernière modification;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;621;Sort notes manually;Trier les notes manuellement;Existant
+taskcoachlib/guitk/viewer/mixintk.py;630;Sort tasks by subject;Trier par sujet;Existant
+taskcoachlib/guitk/viewer/mixintk.py;631;Sort tasks by description;Trier les tâches par description;Existant
+taskcoachlib/guitk/viewer/mixintk.py;632;Sort tasks by category;Trier les tâches par catégories;Existant
+taskcoachlib/guitk/viewer/mixintk.py;633;Sort tasks by creation date;Trier les tâches par date de création;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;634;Sort tasks by last modification date;Trier les tâches par date de dernière modification;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;637;Sort tasks manually;Trier les tâches manuellement;Existant
+taskcoachlib/guitk/viewer/mixintk.py;692;&Planned start date;Date de &début prévue;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;693;Sort tasks by planned start date;Trier les tâches par date de début prévue;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;696;&Due date;Date d’&échéance;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;696;Sort tasks by due date;Trier les tâches par date d’échéance;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;698;&Completion date;Date d’&achèvement;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;699;Sort tasks by completion date;Trier les tâches par date d’achèvement;Ajout
+taskcoachlib/guitk/viewer/mixintk.py;703;&Prerequisites;&Pré-requis;Existant
+taskcoachlib/guitk/viewer/mixintk.py;704;Sort tasks by prerequisite tasks;Trier les tâches par pré-requis;Existant
+taskcoachlib/guitk/viewer/mixintk.py;708;&Dependents;&Dépendances;Existant
+taskcoachlib/guitk/viewer/mixintk.py;709;Sort tasks by dependent tasks;Trier les tâches par dépendances;Existant
+taskcoachlib/guitk/viewer/mixintk.py;712;&Time left;&Temps avant;Existant
+taskcoachlib/guitk/viewer/mixintk.py;712;Sort tasks by time left;Trier les tâches par temps restant;Existant
+taskcoachlib/guitk/viewer/mixintk.py;714;&Percentage complete;&Pourcentage effectué;Existant
+taskcoachlib/guitk/viewer/mixintk.py;715;Sort tasks by percentage complete;Trier les tâches par pourcentage terminé;Existant
+taskcoachlib/guitk/viewer/mixintk.py;718;&Recurrence;&Répétition;Existant
+taskcoachlib/guitk/viewer/mixintk.py;718;Sort tasks by recurrence;Trier les taches par récurrence;Existant
+taskcoachlib/guitk/viewer/mixintk.py;719;&Budget;&Budget;Existant
+taskcoachlib/guitk/viewer/mixintk.py;719;Sort tasks by budget;Trier par budget;Existant
+taskcoachlib/guitk/viewer/mixintk.py;720;&Time spent;&Temps passé;Existant
+taskcoachlib/guitk/viewer/mixintk.py;720;Sort tasks by time spent;Trier par temps passé;Existant
+taskcoachlib/guitk/viewer/mixintk.py;721;Budget &left;Budget &restant;Existant
+taskcoachlib/guitk/viewer/mixintk.py;721;Sort tasks by budget left;Trier par budget restant;Existant
+taskcoachlib/guitk/viewer/mixintk.py;722;&Priority;&Priorité;Existant
+taskcoachlib/guitk/viewer/mixintk.py;722;Sort tasks by priority;Trier les tâches par priorité;Existant
+taskcoachlib/guitk/viewer/mixintk.py;723;&Hourly fee;Montant &horaire;Existant
+taskcoachlib/guitk/viewer/mixintk.py;723;Sort tasks by hourly fee;Trier par montant horaire;Existant
+taskcoachlib/guitk/viewer/mixintk.py;724;&Fixed fee;Montant &fixe;Existant
+taskcoachlib/guitk/viewer/mixintk.py;724;Sort tasks by fixed fee;Trier par montant fixe;Existant
+taskcoachlib/guitk/viewer/mixintk.py;725;&Revenue;&Revenu;Existant
+taskcoachlib/guitk/viewer/mixintk.py;725;Sort tasks by revenue;Trier par revenu;Existant
+taskcoachlib/guitk/viewer/mixintk.py;727;&Reminder;&Rappel;Existant
+taskcoachlib/guitk/viewer/mixintk.py;728;Sort tasks by reminder date and time;Trier les tâches par date et heure de rappel;Ajout
+taskcoachlib/guitk/viewer/notetk.py;29;Notes;Notes;Existant
+taskcoachlib/guitk/viewer/notetk.py;123;Subject;Sujet;Existant
+taskcoachlib/guitk/viewer/notetk.py;128;Description;Description;Existant
+taskcoachlib/guitk/viewer/notetk.py;133;Attachments;Pièces jointes;Existant
+taskcoachlib/guitk/viewer/notetk.py;137;Categories;Catégories;Existant
+taskcoachlib/guitk/viewer/notetk.py;141;Creation date;Date de création;Ajout
+taskcoachlib/guitk/viewer/notetk.py;144;Modification date;Date de modification;Ajout
+taskcoachlib/guitk/viewer/notetk.py;147;ID;Identifiant;Existant
+taskcoachlib/guitk/viewer/notetk.py;168;&Manual ordering;Ordonnancement &manuel;Existant
+taskcoachlib/guitk/viewer/notetk.py;168;Show/hide the manual ordering column;Afficher/masquer la colonne d'ordonnancement manuel;Existant
+taskcoachlib/guitk/viewer/notetk.py;169;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/notetk.py;169;Show/hide description column;Afficher/masquer la colonne description;Existant
+taskcoachlib/guitk/viewer/notetk.py;170;&Attachments;&Pièces jointes;Existant
+taskcoachlib/guitk/viewer/notetk.py;170;Show/hide attachments column;Afficher/masquer la colonne des pièces jointes;Existant
+taskcoachlib/guitk/viewer/notetk.py;171;&Categories;&Catégories;Existant
+taskcoachlib/guitk/viewer/notetk.py;171;Show/hide categories column;Afficher/masquer la colonne des catégories;Existant
+taskcoachlib/guitk/viewer/notetk.py;172;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/notetk.py;172;Show/hide creation date column;Afficher ou masquer la colonne de la date de création;Ajout
+taskcoachlib/guitk/viewer/notetk.py;173;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/notetk.py;173;Show/hide last modification date column;Afficher ou masquer la colonne de la dernière modification;Ajout
+taskcoachlib/guitk/viewer/notetk.py;174;&ID;&Identifiant;Ajout
+taskcoachlib/guitk/viewer/notetk.py;174;Show/hide ID column;Afficher ou masquer la colonne des identifiants;Ajout
+taskcoachlib/guitk/viewer/notetk.py;184;Notes: %d selected, %d total;Notes: %d sélectionnées sur %d;Existant
+taskcoachlib/guitk/viewer/notetk.py;185;Status: n/a;Etat: n/a;Existant
+taskcoachlib/guitk/viewer/refreshertk.py;;;;Aucun appel direct à _
+taskcoachlib/guitk/viewer/tasktk-base-a.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/tasktk-base.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/tasktk.py;350;Tasks: %d selected, %d visible, %d total;Tâches: %d sélectionnée(s), %d visible(s), %d au total;Existant
+taskcoachlib/guitk/viewer/tasktk.py;351;Status: %d overdue, %d late, %d inactive, %d completed;Récap : %d en dépassement, %d en retard, %d inactive(s), %d terminé(e)s;Existant
+taskcoachlib/guitk/viewer/tasktk.py;417;Filters;Filtres;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;418;Shift-click on a filter tool to see only tasks belonging to the corresponding status;Maj-cliquer sur un bouton de filtrage pour voir uniquement les tâches dans l'état correspondant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;520;Tasks;Tâches;Existant
+taskcoachlib/guitk/viewer/tasktk.py;893;Timeline;Chronologie;Existant
+taskcoachlib/guitk/viewer/tasktk.py;995;Now;Maintenant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1099;Task square map;Tâches en carré;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1159;Lay out tasks by;Organiser les tâches par;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1370;Hierarchical calendar;Calendrier hiérarchique;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1578;Erreur;Erreur;Source française
+taskcoachlib/guitk/viewer/tasktk.py;1641;Calendar;Calendrier;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1893;Tasks;Tâches;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1935;Manual ordering;Ordonnancement manuel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;1936;Show the manual ordering column and drag items from that column to reorder them.;Affichez la colonne de tri manuel, puis faites glisser les éléments depuis cette colonne pour les réordonner.;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2194;Subject;Sujet;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2219;Description;Description;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2255;Attachments;Pièces jointes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2271;Notes;Notes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2287;Categories;Catégories;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2306;Prerequisites;Prérequis;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2323;Dependents;Dépendances;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2340;Planned start date;Date de début prévue;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2348;Due date;Date d’échéance;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2356;Actual start date;Date de début réelle;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2364;Completion date;Date d’achèvement;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2397;% complete;% effectué;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2408;Time left;Temps restant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2416;Recurrence;Récurrence;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2427;Budget;Budget;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2438;Time spent;Temps écoulé;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2449;Budget left;Budget restant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2460;Priority;Priorité;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2471;Hourly fee;Montant horaire;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2479;Fixed fee;Montant fixe;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2490;Revenue;Revenu;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2525;Reminder;Rappel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2548;Creation date;Date de création;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2562;Modification date;Date de modification;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2576;Status;État;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2576;Status icon;Icône d’état;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2577;Status combo;Liste déroulante des états;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2583;ID;Identifiant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2596;&Dates;&Dates;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2598;&All date columns;&Toutes les colonnes de dates;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2599;Show/hide all date-related columns;Afficher ou masquer toutes les colonnes de dates;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2612;&Planned start date;Date de &début prévue;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2613;Show/hide planned start date column;Afficher ou masquer la colonne de la date de début prévue;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2618;&Due date;Date d’&échéance;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2619;Show/hide due date column;Afficher ou masquer la colonne de la date d’échéance;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2624;&Actual start date;Date de début &réelle;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2625;Show/hide actual start date column;Afficher ou masquer la colonne de la date de début réelle;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2630;&Completion date;Date d’&achèvement;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2631;Show/hide completion date column;Afficher ou masquer la colonne de la date d’achèvement;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2636;&Time left;&Temps avant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2637;Show/hide time left column;Afficher/masquer la colonne du temps restant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2642;&Recurrence;&Répétition;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2643;Show/hide recurrence column;Afficher/masquer la colonne récurrence;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2649;&Budget;&Budget;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2651;&All budget columns;Colonne avec tous les &budgets;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2652;Show/hide all budget-related columns;Afficher/masquer les colonnes budget;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2658;&Budget;&Budget;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2659;Show/hide budget column;Afficher/masquer la colonne budget;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2664;&Time spent;&Temps passé;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2665;Show/hide time spent column;Afficher/masquer la colonne temps passé;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2670;&Budget left;&Budget restant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2671;Show/hide budget left column;Afficher/masquer la colonne budget restant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2677;&Financial;&Finances;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2679;&All financial columns;&Toutes les colonnes financières;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2680;Show/hide all finance-related columns;Afficher/masquer les colonnes finances;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2686;&Hourly fee;Montant &horaire;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2687;Show/hide hourly fee column;Afficher/masquer la colonne montant horaire;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2692;&Fixed fee;Montant &fixe;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2693;Show/hide fixed fee column;Afficher/masquer la colonne montant fixe;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2698;&Revenue;&Revenu;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2699;Show/hide revenue column;Afficher/masquer la colonne revenu;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2705;&Manual ordering;Ordonnancement &manuel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2706;Show/hide the manual ordering column;Afficher/masquer la colonne d'ordonnancement manuel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2711;&Description;&Description;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2712;Show/hide description column;Afficher/masquer la colonne description;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2717;&Prerequisites;&Pré-requis;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2718;Show/hide prerequisites column;Afficher/masquer la colonne des pré-requis;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2723;&Dependents;&Dépendances;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2724;Show/hide dependents column;Afficher/masquer la colonne des dépendances;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2729;&Percentage complete;&Pourcentage effectué;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2730;Show/hide percentage complete column;Afficher/masquer la colonne Pourcentage terminé;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2735;&Attachments;&Pièces jointes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2736;Show/hide attachment column;Afficher/masquer la colonne des pièces jointes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2741;&Notes;&Notes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2742;Show/hide notes column;Afficher/masquer la colonne des notes;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2747;&Categories;&Catégories;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2748;Show/hide categories column;Afficher/masquer la colonne des catégories;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2753;&Priority;&Priorité;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2754;Show/hide priority column;Afficher/masquer la colonne priorité;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2759;&Reminder;&Rappel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2760;Show/hide reminder column;Afficher/masquer la colonne rappel;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2765;&Creation date;Date de &création;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2766;Show/hide creation date column;Afficher ou masquer la colonne de la date de création;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2771;&Modification date;Date de &modification;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2772;Show/hide last modification date column;Afficher ou masquer la colonne de la dernière modification;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2779;Status;État;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2779;Status icon;Icône d’état;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2780;Status combo;Liste déroulante des états;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;2780;ID;Identifiant;Existant
+taskcoachlib/guitk/viewer/tasktk.py;2814;Show tasks as;Afficher les tâches comme;Existant
+taskcoachlib/guitk/viewer/tasktk.py;3344;Task statistics;Statistiques des tâches;Existant
+taskcoachlib/guitk/viewer/tasktk.py;3424;No tasks;Aucune tâche;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;3465;Tasks Interdependencies;Dépendances entre les tâches;Ajout
+taskcoachlib/guitk/viewer/tasktk.py;3556;No task dependencies;Aucune dépendance entre les tâches;Ajout
+taskcoachlib/guitk/viewer/test_basetk_isole.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/viewer/test_mixintk.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/guitk/windowdimensionstrackertk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/autowidthtk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/balloontiptk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/calendarconfigtk.py;120;Configuration du calendrier;Configuration du calendrier;Source française
+taskcoachlib/widgetstk/calendarconfigtk.py;198;Kind of period displayed and its count;Type de période affichée et son compte;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;217;Day(s);Jour(s);Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;217;Week(s);Semaine(s);Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;217;Month;Mois;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;251;Calendar orientation;Orientation du calendrier;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;255;Horizontal;Horizontal;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;255;Vertical;Vertical;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;282;Which tasks to display;Les tâches à afficher;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;287;Tasks with a planned start date and a due date;Tâches avec une date de début prévue et une date d’échéance;Ajout
+taskcoachlib/widgetstk/calendarconfigtk.py;288;Tasks with a planned start date;Tâches avec une date de début prévue;Ajout
+taskcoachlib/widgetstk/calendarconfigtk.py;289;Tasks with a due date;Tâches avec une date d’échéance;Ajout
+taskcoachlib/widgetstk/calendarconfigtk.py;290;All tasks, except unplanned tasks;Toutes les tâches, à l'exception des tâches non datées;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;291;All tasks;Toutes les tâches;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;325;Draw a line showing the current time;Dessiner une ligne affichant l'instant présent;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;350;Color used to highlight the current day;Couleur utilisée pour aujourd'hui;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;391;Choose highlight color;Choisir la couleur de surbrillance;Ajout
+taskcoachlib/widgetstk/calendarconfigtk.py;407;OK;OK;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;417;Cancel;Annuler;Existant
+taskcoachlib/widgetstk/calendarconfigtk.py;539;Configuration du calendrier;Configuration du calendrier;Source française
+taskcoachlib/widgetstk/calendarwidgettk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/checklistboxtk.py;51;Items;Éléments;Ajout
+taskcoachlib/widgetstk/datectrltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/dialogtk.py;173;OK;OK;Existant
+taskcoachlib/widgetstk/dialogtk.py;176;Cancel;Annuler;Existant
+taskcoachlib/widgetstk/dialogtk.py;179;Close;Fermer;Existant
+taskcoachlib/widgetstk/dialogtk.py;195;OK;OK;Existant
+taskcoachlib/widgetstk/dialogtk.py;201;OK;OK;Existant
+taskcoachlib/widgetstk/dialogtk.py;293;Add attachment;Ajouter une pièce jointe;Existant
+taskcoachlib/widgetstk/dialogtk.py;295;All files;Tous les fichiers;Ajout
+taskcoachlib/widgetstk/dirchoosertk.py;75;None;Aucun;Existant
+taskcoachlib/widgetstk/draganddroptk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/fontpickertk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/frametk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/framettk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/hcalendarconfigtk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/hcalendartk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/itemctrltk-20261207.bak.py;;;;Hors interface active (test, démonstration, outil ou variante)
+taskcoachlib/widgetstk/itemctrltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/listctrltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/maskedtk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/notebooktk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/paneltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/passwordtk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/searchctrltk.py;144;Enter your search term here.;Saisissez ici le texte à rechercher.;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;159;Clear search;Effacer la recherche;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;175;Show search options;Afficher les options de recherche;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;191;Match case;Respecter la casse;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;192;Include sub-items;Inclure les sous-éléments;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;193;Search description;Rechercher dans la description;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;194;Regular expression;Expression régulière;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;196;Clear search history;Effacer l’historique de recherche;Ajout
+taskcoachlib/widgetstk/searchctrltk.py;199;Recent searches;Recherches récentes;Existant
+taskcoachlib/widgetstk/searchctrltk.py;238;Invalid regular expression;Expression régulière incorrecte;Ajout
+taskcoachlib/widgetstk/spinctrltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/squaremaptk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/syncmlwarningtk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/textctrltk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/timelinetk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/tkevents.py;381;Monday;Lundi;Existant
+taskcoachlib/widgetstk/tkevents.py;381;Tuesday;Mardi;Existant
+taskcoachlib/widgetstk/tkevents.py;381;Wednesday;Mercredi;Existant
+taskcoachlib/widgetstk/tkevents.py;381;Thursday;Jeudi;Existant
+taskcoachlib/widgetstk/tkevents.py;382;Friday;Vendredi;Existant
+taskcoachlib/widgetstk/tkevents.py;382;Saturday;Samedi;Existant
+taskcoachlib/widgetstk/tkevents.py;382;Sunday;Dimanche;Existant
+taskcoachlib/widgetstk/tooltiptk.py;;;;Aucun appel direct à _
+taskcoachlib/widgetstk/treectrltk.py;;;;Aucun appel direct à _

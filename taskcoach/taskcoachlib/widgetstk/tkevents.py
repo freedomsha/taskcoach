@@ -186,6 +186,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 # Elle représente une réécriture pragmatique du code pour qu'il soit idiomatique
 # à Tkinter, en utilisant ses propres structures et ses meilleures pratiques.
 import tkinter as tk
+from taskcoachlib.i18n import _
 from tkinter import ttk
 import datetime
 import math
@@ -377,7 +378,9 @@ class CalendarCanvas(tk.Canvas):
         Returns:
             str: The formatted date and time.
         """
-        return dateTime.strftime("%A")
+        days = (_("Monday"), _("Tuesday"), _("Wednesday"), _("Thursday"),
+                _("Friday"), _("Saturday"), _("Sunday"))
+        return days[dateTime.weekday()]
 
     # def GetRootEvents(self):
     #     """

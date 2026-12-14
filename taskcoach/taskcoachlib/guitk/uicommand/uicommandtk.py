@@ -348,7 +348,7 @@ class RecentFileOpen(IOCommand):
         index = kwargs.pop("index")
         super().__init__(
             menuText=f"{index:d} {self.__filename}",
-            helpText=_(f"Open {self.__filename}"),
+            helpText=_("Open %s") % self.__filename,
             *args,
             **kwargs,
         )
@@ -5435,7 +5435,7 @@ class HelpSupportRequest(base_uicommandtk.UICommand):
             operating_system.openUrl(self.url)
         except Exception as e:
             messagebox.showerror(
-                _("Error"), _(f"Failed to open URL: {self.url}\n{e}")
+                _("Error"), _("Failed to open URL: %(url)s\n%(error)s") % {"url": self.url, "error": e}
             )
 
 

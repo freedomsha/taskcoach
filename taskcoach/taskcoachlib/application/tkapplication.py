@@ -129,7 +129,13 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             settings.acquire_ini_lock()
             self._release(settings.release_ini_lock)
         language = self.determine_language(self._options, settings)
-        i18n.Translator(language)
+        if i18n.Translator.hasInstance():
+            i18n.Translator().configure(language)
+        else:
+            i18n.Translator(language)
+        # Keep references held by reminder and preference dialogs valid.
+        from taskcoachlib.domain.date.snooze import translated_choices
+        date.snoozeChoices[:] = translated_choices()
         log.info("Langue : %s", os.path.basename(language), extra={"area": "i18n"})
         self._release(calendar.setfirstweekday, calendar.firstweekday())
         calendar.setfirstweekday(calendar.SUNDAY if settings.get("view", "weekstart") == "sunday"

@@ -54,17 +54,7 @@ def timeLeft(time_left, completed_task):
     sign = "-" if time_left.days < 0 else ""
     time_left = abs(time_left)
     if time_left.days > 0:
-        # vieux code :
-        # days = (
-        #     _('%d days') % time_left.days if time_left.days > 1 else _('1 day')
-        # )
-        # devient en python3 :
-        # days = _('{} days'.format(time_left.days)) if time_left.days > 1 else \
-        #        _('1 day')
-        # ou :
-        days = (
-            _(f"{time_left.days} days") if time_left.days > 1 else _("1 day")
-        )
+        days = _("%d days") % time_left.days if time_left.days > 1 else _("1 day")
         days += ", "
     else:
         days = ""

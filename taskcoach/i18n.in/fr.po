@@ -605,7 +605,7 @@ msgstr "5 minutes"
 
 #: taskcoachlib/domain/Date/snooze.py:22
 msgid "Don't snooze"
-msgstr "Ne pas mettre en veille"
+msgstr "Ne pas reporter le rappel"
 
 #: taskcoachlib/domain/Date/snooze.py:23
 msgid "10 minutes"
@@ -625,7 +625,7 @@ msgstr "30 minutes"
 
 #: taskcoachlib/domain/Date/snooze.py:25
 msgid "1.5 hour"
-msgstr "1.5 heure"
+msgstr "1 h 30"
 
 #: taskcoachlib/domain/Date/snooze.py:25
 msgid "45 minutes"
@@ -2733,7 +2733,7 @@ msgstr "&Fichier"
 
 #: taskcoachlib/gui/menu.py:212
 msgid "&Edit"
-msgstr "&Editer"
+msgstr "&Éditer"
 
 #: taskcoachlib/gui/menu.py:214
 msgid "&View"
@@ -3344,7 +3344,7 @@ msgstr "Afficher/masquer les tâches ayant des sous-tâches en liste"
 
 #: taskcoachlib/gui/uicommand/uicommand.py:1057
 msgid "&Edit...\tRETURN"
-msgstr "&Editer...\tRETURN"
+msgstr "&Éditer...\tRETURN"
 
 #: taskcoachlib/gui/uicommand/uicommand.py:1058
 msgid "Edit the selected item(s)"
@@ -3577,7 +3577,7 @@ msgstr "Contenu de l'&aide\tCtrl+?"
 
 #: taskcoachlib/gui/uicommand/uicommand.py:2026
 msgid "&Help contents\tCtrl+H"
-msgstr "Contenu de l'&aide\tCtrl+?"
+msgstr "Contenu de l'&aide\tCtrl+H"
 
 #: taskcoachlib/gui/uicommand/uicommand.py:2028
 msgid "Help"
@@ -7491,6 +7491,1138 @@ msgstr "Ne plus jamais afficher ce dialogue"
 #: taskcoachlib/widgets/textctrl.py:164
 msgid "Error opening URL"
 msgstr "Erreur lors de l'ouverture de l'URL"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "&Dependency Graph"
+msgstr "Graphe des &dépendances"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "&Move viewer"
+msgstr "&Déplacer le panneau"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "&Visible viewers"
+msgstr "Panneaux &visibles"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Main toolbar"
+msgstr "Barre d’outils principale"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Menu unavailable"
+msgstr "Menu indisponible"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Move the main toolbar to the bottom"
+msgstr "Déplacer la barre d’outils principale en bas"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Move the main toolbar to the top"
+msgstr "Déplacer la barre d’outils principale en haut"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "No items available"
+msgstr "Aucun élément disponible"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Open a dependency graph viewer"
+msgstr "Ouvrir le graphe des dépendances"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Recent &files"
+msgstr "&Fichiers récents"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Show/hide viewer toolbars"
+msgstr "Afficher ou masquer les barres d’outils des panneaux"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Toolbar at the bottom"
+msgstr "Barre d’outils en bas"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Toolbar at the top"
+msgstr "Barre d’outils en haut"
+
+#: taskcoachlib/guitk/menutk.py
+msgid "Viewer toolbars"
+msgstr "Barres d’outils des panneaux"
+
+#. Task Coach Tkinter
+msgid "Backup Manager"
+msgstr "Gestionnaire de sauvegardes"
+
+#. Task Coach Tkinter
+msgid "Backups"
+msgstr "Sauvegardes"
+
+#. Task Coach Tkinter
+msgid "Could not list backups for the selected file."
+msgstr "Impossible de lister les sauvegardes du fichier sélectionné."
+
+#. Task Coach Tkinter
+msgid "Could not restore the file."
+msgstr "Impossible de restaurer le fichier."
+
+#. Task Coach Tkinter
+msgid "Task Coach files"
+msgstr "Fichiers Task Coach"
+
+#. Task Coach Tkinter
+msgid "Path"
+msgstr "Chemin"
+
+#. Task Coach Tkinter
+msgid "Multiple items"
+msgstr "Plusieurs éléments"
+
+#. Task Coach Tkinter
+msgid "%s"
+msgstr "%s"
+
+#. Task Coach Tkinter
+msgid "Creation date"
+msgstr "Date de création"
+
+#. Task Coach Tkinter
+msgid "Modification date"
+msgstr "Date de modification"
+
+#. Task Coach Tkinter
+msgid "Mutually exclusive subcategories"
+msgstr "Sous-catégories mutuellement exclusives"
+
+#. Task Coach Tkinter
+msgid "Style priority"
+msgstr "Priorité du style"
+
+#. Task Coach Tkinter
+msgid "URL"
+msgstr "URL"
+
+#. Task Coach Tkinter
+msgid "Mail"
+msgstr "Courrier électronique"
+
+#. Task Coach Tkinter
+msgid "Mixed"
+msgstr "Valeurs différentes"
+
+#. Task Coach Tkinter
+msgid "Derived values"
+msgstr "Valeurs calculées"
+
+#. Task Coach Tkinter
+msgid "Effective values"
+msgstr "Valeurs effectives"
+
+#. Task Coach Tkinter
+msgid "Planned duration mode"
+msgstr "Mode de calcul de la durée prévue"
+
+#. Task Coach Tkinter
+msgid "Planned duration"
+msgstr "Durée prévue"
+
+#. Task Coach Tkinter
+msgid "Progress (%)"
+msgstr "Avancement (%)"
+
+#. Task Coach Tkinter
+msgid "Completion behavior"
+msgstr "Comportement à l’achèvement"
+
+#. Task Coach Tkinter
+msgid "Status"
+msgstr "État"
+
+#. Task Coach Tkinter
+msgid "Planned start date"
+msgstr "Date de début prévue"
+
+#. Task Coach Tkinter
+msgid "Due date"
+msgstr "Date d’échéance"
+
+#. Task Coach Tkinter
+msgid "Actual start date"
+msgstr "Date de début réelle"
+
+#. Task Coach Tkinter
+msgid "Completion date"
+msgstr "Date d’achèvement"
+
+#. Task Coach Tkinter
+msgid "Dependants"
+msgstr "Tâches dépendantes"
+
+#. Task Coach Tkinter
+msgid "Stop tracking now"
+msgstr "Arrêter le suivi maintenant"
+
+#. Task Coach Tkinter
+msgid "Override values"
+msgstr "Remplacer les valeurs"
+
+#. Task Coach Tkinter
+msgid "Implicit"
+msgstr "Implicite"
+
+#. Task Coach Tkinter
+msgid "Adjust due date"
+msgstr "Ajuster la date d’échéance"
+
+#. Task Coach Tkinter
+msgid "Adjust start date"
+msgstr "Ajuster la date de début"
+
+#. Task Coach Tkinter
+msgid "Invalid value"
+msgstr "Valeur incorrecte"
+
+#. Task Coach Tkinter
+msgid "Mixed values: apply to all"
+msgstr "Valeurs différentes • Appliquer à tous"
+
+#. Task Coach Tkinter
+msgid "Correct the invalid field before closing."
+msgstr "Corrigez le champ signalé avant de fermer."
+
+#. Task Coach Tkinter
+msgid "Refresh"
+msgstr "Actualiser"
+
+#. Task Coach Tkinter
+msgid "Check all"
+msgstr "Tout cocher"
+
+#. Task Coach Tkinter
+msgid "Uncheck all"
+msgstr "Tout décocher"
+
+#. Task Coach Tkinter
+msgid "Date/time"
+msgstr "Date et heure"
+
+#. Task Coach Tkinter
+msgid "Relative"
+msgstr "Relatif"
+
+#. Task Coach Tkinter
+msgid "Choose font"
+msgstr "Choisir une police"
+
+#. Task Coach Tkinter
+msgid "Date/time is required"
+msgstr "La date et l’heure sont obligatoires"
+
+#. Task Coach Tkinter
+msgid "Relative start date is required"
+msgstr "La date de début relative est obligatoire"
+
+#. Task Coach Tkinter
+msgid "Mon"
+msgstr "Lun."
+
+#. Task Coach Tkinter
+msgid "Tue"
+msgstr "Mar."
+
+#. Task Coach Tkinter
+msgid "Wed"
+msgstr "Mer."
+
+#. Task Coach Tkinter
+msgid "Thu"
+msgstr "Jeu."
+
+#. Task Coach Tkinter
+msgid "Fri"
+msgstr "Ven."
+
+#. Task Coach Tkinter
+msgid "Sat"
+msgstr "Sam."
+
+#. Task Coach Tkinter
+msgid "Sun"
+msgstr "Dim."
+
+#. Task Coach Tkinter
+msgid "Invalid amount"
+msgstr "Montant incorrect"
+
+#. Task Coach Tkinter
+msgid "Invalid percentage"
+msgstr "Pourcentage incorrect"
+
+#. Task Coach Tkinter
+msgid "Invalid color"
+msgstr "Couleur incorrecte"
+
+#. Task Coach Tkinter
+msgid "Color"
+msgstr "Couleur"
+
+#. Task Coach Tkinter
+msgid "Stop after date"
+msgstr "Arrêter après la date"
+
+#. Task Coach Tkinter
+msgid "Invalid recurrence"
+msgstr "Récurrence incorrecte"
+
+#. Task Coach Tkinter
+msgid "Second(s)"
+msgstr "Seconde(s)"
+
+#. Task Coach Tkinter
+msgid "Invalid date/time"
+msgstr "Date ou heure incorrecte"
+
+#. Task Coach Tkinter
+msgid "Invalid duration"
+msgstr "Durée incorrecte"
+
+#. Task Coach Tkinter
+msgid "Bold"
+msgstr "Gras"
+
+#. Task Coach Tkinter
+msgid "Italic"
+msgstr "Italique"
+
+#. Task Coach Tkinter
+msgid "Underline"
+msgstr "Souligné"
+
+#. Task Coach Tkinter
+msgid "Strikethrough"
+msgstr "Barré"
+
+#. Task Coach Tkinter
+msgid "Invalid font"
+msgstr "Police incorrecte"
+
+#. Task Coach Tkinter
+msgid "previous planned start and/or due date"
+msgstr "date de début prévue ou date d’échéance précédente, ou les deux"
+
+#. Task Coach Tkinter
+msgid "last completion date"
+msgstr "dernière date d’achèvement"
+
+#. Task Coach Tkinter
+msgid "Size"
+msgstr "Taille"
+
+#. Task Coach Tkinter
+msgid "On days:"
+msgstr "Jours sélectionnés"
+
+#. Task Coach Tkinter
+msgid "Task Viewer"
+msgstr "Panneau des tâches"
+
+#. Task Coach Tkinter
+msgid "Effort Viewer"
+msgstr "Panneau des efforts"
+
+#. Task Coach Tkinter
+msgid "Category Viewer"
+msgstr "Panneau des catégories"
+
+#. Task Coach Tkinter
+msgid "Completed"
+msgstr "Terminée"
+
+#. Task Coach Tkinter
+msgid "Start Time"
+msgstr "Heure de début"
+
+#. Task Coach Tkinter
+msgid "Duration"
+msgstr "Durée"
+
+#. Task Coach Tkinter
+msgid "Task Subject"
+msgstr "Sujet de la tâche"
+
+#. Task Coach Tkinter
+msgid "Category Name"
+msgstr "Nom de la catégorie"
+
+#. Task Coach Tkinter
+msgid "Number of Notes"
+msgstr "Nombre de notes"
+
+#. Task Coach Tkinter
+msgid "No hideable columns in this viewer."
+msgstr "Aucune colonne ne peut être masquée dans ce panneau."
+
+#. Task Coach Tkinter
+msgid "Untitled Page"
+msgstr "Page sans titre"
+
+#. Task Coach Tkinter
+msgid "macOS Specific"
+msgstr "Options propres à macOS"
+
+#. Task Coach Tkinter
+msgid "Linux Specific"
+msgstr "Options propres à Linux"
+
+#. Task Coach Tkinter
+msgid "Font family cannot contain a comma"
+msgstr "Le nom de la famille de polices ne peut pas contenir de virgule"
+
+#. Task Coach Tkinter
+msgid "What to do with planned start and due date if the other one is changed"
+msgstr "Lorsqu’une date change, comment ajuster l’autre date (début prévu ou échéance) ?"
+
+#. Task Coach Tkinter
+msgid "Default planned start date and time"
+msgstr "Date et heure de début prévues par défaut"
+
+#. Task Coach Tkinter
+msgid "Default due date and time"
+msgstr "Date et heure d’échéance par défaut"
+
+#. Task Coach Tkinter
+msgid "Default actual start date and time"
+msgstr "Date et heure de début réelles par défaut"
+
+#. Task Coach Tkinter
+msgid "Default completion date and time"
+msgstr "Date et heure d’achèvement par défaut"
+
+#. Task Coach Tkinter
+msgid "Default reminder date and time"
+msgstr "Date et heure de rappel par défaut"
+
+#. Task Coach Tkinter
+msgid "New tasks start with \"Preset\" dates and times filled in and checked. \n        \"Proposed\" dates and times are filled in, but not checked.\n\n        \"Start of day\" is midnight and \"End of day\" is just before midnight.\n         When using these, task viewers hide the time and show only the Date.\n\n        \"Start of working day\" and \"End of working day\" use the working day as set\n         in the Features tab of this preferences dialog."
+msgstr "À la création d’une tâche, les dates et heures « prédéfinies » sont renseignées et cochées. Les dates et heures « proposées » sont renseignées et restent décochées.\n\nLe jour commence à minuit et se termine juste avant minuit. Pour ces deux choix, les panneaux de tâches affichent uniquement la date.\n\nLe début et la fin de la journée de travail suivent les horaires définis dans l’onglet Fonctionnalités des préférences."
+
+#. Task Coach Tkinter
+msgid "Browse..."
+msgstr "Parcourir…"
+
+#. Task Coach Tkinter
+msgid "Choose..."
+msgstr "Choisir…"
+
+#. Task Coach Tkinter
+msgid "Text color"
+msgstr "Couleur du texte"
+
+#. Task Coach Tkinter
+msgid "Changing the planned start date changes the due date"
+msgstr "Modifier la date de début prévue ajuste la date d’échéance"
+
+#. Task Coach Tkinter
+msgid "Changing the due date changes the planned start date"
+msgstr "Modifier la date d’échéance ajuste la date de début prévue"
+
+#. Task Coach Tkinter
+msgid "Day after tomorrow"
+msgstr "Après-demain"
+
+#. Task Coach Tkinter
+msgid "Requires restart"
+msgstr "Redémarrage nécessaire"
+
+#. Task Coach Tkinter
+msgid "Value outside allowed range"
+msgstr "Valeur hors limites"
+
+#. Task Coach Tkinter
+msgid "Invalid preferences"
+msgstr "Préférences incorrectes"
+
+#. Task Coach Tkinter
+msgid "Could not apply all preferences. Some changes may already have been saved."
+msgstr "Impossible d’appliquer toutes les préférences. Certaines modifications ont peut-être déjà été enregistrées."
+
+#. Task Coach Tkinter
+msgid "Changing the language requires restarting the application."
+msgstr "Redémarrez l’application pour changer de langue."
+
+#. Task Coach Tkinter
+msgid "Not set"
+msgstr "Non défini"
+
+#. Task Coach Tkinter
+msgid "Stop Tracking"
+msgstr "Arrêter le suivi"
+
+#. Task Coach Tkinter
+msgid "Start Tracking"
+msgstr "Démarrer le suivi"
+
+#. Task Coach Tkinter
+msgid "Untitled SyncML Page"
+msgstr "Page SyncML sans titre"
+
+#. Task Coach Tkinter
+msgid "SyncML Access"
+msgstr "Accès SyncML"
+
+#. Task Coach Tkinter
+msgid "SyncML Preferences"
+msgstr "Préférences SyncML"
+
+#. Task Coach Tkinter
+msgid "Could not apply SyncML preferences."
+msgstr "Impossible d’appliquer les préférences SyncML."
+
+#. Task Coach Tkinter
+msgid "Add"
+msgstr "Ajouter"
+
+#. Task Coach Tkinter
+msgid "Up"
+msgstr "Monter"
+
+#. Task Coach Tkinter
+msgid "Down"
+msgstr "Descendre"
+
+#. Task Coach Tkinter
+msgid "Task Templates"
+msgstr "Modèles de tâches"
+
+#. Task Coach Tkinter
+msgid "Could not save templates. Check files before retrying."
+msgstr "Impossible d’enregistrer les modèles. Vérifiez les fichiers avant de réessayer."
+
+#. Task Coach Tkinter
+msgid "Invalid time expression"
+msgstr "Expression temporelle incorrecte"
+
+#. Task Coach Tkinter
+msgid "Customize Toolbar"
+msgstr "Personnaliser la barre d’outils"
+
+#. Task Coach Tkinter
+msgid "Reset to Default"
+msgstr "Rétablir les valeurs par défaut"
+
+#. Task Coach Tkinter
+msgid "Cannot open %s because it is locked.\n\n                                 This means either that another instance of TaskCoach\n                                 is running and has this file opened, or that a previous\n                                 instance of Task Coach crashed. If no other instance is\n                                 running, you can safely break the lock.\n\n                                 Break the lock?"
+msgstr "Impossible d’ouvrir %s car le fichier est verrouillé.\n\nUne autre instance de Task Coach utilise peut-être ce fichier. Il est également possible qu’une instance précédente se soit arrêtée brusquement. Si aucune autre instance n’est en cours d’exécution, vous pouvez lever le verrou.\n\nLever le verrou ?"
+
+#. Task Coach Tkinter
+msgid "All files"
+msgstr "Tous les fichiers"
+
+#. Task Coach Tkinter
+msgid "Backup files"
+msgstr "Fichiers de sauvegarde"
+
+#. Task Coach Tkinter
+msgid "iCalendar files"
+msgstr "Fichiers iCalendar"
+
+#. Task Coach Tkinter
+msgid "HTML files"
+msgstr "Fichiers HTML"
+
+#. Task Coach Tkinter
+msgid "CSV files"
+msgstr "Fichiers CSV"
+
+#. Task Coach Tkinter
+msgid "Text files"
+msgstr "Fichiers texte"
+
+#. Task Coach Tkinter
+msgid "Todo.txt files"
+msgstr "Fichiers Todo.txt"
+
+#. Task Coach Tkinter
+msgid "%s files"
+msgstr "Fichiers %s"
+
+#. Task Coach Tkinter
+msgid "%s template files"
+msgstr "Fichiers de modèles %s"
+
+#. Task Coach Tkinter
+msgid "iPhone/iPod synchronization failed."
+msgstr "Échec de la synchronisation avec l’iPhone ou l’iPod."
+
+#. Task Coach Tkinter
+msgid "Choose which data to keep. The other copy will be replaced."
+msgstr "Choisissez les données à conserver. L’autre copie sera remplacée."
+
+#. Task Coach Tkinter
+msgid "Purging deleted items is undoable.\n                        If you're planning on enabling\n                        the SyncML feature again with the\n                        same server you used previously,\n                        these items will probably come back.\n    \n                        Do you still want to purge?"
+msgstr "La purge des éléments supprimés peut être annulée. Si vous réactivez SyncML avec le même serveur, ces éléments réapparaîtront probablement.\n\nVoulez-vous poursuivre la purge ?"
+
+#. Task Coach Tkinter
+msgid "Page setup"
+msgstr "Mise en page"
+
+#. Task Coach Tkinter
+msgid "Printing is not available in the Tkinter backend yet."
+msgstr "L’impression n’est pas encore disponible dans l’interface Tkinter."
+
+#. Task Coach Tkinter
+msgid "Cannot Delete - Category In Use"
+msgstr "Suppression impossible – Catégorie utilisée"
+
+#. Task Coach Tkinter
+msgid "Create a new task from the template %s"
+msgstr "Créer une tâche à partir du modèle %s"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Left"
+msgstr "Déplacer le panneau à &gauche"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the left"
+msgstr "Ancrer le panneau actif à gauche"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Right"
+msgstr "Déplacer le panneau à &droite"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the right"
+msgstr "Ancrer le panneau actif à droite"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Top"
+msgstr "Déplacer le panneau en &haut"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the top"
+msgstr "Ancrer le panneau actif en haut"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Bottom"
+msgstr "Déplacer le panneau en &bas"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the bottom"
+msgstr "Ancrer le panneau actif en bas"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Left (Outer)"
+msgstr "Déplacer le panneau tout à &gauche"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the far left"
+msgstr "Ancrer le panneau actif au bord gauche"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Right (Outer)"
+msgstr "Déplacer le panneau tout à &droite"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the far right"
+msgstr "Ancrer le panneau actif au bord droit"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Top (Outer)"
+msgstr "Déplacer le panneau tout en &haut"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the far top"
+msgstr "Ancrer le panneau actif au bord supérieur"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Bottom (Outer)"
+msgstr "Déplacer le panneau tout en &bas"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the far bottom"
+msgstr "Ancrer le panneau actif au bord inférieur"
+
+#. Task Coach Tkinter
+msgid "Move viewer &Center"
+msgstr "Déplacer le panneau au &centre"
+
+#. Task Coach Tkinter
+msgid "Dock the current viewer to the center"
+msgstr "Ancrer le panneau actif au centre"
+
+#. Task Coach Tkinter
+msgid "The selected file is empty."
+msgstr "Le fichier sélectionné est vide."
+
+#. Task Coach Tkinter
+msgid "E&xit\tCtrl+Q"
+msgstr "&Quitter\tCtrl+Q"
+
+#. Task Coach Tkinter
+msgid "&Copy\tCtrl+C"
+msgstr "&Copier\tCtrl+C"
+
+#. Task Coach Tkinter
+msgid "Check &all categories"
+msgstr "Cocher &toutes les catégories"
+
+#. Task Coach Tkinter
+msgid "Check all category checkboxes"
+msgstr "Cocher toutes les cases des catégories"
+
+#. Task Coach Tkinter
+msgid "&Uncheck all categories"
+msgstr "&Décocher toutes les catégories"
+
+#. Task Coach Tkinter
+msgid "Uncheck all category checkboxes"
+msgstr "Décocher toutes les cases des catégories"
+
+#. Task Coach Tkinter
+msgid "&About..."
+msgstr "À &propos…"
+
+#. Task Coach Tkinter
+msgid "About Task Coach"
+msgstr "À propos de Task Coach"
+
+#. Task Coach Tkinter
+msgid "Support &request..."
+msgstr "Demande d’&assistance…"
+
+#. Task Coach Tkinter
+msgid "Reset &window layout"
+msgstr "Réinitialiser la disposition des &fenêtres"
+
+#. Task Coach Tkinter
+msgid "Reset all panes to their default positions"
+msgstr "Rétablir la position par défaut de tous les panneaux"
+
+#. Task Coach Tkinter
+msgid "&Consolidate efforts per task"
+msgstr "&Regrouper les efforts par tâche"
+
+#. Task Coach Tkinter
+msgid "Consolidate all efforts per task to a single effort before rounding"
+msgstr "Regrouper les efforts de chaque tâche en un seul effort avant l’arrondi"
+
+#. Task Coach Tkinter
+msgid "Top margin (mm)"
+msgstr "Marge supérieure (mm)"
+
+#. Task Coach Tkinter
+msgid "Bottom margin (mm)"
+msgstr "Marge inférieure (mm)"
+
+#. Task Coach Tkinter
+msgid "Left margin (mm)"
+msgstr "Marge gauche (mm)"
+
+#. Task Coach Tkinter
+msgid "Right margin (mm)"
+msgstr "Marge droite (mm)"
+
+#. Task Coach Tkinter
+msgid "Margins must be non-negative integers and orientation must be selected."
+msgstr "Saisissez des marges entières positives ou nulles et sélectionnez une orientation."
+
+#. Task Coach Tkinter
+msgid "Portrait"
+msgstr "Portrait"
+
+#. Task Coach Tkinter
+msgid "Landscape"
+msgstr "Paysage"
+
+#. Task Coach Tkinter
+msgid "Next"
+msgstr "Suivant"
+
+#. Task Coach Tkinter
+msgid "Cannot delete the selected category/categories because they have assigned objects:"
+msgstr "Impossible de supprimer les catégories sélectionnées tant que les objets suivants leur sont associés."
+
+#. Task Coach Tkinter
+msgid "Category: %s"
+msgstr "Catégorie — %s"
+
+#. Task Coach Tkinter
+msgid "Please remove these assignments before deleting the category."
+msgstr "Supprimez ces associations avant de supprimer la catégorie."
+
+#. Task Coach Tkinter
+msgid "Import"
+msgstr "Importer"
+
+#. Task Coach Tkinter
+msgid "New attachments"
+msgstr "Nouvelles pièces jointes"
+
+#. Task Coach Tkinter
+msgid "Folder"
+msgstr "Dossier"
+
+#. Task Coach Tkinter
+msgid "Link"
+msgstr "Lien"
+
+#. Task Coach Tkinter
+msgid "Email"
+msgstr "Courriel"
+
+#. Task Coach Tkinter
+msgid "Unknown"
+msgstr "Inconnu"
+
+#. Task Coach Tkinter
+msgid "&ID"
+msgstr "&Identifiant"
+
+#. Task Coach Tkinter
+msgid "Sort by ID"
+msgstr "Trier par identifiant"
+
+#. Task Coach Tkinter
+msgid "&Creation date"
+msgstr "Date de &création"
+
+#. Task Coach Tkinter
+msgid "Show/hide creation date column"
+msgstr "Afficher ou masquer la colonne de la date de création"
+
+#. Task Coach Tkinter
+msgid "&Modification date"
+msgstr "Date de &modification"
+
+#. Task Coach Tkinter
+msgid "Show/hide last modification date column"
+msgstr "Afficher ou masquer la colonne de la dernière modification"
+
+#. Task Coach Tkinter
+msgid "Show/hide ID column"
+msgstr "Afficher ou masquer la colonne des identifiants"
+
+#. Task Coach Tkinter
+msgid "File not found"
+msgstr "Fichier introuvable"
+
+#. Task Coach Tkinter
+msgid "Sort by creation date"
+msgstr "Trier par date de création"
+
+#. Task Coach Tkinter
+msgid "Sort by last modification date"
+msgstr "Trier par date de dernière modification"
+
+#. Task Coach Tkinter
+msgid "Sort categories by ID"
+msgstr "Trier les catégories par identifiant"
+
+#. Task Coach Tkinter
+msgid "No viewer available"
+msgstr "Aucun panneau disponible"
+
+#. Task Coach Tkinter
+msgid "&Planned start date"
+msgstr "Date de &début prévue"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by planned start date"
+msgstr "Trier les tâches par date de début prévue"
+
+#. Task Coach Tkinter
+msgid "&Due date"
+msgstr "Date d’&échéance"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by due date"
+msgstr "Trier les tâches par date d’échéance"
+
+#. Task Coach Tkinter
+msgid "&Completion date"
+msgstr "Date d’&achèvement"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by completion date"
+msgstr "Trier les tâches par date d’achèvement"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by reminder date and time"
+msgstr "Trier les tâches par date et heure de rappel"
+
+#. Task Coach Tkinter
+msgid "Tasks Interdependencies"
+msgstr "Dépendances entre les tâches"
+
+#. Task Coach Tkinter
+msgid "Show the manual ordering column and drag items from that column to reorder them."
+msgstr "Affichez la colonne de tri manuel, puis faites glisser les éléments depuis cette colonne pour les réordonner."
+
+#. Task Coach Tkinter
+msgid "Filters"
+msgstr "Filtres"
+
+#. Task Coach Tkinter
+msgid "Status icon"
+msgstr "Icône d’état"
+
+#. Task Coach Tkinter
+msgid "Status combo"
+msgstr "Liste déroulante des états"
+
+#. Task Coach Tkinter
+msgid "No tasks"
+msgstr "Aucune tâche"
+
+#. Task Coach Tkinter
+msgid "&All date columns"
+msgstr "&Toutes les colonnes de dates"
+
+#. Task Coach Tkinter
+msgid "Show/hide all date-related columns"
+msgstr "Afficher ou masquer toutes les colonnes de dates"
+
+#. Task Coach Tkinter
+msgid "Show/hide planned start date column"
+msgstr "Afficher ou masquer la colonne de la date de début prévue"
+
+#. Task Coach Tkinter
+msgid "Show/hide due date column"
+msgstr "Afficher ou masquer la colonne de la date d’échéance"
+
+#. Task Coach Tkinter
+msgid "&Actual start date"
+msgstr "Date de début &réelle"
+
+#. Task Coach Tkinter
+msgid "Show/hide actual start date column"
+msgstr "Afficher ou masquer la colonne de la date de début réelle"
+
+#. Task Coach Tkinter
+msgid "Show/hide completion date column"
+msgstr "Afficher ou masquer la colonne de la date d’achèvement"
+
+#. Task Coach Tkinter
+msgid "No task dependencies"
+msgstr "Aucune dépendance entre les tâches"
+
+#. Task Coach Tkinter
+msgid "Tasks with a planned start date and a due date"
+msgstr "Tâches avec une date de début prévue et une date d’échéance"
+
+#. Task Coach Tkinter
+msgid "Tasks with a planned start date"
+msgstr "Tâches avec une date de début prévue"
+
+#. Task Coach Tkinter
+msgid "Tasks with a due date"
+msgstr "Tâches avec une date d’échéance"
+
+#. Task Coach Tkinter
+msgid "Choose highlight color"
+msgstr "Choisir la couleur de surbrillance"
+
+#. Task Coach Tkinter
+msgid "Enter your search term here."
+msgstr "Saisissez ici le texte à rechercher."
+
+#. Task Coach Tkinter
+msgid "Clear search"
+msgstr "Effacer la recherche"
+
+#. Task Coach Tkinter
+msgid "Show search options"
+msgstr "Afficher les options de recherche"
+
+#. Task Coach Tkinter
+msgid "Invalid regular expression"
+msgstr "Expression régulière incorrecte"
+
+#. Task Coach Tkinter
+msgid "Sort categories by creation date"
+msgstr "Trier les catégories par date de création"
+
+#. Task Coach Tkinter
+msgid "Sort categories by last modification date"
+msgstr "Trier les catégories par date de dernière modification"
+
+#. Task Coach Tkinter
+msgid "Sort attachments by creation date"
+msgstr "Trier les pièces jointes par date de création"
+
+#. Task Coach Tkinter
+msgid "Sort attachments by last modification date"
+msgstr "Trier les pièces jointes par date de dernière modification"
+
+#. Task Coach Tkinter
+msgid "Sort notes by creation date"
+msgstr "Trier les notes par date de création"
+
+#. Task Coach Tkinter
+msgid "Sort notes by last modification date"
+msgstr "Trier les notes par date de dernière modification"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by creation date"
+msgstr "Trier les tâches par date de création"
+
+#. Task Coach Tkinter
+msgid "Sort tasks by last modification date"
+msgstr "Trier les tâches par date de dernière modification"
+
+#. Task Coach Tkinter
+msgid "Items"
+msgstr "Éléments"
+
+#. Task Coach Tkinter
+msgid "Match case"
+msgstr "Respecter la casse"
+
+#. Task Coach Tkinter
+msgid "Include sub-items"
+msgstr "Inclure les sous-éléments"
+
+#. Task Coach Tkinter
+msgid "Search description"
+msgstr "Rechercher dans la description"
+
+#. Task Coach Tkinter
+msgid "Regular expression"
+msgstr "Expression régulière"
+
+#. Task Coach Tkinter
+msgid "Clear search history"
+msgstr "Effacer l’historique de recherche"
+
+#. Task Coach Tkinter
+msgid "SyncML Password"
+msgstr "Mot de passe SyncML"
+
+#. Task Coach Tkinter
+msgid "File Open Error"
+msgstr "Erreur d’ouverture du fichier"
+
+#. Task Coach Tkinter
+msgid "Expected exactly one task-file path."
+msgstr "Indiquez le chemin d’un seul fichier de tâches."
+
+#. Task Coach Tkinter
+msgid "Authentication failed. Would you like to reset?"
+msgstr "Échec de l’authentification. Voulez-vous réinitialiser les paramètres ?"
+
+#. Task Coach Tkinter
+msgid "Failed to open URL: %(url)s\n%(error)s"
+msgstr "Impossible d’ouvrir l’adresse %(url)s\n%(error)s"
+
+#. Aide et affichage Tkinter
+msgid "<h4>%(name)s - %(description)s</h4>\n<h5>Version %(version)s, %(date)s</h5>\n<p>By %(author)s &lt;%(author_email)s&gt;<p>\n<p><a href=\"%(url)s\" target=\"_blank\">%(url)s</a></p>\n<p>%(copyright)s</p>\n<p>%(license_notice_html)s</p>\n"
+msgstr "<h4>%(name)s - %(description)s</h4>\n<h5>Version %(version)s, %(date)s</h5>\n<p>Par %(author)s &lt;%(author_email)s&gt;<p>\n<p><a href=\"%(url)s\" target=\"_blank\">%(url)s</a></p>\n<p>%(copyright)s</p>\n<p>%(license_notice_html)s</p>\n"
+
+#. Aide et affichage Tkinter
+msgid "Templates are blueprints for new tasks. Right now, the only task \nproperties that can be \"parameterized\" are the dates. When instantiating a \ntemplate, the created task has its dates replaced with dates relative to the \ncurrent date."
+msgstr "Les modèles servent de point de départ aux nouvelles tâches. Pour le moment, seules les dates sont paramétrables. À la création d’une tâche à partir d’un modèle, elles sont recalculées en fonction de la date du jour."
+
+#. Aide et affichage Tkinter
+msgid "In order to instantiate a task template, use the \"New task from \ntemplate\" menu in the Task menu, or the equivalent toolbar button. When the \ntask is created, the due, start and completion dates, if applicable, are \nreevaluated relatively to the current date. That means that if you create a \ntemplate from a task starting today and due tomorrow, every time the template \nis instantiated, the planned start date will be replaced by the current date and the \ndue date by the current date plus one day."
+msgstr "Dans le menu Tâche, choisissez « Nouvelle tâche à partir d’un modèle » ou utilisez le bouton correspondant de la barre d’outils. Les dates de début, d’échéance et d’achèvement sont recalculées par rapport à la date du jour. Par exemple, si le modèle provient d’une tâche qui débute aujourd’hui et se termine demain, chaque nouvelle tâche commencera le jour de sa création et aura pour échéance le lendemain."
+
+#. Aide et affichage Tkinter
+msgid "You can set a reminder for a specific date and time. %(name)s will\nshow a reminder message at that date and time. From the reminder dialog\nyou can open the task, start tracking effort for the task, or mark the task\ncompleted. It is also possible to snooze the reminder."
+msgstr "Vous pouvez fixer la date et l’heure d’un rappel. %(name)s affichera alors un message. La fenêtre de rappel vous permet d’ouvrir la tâche, de démarrer le suivi du temps, de marquer la tâche comme terminée ou de reporter le rappel."
+
+#. Aide et affichage Tkinter
+msgid "%(name)s imports task subjects, planned start date, due date, completion \ndate, priority, contexts and projects. Contexts and projects are both \ntransformed into categories in %(name)s. Projects cannot be transformed into \nparent tasks because Todo.txt allows tasks to belong to multiple projects, \nwhile %(name)s only allows one parent task per task."
+msgstr "%(name)s importe le sujet, le début prévu, l’échéance, la date d’achèvement, la priorité, les contextes et les projets des tâches. %(name)s transforme les contextes et les projets en catégories. Les projets ne peuvent pas devenir des tâches parentes, car Todo.txt autorise plusieurs projets par tâche et %(name)s ne permet qu’une seule tâche parente."
+
+#. Aide et affichage Tkinter
+msgid "%(name)s exports task subjects, planned start date, due date, completion \ndate, priority and categories to the Todo.txt format. Other attributes are not\nexported."
+msgstr "%(name)s exporte vers Todo.txt le sujet des tâches, les dates de début prévu, d’échéance et d’achèvement, la priorité et les catégories. Les autres attributs sont omis."
+
+#. Aide et affichage Tkinter
+msgid "%(name)s supports dates and times, but Todo.txt only supports \ndates, so the time part of start, due, and completion date/times is not\nexported."
+msgstr "%(name)s gère les dates et les heures. Todo.txt ne gère que les dates. Les heures de début, d’échéance et d’achèvement sont donc omises à l’exportation."
+
+#. Aide et affichage Tkinter
+msgid "The default Todo.txt format only supports planned start dates and \ncompletion dates, but no due dates. Therefore, %(name)s uses an extension to\nexport the due date of tasks. Due dates are shown as \"due:YYYY-MM-DD\" in the\ntodo.txt file."
+msgstr "Le format Todo.txt standard gère les dates de début prévu et d’achèvement. Pour exporter les échéances, %(name)s utilise une extension qui les inscrit sous la forme « due:YYYY-MM-DD » dans le fichier todo.txt."
+
+#. Aide et affichage Tkinter
+msgid "You can also add templates from the template editor (File/Edit\ntemplates), as well as edit the template's basic properties (dates and\nsubject). Dates are provided in a human-readable format; the date editor\nwill become red if %(name)s cannot figure out what it means. Example\ndates:"
+msgstr "Vous pouvez également ajouter des modèles dans l’éditeur de modèles (menu Fichier) et y modifier les dates et le sujet. Saisissez les dates en langage courant. Si %(name)s ne reconnaît pas une date, le champ devient rouge. Voici quelques exemples de dates."
+
+#. Aide et affichage Tkinter
+msgid "Planned start date: the first date on which the task can be started. \nThe planned start date defaults to the date the task is created. It can also be 'None' \nindicating that you don't really want to start this task. This can be convenient \nfor e.g. registering sick leave."
+msgstr "La date de début prévue indique le premier jour où la tâche peut commencer. Par défaut, elle correspond à la date de création. Vous pouvez choisir « Aucun » pour une tâche que vous ne prévoyez pas de commencer, par exemple pour enregistrer un congé maladie."
+
+#. Aide et affichage Tkinter
+msgid "Due date: the date the task should be finished. \nThis can be 'None' indicating that this task has no fixed due date."
+msgstr "La date d’échéance indique quand la tâche doit être terminée. Choisissez « Aucun » si l’échéance est libre."
+
+#. Aide et affichage Tkinter
+msgid "Actual start date: the date the task was actually started.\nThe actual start date can be edited directly, but it is also set when you \ntrack effort for the task or when you set the percentage completed of a task\nto a value between 0% and 100%."
+msgstr "La date de début réelle indique quand la tâche a commencé. Vous pouvez la saisir directement. Elle est aussi renseignée lorsque vous démarrez le suivi du temps ou réglez l’avancement entre 0 % et 100 %."
+
+#. Aide et affichage Tkinter
+msgid "Completion date: this date is 'None' as long as the task has \nnot been completed. It is set to the current date when you mark the task as \ncompleted. The completion date can also be entered manually."
+msgstr "La date d’achèvement reste vide tant que la tâche est en cours. Quand vous marquez la tâche comme terminée, elle prend la date du jour. Vous pouvez également la saisir manuellement."
+
+#. Aide et affichage Tkinter
+msgid "Prerequisites: other tasks that need to be completed before\na task can be started. The task remains inactive until the last prerequisite task is \ncompleted. Note that if the task has a specific planned start date set, that\ndate has to be in the past <em>and</em> all prerequisite tasks need to be\ncompleted before the task becomes late."
+msgstr "Les prérequis sont les tâches à terminer avant de pouvoir commencer celle-ci. La tâche reste inactive tant que le dernier prérequis reste à terminer. Si une date de début est prévue, elle doit être dépassée <em>et</em> tous les prérequis doivent être terminés pour que la tâche soit considérée comme en retard au démarrage."
+
+#. Aide et affichage Tkinter
+msgid "Days left: the number of days left until the due date."
+msgstr "Le nombre de jours restants indique le délai avant l’échéance."
+
+#. Aide et affichage Tkinter
+msgid "Dependents: other tasks that can be started when the \nprerequisite task has been completed."
+msgstr "Les tâches dépendantes peuvent commencer une fois la tâche requise terminée."
+
+#. Aide et affichage Tkinter
+msgid "Active: the actual start date is in the past;"
+msgstr "Une tâche est active si sa date de début réelle est passée."
+
+#. Aide et affichage Tkinter
+msgid "Inactive: the task has not been started and/or not all \nprerequisite tasks have been completed;"
+msgstr "Une tâche est inactive si elle n’a pas commencé ou si certains prérequis restent à terminer."
+
+#. Aide et affichage Tkinter
+msgid "Overdue: the due date is in the past;"
+msgstr "Une tâche est en retard si sa date d’échéance est dépassée."
+
+#. Aide et affichage Tkinter
+msgid "Due soon: the due date is soon (what 'soon' is, can be \nchanged in the preferences);"
+msgstr "L’échéance est proche si elle se situe dans le délai défini dans les préférences."
+
+#. Aide et affichage Tkinter
+msgid "Late: the planned start is in the past and the task has \nnot been started;"
+msgstr "Le démarrage est en retard si la date de début prévue est passée et que la tâche n’a pas commencé."
+
+#. Aide et affichage Tkinter
+msgid "Start date/time: start date and time of the effort."
+msgstr "La date et l’heure de début indiquent le début de l’effort."
+
+#. Aide et affichage Tkinter
+msgid "Stop date/time: stop date and time of the effort. This can be \n'None' as long as you are still working on the task."
+msgstr "La date et l’heure de fin indiquent la fin de l’effort. Elles peuvent rester vides tant que vous travaillez sur la tâche."
+
+#. Aide et affichage Tkinter
+msgid "Show inactive: whether to show inactive tasks (planned start date \nin the future)."
+msgstr "L’option « Afficher les tâches inactives » inclut les tâches dont la date de début prévue est à venir."
+
+#. Aide et affichage Tkinter
+msgid "Copy the selected item(s) to the clipboard"
+msgstr "Copier les éléments sélectionnés dans le presse-papiers"
+
+#. Aide et affichage Tkinter
+msgid "%(name)s has a mailing list where you can discuss usage of %(name)s with fellow users, discuss and request features and complain about bugs. Go to %(url)s and join today!"
+msgstr "La liste de diffusion de %(name)s vous permet de discuter de l’utilisation de %(name)s avec d’autres utilisateurs, de proposer des fonctionnalités et de signaler des anomalies. Inscrivez-vous sur %(url)s !"
+
+#. Aide et affichage Tkinter
+msgid "Yesterday"
+msgstr "Hier"
+
+#. Aide et affichage Tkinter
+msgid "now"
+msgstr "maintenant"
 
 #~ msgid "&Delete\tDEL"
 #~ msgstr "&Supprimer\tDEL"

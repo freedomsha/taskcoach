@@ -293,8 +293,8 @@ class IOController(object):
         if arguments:
             if len(arguments) != 1 or str(arguments[0]).startswith("-"):
                 messagebox.showerror(
-                    "File Open Error",
-                    "Expected exactly one task-file path.",
+                    _("File Open Error"),
+                    _("Expected exactly one task-file path."),
                 )
                 return
             filename = os.fsdecode(arguments[0])
@@ -983,7 +983,7 @@ class IOController(object):
             # la version wxPython est dans widgets.password.GetPassword()
             # la version tkinter est dans widgetstk.password.GetPassword()
             password = simpledialog.askstring(
-                "Task Coach", "SyncML Password", show="*"
+                "Task Coach", _("SyncML Password"), show="*"
             )
             if not password:
                 break
@@ -995,8 +995,8 @@ class IOController(object):
             except sync.AuthenticationFailure:
                 doReset = True
                 messagebox.showerror(
-                    "Synchronization status",
-                    "Authentication failed. Would you like to reset?",
+                    _("Synchronization status"),
+                    _("Authentication failed. Would you like to reset?"),
                 )
             else:
                 self.__messageCallback(_("Finished synchronization"))

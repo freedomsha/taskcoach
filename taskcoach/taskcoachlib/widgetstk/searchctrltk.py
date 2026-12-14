@@ -188,15 +188,15 @@ class SearchCtrl(ttk.Frame, ToolTipMixin):
     def __create_menu(self):
         """ Crée le menu contextuel. """
         self.menu = Menu(self, tearoff=0)
-        self.menu.add_checkbutton(label="Match case", variable=self.__matchCase)
-        self.menu.add_checkbutton(label="Include sub-items", variable=self.__includeSubItems)
-        self.menu.add_checkbutton(label="Search description", variable=self.__searchDescription)
-        self.menu.add_checkbutton(label="Regular expression", variable=self.__regularExpression)
+        self.menu.add_checkbutton(label=_("Match case"), variable=self.__matchCase)
+        self.menu.add_checkbutton(label=_("Include sub-items"), variable=self.__includeSubItems)
+        self.menu.add_checkbutton(label=_("Search description"), variable=self.__searchDescription)
+        self.menu.add_checkbutton(label=_("Regular expression"), variable=self.__regularExpression)
         self.menu.add_separator()
-        self.menu.add_command(label="Clear search history", command=self.clear_history)
+        self.menu.add_command(label=_("Clear search history"), command=self.clear_history)
         self.menu.add_separator()
         self.recent_searches_menu = Menu(self.menu, tearoff=0)
-        self.menu.add_cascade(label="Recent searches", menu=self.recent_searches_menu)
+        self.menu.add_cascade(label=_("Recent searches"), menu=self.recent_searches_menu)
         self.__search_button.bind("<Button-1>", self.show_menu)
 
     def show_menu(self, event):
