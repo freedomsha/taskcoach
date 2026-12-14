@@ -1,2 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taskcoach-tk"
+version = "0.1.0"
+description = "Task Coach - Your friendly task manager"
+requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
+
+dependencies = [
+    "Pillow",
+    "pypubsub",
+    "tkinterdnd2",
+    "tkcalendar",
+    "tkfontchooser",
+    "wxPython",
+    "Twisted",
+    "setuptools",
+    "future",
+    "Pypubsub",
+    "lockfile",
+    "authlib",
+    "oauth2",
+    "desktop3",
+    "six",
+    "igraph",
+    "chardet",
+    "SquareMap",
+    "pillow",
+    "pyxdg",
+    "gntp",
+    "keyring",
+    "SecretStorage",
+    "python-dateutil",
+    "pyparsing",
+    "wxhelper",
+    "lxml",
+    "watchdog",
+    "fasteners"
+]
+
+[project.urls]
+Homepage = "https://github.com/freedomsha/taskcoach"
+Repository = "https://github.com/freedomsha/taskcoach"
+
+[project.gui-scripts]
+taskcoach = "taskcoachlib.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["taskcoachlib*"]
+
+[tool.setuptools]
+include-package-data = true
+
 [tool.black]
 line-length = 79

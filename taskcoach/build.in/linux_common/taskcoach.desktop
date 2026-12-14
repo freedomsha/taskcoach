@@ -1,10 +1,15 @@
 [Desktop Entry]
+Type=Application
 Name=Task Coach
 GenericName=Task Coach
+GenericName[fr]=Gestionnaire de tâches
 Comment=Your friendly task manager
+Comment[fr]=Gérez vos tâches et votre temps
 Exec=taskcoach.py %f
+TryExec=taskcoach
 Icon=taskcoach
 Terminal=false
-Type=Application
+StartupNotify=true
 Categories=Office;Calendar;
-Keywords=task;todo;reminder
+Keywords=task;todo;reminder;
+Keywords[fr]=tâche;rappel;organisation;

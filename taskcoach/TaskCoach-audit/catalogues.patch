@@ -1,0 +1,54 @@
+diff --git a/taskcoach/taskcoachlib/i18n/__init__.py b/taskcoach/taskcoachlib/i18n/__init__.py
+index 16c738d..3a456e4 100644
+--- a/taskcoach/taskcoachlib/i18n/__init__.py
++++ b/taskcoach/taskcoachlib/i18n/__init__.py
+@@ -23,6 +23,7 @@ import sys
+ # Pour imp.load_source remplacer par importlib.machinery.SourceFileLoader
+ import locale
+ import tempfile
++from importlib import import_module
+ from importlib.machinery import SourceFileLoader as Load_Source
+ import os
+ from gettext import *
+@@ -47,7 +48,7 @@ class Translator(metaclass=patterns.Singleton):
+         # load = (
+         #     self._loadPoFile if language.endswith(".po") else self._loadModule
+         # )
+-        if language.endswith(".po"):
++        if language and language.endswith(".po"):
+             load = self._loadPoFile
+         else:
+             load = self._loadModule
+@@ -86,13 +87,17 @@ class Translator(metaclass=patterns.Singleton):
+         created from a .po file with po2dict before."""
+         # Chargez la traduction à partir d'un module python qui a été
+         # créé auparavant à partir d'un fichier .po avec po2dict.
+-        module = None  # d'où ça sort ? Local variable 'module' might be referenced before assignment
+-        for moduleName in self._localeStrings(language):
++        module = None
++        language = (language or "en").split(".")[0].replace("-", "_")
++        for code in self._localeStrings(language):
++            if not code.isidentifier():
++                continue
+             try:
+-                module = __import__(moduleName, globals())
++                module = import_module("." + code, __package__)
+                 break
+-            except ImportError:
+-                module = None
++            except ModuleNotFoundError as exc:
++                if exc.name != f"{__package__}.{code}":
++                    raise
+         return module, language
+ 
+     def _installModule(self, module):
+@@ -197,7 +202,8 @@ class Translator(metaclass=patterns.Singleton):
+         # Renvoie la chaîne transmise si aucun dictionnaire de langue n'est disponible
+         # ou si le dictionnaire ne contient pas la chaîne.
+         try:
+-            return self.__language[string].decode(self.__encoding)
++            value = self.__language[string]
++            return value.decode(self.__encoding) if isinstance(value, bytes) else value
+         except (AttributeError, KeyError):
+             return string
+ 

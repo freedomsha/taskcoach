@@ -1,0 +1,236 @@
+diff --git a/taskcoach/taskcoach.py b/taskcoach/taskcoach.py
+index 21efdce..523ad91 100644
+--- a/taskcoach/taskcoach.py
++++ b/taskcoach/taskcoach.py
+@@ -137,7 +137,10 @@ def configure_logging():
+         console = logging.StreamHandler(sys.stdout)
+         console.addFilter(lambda record: record.levelno < logging.WARNING)
+         attach(console, logging.DEBUG if modules.strip() else level)
+-    directory = os.getenv("TASKCOACH_LOG_DIR") or "."
++    directory = os.getenv("TASKCOACH_LOG_DIR") or os.path.join(
++        os.getenv("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
++        "taskcoach", "logs",
++    )
+     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+     filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
+     try:
+@@ -168,81 +171,6 @@ def install_tk_logging(root):
+     root.report_callback_exception = report
+ 
+ 
+-if __name__ == "__main__":
+-    configure_logging()
+-
+-# autour d'un bug dans Ubuntu 10.10
+-# Fixe une variable d'environnement
+-os.environ["XLIB_SKIP_ARGB_VISUALS"] = "1"
+-
+-# Cela prévient un message de la console quand wx.lib.masked
+-# est importé de taskcoachlib.widget sur Ubuntu 12.04 64bits
+-
+-# try:
+-#     from mx import DateTime  # Essayer d'importer la Class DateTime,
+-# except ImportError:
+-#     pass  # si erreur ne rien faire
+-if not hasattr(sys, "frozen"):
+-    # ces vérifications sont seulement nécessaires dans un environnement non-frozen,
+-    # i.e. nous passons ces vérifications quand il tourne depuis une application py2exe.fied
+-    # wxpython: wxversion non intégré sur python3 donc à ignorer :
+-    # remplacé par wx.__version__ donc ne plus importer wxversion.
+-    # https://docs.python.org/fr/3/howto/pyporting.html
+-    log.info("Environnement non frozen détecté (mode développement)")
+-    # try:
+-    #     import wxversion  # in python 3 try with wx.__version__
+-    #     # from wx.core import __version__ as wxversion  # ?
+-    #
+-    #     wxversion.select(["2.8-unicode", "3.0"], optionsRequired=True)
+-    #     # __version__.select(["2.8-unicode", "3.0"], optionsRequired=True)
+-    # except ImportError:
+-    #     # There is no wxversion for py3
+-    #     # Il n'y a aucun wxversion pour py3
+-    #     pass
+-    # except AttributeError:
+-    #    print(
+-    #        'wxversion.select(["2.8-unicode", "3.0"], optionsRequired=True) AttributeError: '
+-    #        "str object has no attribute select"
+-    #    )
+-    #    pass
+-
+-    try:
+-        import taskcoachlib  # pylint: disable=W0611
+-
+-        # d'apres https://diveintopython3.net/porting-code-to-python-3-with-2to3.html
+-    except ImportError:
+-        # On Ubuntu 12.04, taskcoachlib is installed in /usr/share/pyshared,
+-        # but that folder is not on the python path. Don't understand why.
+-        # We'll add it manually so the application can find it.
+-        # https://docs.python.org/fr/3.11/library/sys.html
+-        sys.path.insert(
+-            0, "/usr/share/pyshared"
+-        )  # ajoute à la variable d'environnement PYTHONPATH
+-        log.warning(
+-            "taskcoachlib introuvable, ajout manuel de /usr/share/pyshared au PYTHONPATH"
+-        )
+-        try:
+-            import taskcoachlib  # pylint: disable=W0611  # noqa: F401
+-        except ImportError:
+-            # si erreur écrire une erreur dans le log et sortir
+-            log.error(
+-                "Impossible d'importer 'taskcoachlib' m\u00eame apr\u00e8s avoir modifi\u00e9 sys.path"
+-            )
+-            sys.stderr.write(
+-                """ERROR: cannot import the library 'taskcoachlib'.
+-                Please see https://answers.launchpad.net/taskcoach/+faq/1063
+-                for more information and possible resolutions.
+-                ERREUR: Impossible d'importer la librairie 'taskcoachlib'.
+-                Voir l'adresse pour plus d'information et de possibles résolution.
+-                """
+-            )
+-            sys.exit(
+-                1
+-            )  # quitte le programme suite à une erreur autre que syntaxe
+-else:
+-    log.debug("Environnement frozen détecté (exécutable)")
+-
+-
+ def start():
+     """Traîte les options (arguments) de ligne de commande et démarre l'application.
+ 
+@@ -379,7 +307,10 @@ def start():
+         app.start()
+ 
+ 
+-if __name__ == "__main__":
++def main():
++    """Point d’entrée commun au script et au paquet."""
++    os.environ.setdefault("XLIB_SKIP_ARGB_VISUALS", "1")
++    configure_logging()
+     log.info(
+         "Lancement du programme Task Coach via taskcoach.py et les arguments d'ArgumentParser."
+     )
+@@ -390,3 +321,7 @@ if __name__ == "__main__":
+         raise
+     else:
+         log.info("Fin de Task Coach")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/taskcoach/tools/prepare_tk.py b/taskcoach/tools/prepare_tk.py
+new file mode 100644
+index 0000000..89b27f3
+--- /dev/null
++++ b/taskcoach/tools/prepare_tk.py
+@@ -0,0 +1,57 @@
++"""Prépare un projet PEP 517 séparé, depuis une copie de travail Git."""
++import ast
++import base64
++import runpy
++import shutil
++import subprocess
++import sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def constant(path, name):
++    for node in ast.parse(path.read_bytes()).body:
++        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == name:
++            return node.value
++    raise ValueError(name)
++
++
++def prepare(dest):
++    dest.mkdir(parents=True, exist_ok=False)
++    lib = dest / "taskcoachlib"
++    names = subprocess.check_output(
++        ["git", "ls-files", "-z", "--", "taskcoachlib/*.py"], cwd=ROOT
++    ).decode().split("\0")
++    for name in filter(None, names):
++        path = dest / name
++        path.parent.mkdir(parents=True, exist_ok=True)
++        shutil.copyfile(ROOT / name, path)
++    for name in ("taskcoach.py", "COPYRIGHT.txt"):
++        shutil.copyfile(ROOT / name, dest / name)
++    version = ast.literal_eval(constant(lib / "meta/data.py", "version"))
++    config = (ROOT / "tools/pyproject-tk.toml").read_text(encoding="utf8")
++    (dest / "pyproject.toml").write_text(config.replace("@VERSION@", version), encoding="utf8")
++    parse = runpy.run_path(str(lib / "i18n/po2dict.py"))["parse"]
++    for po in sorted((ROOT / "i18n.in").glob("*.po")):
++        if not po.stem.isidentifier() or po.stem in {"__init__", "po2dict"}:
++            raise ValueError(po)
++        messages, encoding = parse(str(po))
++        if po.stem == "fr" and messages.get("&File") != "&Fichier":
++            raise ValueError("Catalogue français à vérifier")
++        target = lib / "i18n" / (po.stem + ".py")
++        target.write_text(f"encoding = {encoding!r}\ndict = {messages!r}\n", encoding="utf8")
++    templates = [(p.stem, p.read_bytes()) for p in sorted((ROOT / "templates.in").glob("*.tsktmpl"))]
++    (lib / "persistence/xml/templates.py").write_text(
++        f"def getDefaultTemplates():\n    return {templates!r}\n", encoding="utf8")
++    icon = constant(lib / "guitk/icons.py", "taskcoach128x128")
++    (dest / "taskcoach-tk.png").write_bytes(base64.b64decode(ast.literal_eval(icon.args[0])))
++    shutil.copyfile(ROOT / "tools/taskcoach-tk.desktop", dest / "taskcoach-tk.desktop")
++    (dest / "MANIFEST.in").write_text("include taskcoach-tk.png taskcoach-tk.desktop COPYRIGHT.txt\n")
++    print(dest, version, len(templates), "modèles")
++
++
++if __name__ == "__main__":
++    if len(sys.argv) != 2:
++        raise SystemExit("prepare_tk.py DOSSIER_INEXISTANT")
++    prepare(Path(sys.argv[1]).resolve())
+diff --git a/taskcoach/tools/pyproject-tk.toml b/taskcoach/tools/pyproject-tk.toml
+new file mode 100644
+index 0000000..7df5fe3
+--- /dev/null
++++ b/taskcoach/tools/pyproject-tk.toml
+@@ -0,0 +1,33 @@
++[build-system]
++requires = ["setuptools>=77"]
++build-backend = "setuptools.build_meta"
++
++[project]
++name = "taskcoach-tk"
++version = "@VERSION@.dev0"
++requires-python = ">=3.13"
++description = "Task Coach Tkinter (édition Linux expérimentale)"
++license-files = ["COPYRIGHT.txt"]
++dependencies = [
++  "Pypubsub>=4.0.3", "Pillow>=10.2.0", "lockfile>=0.11.0",
++  "desktop3>=0.5.0", "fasteners", "watchdog", "python-dateutil>=2.8.2",
++  "tkcalendar", "tkfontchooser>=2.0.2", "tkinterdnd2>=0.4.3",
++  "Twisted>=24.3.0", "future>=1.0.0", "six>=1.16.0", "chardet>=5.2.0",
++  "pyxdg>=0.28", "pyparsing>=3.1.2", "lxml>=5.3.0", "igraph>=0.11.5",
++  "gntp>=1.0.3", "keyring>=24.3.1", "SecretStorage>=3.3.3",
++  "authlib>=0.6.0", "oauth2>=1.9.0.post1"
++]
++
++[project.gui-scripts]
++taskcoach-tk = "taskcoach:main"
++
++[tool.setuptools]
++py-modules = ["taskcoach"]
++include-package-data = false
++
++[tool.setuptools.packages.find]
++include = ["taskcoachlib", "taskcoachlib.*"]
++
++[tool.setuptools.data-files]
++"share/applications" = ["taskcoach-tk.desktop"]
++"share/icons/hicolor/128x128/apps" = ["taskcoach-tk.png"]
+diff --git a/taskcoach/tools/taskcoach-tk.desktop b/taskcoach/tools/taskcoach-tk.desktop
+new file mode 100644
+index 0000000..476ee3d
+--- /dev/null
++++ b/taskcoach/tools/taskcoach-tk.desktop
+@@ -0,0 +1,10 @@
++[Desktop Entry]
++Name=Task Coach (Tk)
++GenericName=Task Coach (Tk)
++Comment=Your friendly task manager
++Exec=taskcoach-tk %f
++Icon=taskcoach-tk
++Terminal=false
++Type=Application
++Categories=Office;Calendar;
++Keywords=task;todo;reminder;

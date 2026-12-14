@@ -137,7 +137,10 @@ def configure_logging():
         console = logging.StreamHandler(sys.stdout)
         console.addFilter(lambda record: record.levelno < logging.WARNING)
         attach(console, logging.DEBUG if modules.strip() else level)
-    directory = os.getenv("TASKCOACH_LOG_DIR") or "."
+    directory = os.getenv("TASKCOACH_LOG_DIR") or os.path.join(
+        os.getenv("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+        "taskcoach", "logs",
+    )
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
     try:
@@ -166,81 +169,6 @@ def install_tk_logging(root):
         previous(kind, value, traceback)
 
     root.report_callback_exception = report
-
-
-if __name__ == "__main__":
-    configure_logging()
-
-# autour d'un bug dans Ubuntu 10.10
-# Fixe une variable d'environnement
-os.environ["XLIB_SKIP_ARGB_VISUALS"] = "1"
-
-# Cela prévient un message de la console quand wx.lib.masked
-# est importé de taskcoachlib.widget sur Ubuntu 12.04 64bits
-
-# try:
-#     from mx import DateTime  # Essayer d'importer la Class DateTime,
-# except ImportError:
-#     pass  # si erreur ne rien faire
-if not hasattr(sys, "frozen"):
-    # ces vérifications sont seulement nécessaires dans un environnement non-frozen,
-    # i.e. nous passons ces vérifications quand il tourne depuis une application py2exe.fied
-    # wxpython: wxversion non intégré sur python3 donc à ignorer :
-    # remplacé par wx.__version__ donc ne plus importer wxversion.
-    # https://docs.python.org/fr/3/howto/pyporting.html
-    log.info("Environnement non frozen détecté (mode développement)")
-    # try:
-    #     import wxversion  # in python 3 try with wx.__version__
-    #     # from wx.core import __version__ as wxversion  # ?
-    #
-    #     wxversion.select(["2.8-unicode", "3.0"], optionsRequired=True)
-    #     # __version__.select(["2.8-unicode", "3.0"], optionsRequired=True)
-    # except ImportError:
-    #     # There is no wxversion for py3
-    #     # Il n'y a aucun wxversion pour py3
-    #     pass
-    # except AttributeError:
-    #    print(
-    #        'wxversion.select(["2.8-unicode", "3.0"], optionsRequired=True) AttributeError: '
-    #        "str object has no attribute select"
-    #    )
-    #    pass
-
-    try:
-        import taskcoachlib  # pylint: disable=W0611
-
-        # d'apres https://diveintopython3.net/porting-code-to-python-3-with-2to3.html
-    except ImportError:
-        # On Ubuntu 12.04, taskcoachlib is installed in /usr/share/pyshared,
-        # but that folder is not on the python path. Don't understand why.
-        # We'll add it manually so the application can find it.
-        # https://docs.python.org/fr/3.11/library/sys.html
-        sys.path.insert(
-            0, "/usr/share/pyshared"
-        )  # ajoute à la variable d'environnement PYTHONPATH
-        log.warning(
-            "taskcoachlib introuvable, ajout manuel de /usr/share/pyshared au PYTHONPATH"
-        )
-        try:
-            import taskcoachlib  # pylint: disable=W0611  # noqa: F401
-        except ImportError:
-            # si erreur écrire une erreur dans le log et sortir
-            log.error(
-                "Impossible d'importer 'taskcoachlib' m\u00eame apr\u00e8s avoir modifi\u00e9 sys.path"
-            )
-            sys.stderr.write(
-                """ERROR: cannot import the library 'taskcoachlib'.
-                Please see https://answers.launchpad.net/taskcoach/+faq/1063
-                for more information and possible resolutions.
-                ERREUR: Impossible d'importer la librairie 'taskcoachlib'.
-                Voir l'adresse pour plus d'information et de possibles résolution.
-                """
-            )
-            sys.exit(
-                1
-            )  # quitte le programme suite à une erreur autre que syntaxe
-else:
-    log.debug("Environnement frozen détecté (exécutable)")
 
 
 def start():
@@ -379,26 +307,21 @@ def start():
         app.start()
 
 
-if __name__ == "__main__":
+def main():
+    """Point d’entrée commun au script et au paquet."""
+    os.environ.setdefault("XLIB_SKIP_ARGB_VISUALS", "1")
+    configure_logging()
     log.info(
         "Lancement du programme Task Coach via taskcoach.py et les arguments d'ArgumentParser."
     )
-    _audit_status = 3
-    _audit = None
-    if sys.platform.startswith("linux"):
-        try:
-            from taskcoachlib import shutdown_linux
-            _before = shutdown_linux.baseline()
-            _audit = shutdown_linux
-        except Exception:
-            log.exception("Initialisation de l’audit Linux impossible")
     try:
         start()
     except Exception:
         log.exception("Arrêt inattendu de Task Coach")
         raise
-    finally:
-        if _audit is not None:
-            _audit_status = _audit.finish(
-                _before, diagnostic=globals().get("_diagnostic_linux", False))
-    log.info("Fin de Task Coach")
+    else:
+        log.info("Fin de Task Coach")
+
+
+if __name__ == "__main__":
+    main()

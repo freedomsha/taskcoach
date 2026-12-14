@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Task Coach (Tk)
+GenericName=Task Coach (Tk)
+Comment=Your friendly task manager
+Exec=taskcoach-tk %f
+Icon=taskcoach-tk
+Terminal=false
+Type=Application
+Categories=Office;Calendar;
+Keywords=task;todo;reminder;
