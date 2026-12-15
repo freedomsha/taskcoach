@@ -2582,7 +2582,8 @@ class Task(
             return iconName  # Nom d'icône wx (clé interne)
         else:
             # Pour Tkinter, on renvoie un chemin ou un identifiant compatible PhotoImage
-            return f"icons/{iconName}.png"  # TODO : a revoir si getIcon !
+            # return f"icons/{iconName}.png"  # a revoir si getIcon !
+            return iconName
 
     @patterns.eventSource
     def recomputeAppearance(self, recursive=False, event=None):

@@ -130,7 +130,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             self._release(settings.release_ini_lock)
         language = self.determine_language(self._options, settings)
         if i18n.Translator.hasInstance():
-            i18n.Translator().configure(language)
+            i18n.Translator.configure(language)  # Ne fonctionne pas
         else:
             i18n.Translator(language)
         # Keep references held by reminder and preference dialogs valid.

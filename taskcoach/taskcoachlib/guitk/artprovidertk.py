@@ -149,6 +149,7 @@ Les fonctions internes telles que `convertAlphaToMask` gèrent des détails spé
 
 import logging
 import os
+import re
 from typing import Union, Dict, Optional, Tuple
 import tkinter as tk
 from tkinter import ttk
@@ -529,10 +530,18 @@ class IconProvider(object, metaclass=patterns.Singleton):
     #     return None
 
     def getIcon(self, iconTitle, desired_size=(16, 16)):
-        """
-        Cherche l'icône par son titre et sa taille souhaitée, en adaptant
-        le titre du style wxPython (ex: 'arrow_down_icon') à la clé du catalogue
-        icons.py (ex: 'arrow_down16x16').
+        # """
+        # Cherche l'icône par son titre et sa taille souhaitée, en adaptant
+        # le titre du style wxPython (ex: 'arrow_down_icon') à la clé du catalogue
+        # icons.py (ex: 'arrow_down16x16').
+        # """
+        """Retourne une icône du catalogue à la taille souhaitée.
+
+        Accepte un identifiant logique, un chemin de fichier PNG
+        ou une clé complète du catalogue.
+
+        Exemple :
+            'icons/led_red_icon.png' → 'led_red_icon16x16'
         """
         if "+" in iconTitle:
             return ArtProvider().CreateBitmap(iconTitle, desired_size)
@@ -541,12 +550,15 @@ class IconProvider(object, metaclass=patterns.Singleton):
         size_suffix = f"{desired_size[0]}x{desired_size[1]}"
 
         # Le nom demandé a souvent le suffixe '_icon'.
-        # base_title = iconTitle.removesuffix('_icon')
-        base_title = iconTitle
+        # # base_title = iconTitle.removesuffix('_icon')
+        # base_title = iconTitle
+        # Extraire le nom de fichier, quel que soit le système.
+        base_title = iconTitle.replace("\\", "/").rsplit("/", 1)[-1]
 
         # # Si le nom de base se termine par 'icon' (ex: 'clock_icon' -> 'clock_icon'), le retirer aussi
         # if base_title.endswith('icon'):
         #     base_title = base_title.removesuffix('icon')
+        # base_title = base_title.removesuffix(".png")
 
         # Si le nom de base se termine par '_' (ex: 'led_blue_light_' après nettoyage)
         if base_title.endswith('_'):
