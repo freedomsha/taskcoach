@@ -243,13 +243,21 @@ class Settings(CachingConfigParser):
 
         self.initializeWithDefaults()
         self.__loadAndSave = load
-        self.__iniFileSpecifiedOnCommandLine = iniFile
+        from importlib.util import find_spec
+        self.gui_used = gui_used
+        self.installed_tk = (gui_used == "tk" and sys.platform.startswith("linux")
+                             and find_spec("taskcoachlib._installed_tk") is not None)
+        self.__iniFileSpecifiedOnCommandLine = (
+            os.path.abspath(os.path.expanduser(iniFile)) if iniFile else None
+        )
         self.__ini_lock = (
             None  # Lock for ini file to prevent concurrent access
         )
 
-        self.migrateConfigurationFiles()
-        self.gui_used = gui_used
+        if not (gui_used == "tk" and sys.platform.startswith("linux")) or (
+            load and not self.__iniFileSpecifiedOnCommandLine
+        ):
+            self.migrateConfigurationFiles()
         if self.gui_used == "wx":
             log.info("Settings.__init__ avec wx plutôt que tkinter.")
             import wx  # TODO : Trouver le moyen d'implémenter wx sans wx.App ou créer un autre fichier wxsettings.
@@ -276,7 +284,7 @@ class Settings(CachingConfigParser):
             # Tout d'abord, essayez de charger le fichier de paramètres depuis le répertoire du programme,
             # si cela échoue, chargez le fichier de paramètres depuis le répertoire des paramètres
             try:
-                if not self.read(self.filename(forceProgramDir=True)):
+                if self.installed_tk or not self.read(self.filename(forceProgramDir=True)):
                     self.read(self.filename())
                 errorMessage = ""
             except configparser.ParsingError as e:
@@ -312,6 +320,7 @@ class Settings(CachingConfigParser):
             import fasteners
             from taskcoachlib.i18n import _
 
+            os.makedirs(self.path(), exist_ok=True)
             lock_path = self.filename() + ".lock"
             self.__ini_lock = fasteners.InterProcessLock(lock_path)
             acquired = self.__ini_lock.acquire(blocking=False)
@@ -358,6 +367,8 @@ class Settings(CachingConfigParser):
         Args :
             value (bool) : s'il faut enregistrer le fichier .ini dans le répertoire du programme.
         """
+        if self.installed_tk or self.__iniFileSpecifiedOnCommandLine:
+            return
         saveIniFileInProgramDir = value
         if not saveIniFileInProgramDir:
             try:
@@ -1083,6 +1094,8 @@ class Settings(CachingConfigParser):
                 f"Settings.path : Retourne le chemin du fichier .ini spécifié sur la ligne de commande. self.pathToIniFileSpecifiedOnCommandLine()={self.pathToIniFileSpecifiedOnCommandLine()}"
             )
             return self.pathToIniFileSpecifiedOnCommandLine()
+        elif self.installed_tk:
+            return self.pathToConfigDir(environ)
         elif forceProgramDir or self.getboolean(
             "file", "saveinifileinprogramdir"
         ):
@@ -1250,6 +1263,11 @@ class Settings(CachingConfigParser):
         Returns :
             str : Le chemin d'accès au répertoire de configuration.
         """
+        if self.installed_tk:
+            from taskcoachlib.userpaths import xdg_home
+            path = xdg_home("XDG_CONFIG_HOME", ".config", environ) / meta.name
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            return str(path)
         try:
             if operating_system.isGTK():
                 # from taskcoachlib.thirdparty.xdg import BaseDirectory
@@ -1295,7 +1313,10 @@ class Settings(CachingConfigParser):
             str : le chemin d'accès au répertoire de données.
         """
         forceGlobal = kwargs.pop("forceGlobal", False)
-        if operating_system.isGTK():
+        if self.installed_tk:
+            from taskcoachlib.userpaths import xdg_home
+            path = str(xdg_home("XDG_DATA_HOME", ".local/share") / meta.name)
+        elif operating_system.isGTK():
             # from taskcoachlib.thirdparty.xdg import BaseDirectory
             from xdg import BaseDirectory
 
@@ -1343,7 +1364,7 @@ class Settings(CachingConfigParser):
 
         exists = os.path.exists(path)
         if not exists:
-            os.makedirs(path)
+            os.makedirs(path, exist_ok=True)
         return path, exists
 
     def pathToDataDir(self, *args, **kwargs):
@@ -1366,6 +1387,8 @@ class Settings(CachingConfigParser):
         Returns :
             str : Le chemin d'accès au répertoire des modèles.
         """
+        if self.installed_tk:
+            return self._pathToDataDir("templates")
         try:
             return self._pathToDataDir("templates")
         except Exception:
@@ -1470,6 +1493,8 @@ class Settings(CachingConfigParser):
         Migrez les fichiers de configuration vers de nouveaux emplacements si nécessaire.
         """
         # Modèles(Templates). Attention particulière au raccourci Windows.
+        if self.gui_used == "tk" and sys.platform.startswith("linux"):
+            return self._migrate_linux_tk()
         oldPath = self.pathToTemplatesDir_deprecated(doCreate=False)
         newPath, exists = self._pathToTemplatesDir()
         if self.__iniFileSpecifiedOnCommandLine:
@@ -1516,6 +1541,38 @@ class Settings(CachingConfigParser):
             os.rmdir(self.pathToConfigDir_deprecated(environ=os.environ))
         except Exception:
             pass
+
+    def _migrate_linux_tk(self):
+        """Copier les anciens réglages sans écraser un profil existant."""
+        if self.__iniFileSpecifiedOnCommandLine:
+            return
+        # Traiter les modèles et les préférences indépendamment.
+        # Conserver les originaux afin de permettre un retour à la version wx.
+        legacy = self.pathToConfigDir_deprecated(os.environ)
+        current = self.pathToConfigDir(os.environ)
+        name = f"{meta.filename}.ini"
+        source = os.path.join(legacy, name)
+        target = os.path.join(current, name)
+        if os.path.isfile(source) and not os.path.lexists(target):
+            try:
+                with open(source, "rb") as src, open(target, "xb") as dst:
+                    shutil.copyfileobj(src, dst)
+            except OSError:
+                log.warning("Migration INI impossible : %s", source, exc_info=True)
+        old = self.pathToTemplatesDir_deprecated(doCreate=False)
+        if not os.path.isdir(old):
+            old = os.path.join(legacy, "taskcoach-templates")
+        new, exists = self._pathToTemplatesDir()
+        if not exists and os.path.isdir(old):
+            for entry in os.scandir(old):
+                if entry.name.endswith(".tsktmpl") and entry.is_file(follow_symlinks=False):
+                    try:
+                        with open(entry.path, "rb") as src, open(
+                            os.path.join(new, entry.name), "xb"
+                        ) as dst:
+                            shutil.copyfileobj(src, dst)
+                    except OSError:
+                        log.warning("Migration impossible : %s", entry.path, exc_info=True)
 
     def __hash__(self):
         # def __hash__(self) -> int:

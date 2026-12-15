@@ -1,0 +1,67 @@
+diff --git a/taskcoach/taskcoachlib/domain/task/task.py b/taskcoach/taskcoachlib/domain/task/task.py
+index 306642b..0b68484 100644
+--- a/taskcoach/taskcoachlib/domain/task/task.py
++++ b/taskcoach/taskcoachlib/domain/task/task.py
+@@ -58,9 +58,6 @@ import logging
+ import ast
+ import weakref
+ 
+-import authlib
+-from authlib.jose.rfc7518.jws_algs import NoneAlgorithm
+-
+ # from taskcoachlib.config.arguments import get_gui
+ #
+ # GUI_NAME = get_gui()
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/tasktk.py b/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
+index d5d1f2b..68c6acd 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/tasktk.py
+@@ -109,7 +109,6 @@ import tkinter as tk
+ from tkinter import ttk, messagebox
+ from typing import Any, Callable, Dict, List, Optional, Set, Type
+ 
+-from future.backports.datetime import timedelta
+ from pubsub import pub
+ 
+ # Imports TaskCoach
+diff --git a/taskcoach/taskcoachlib/mailer/macmailtk.py b/taskcoach/taskcoachlib/mailer/macmailtk.py
+index f9988bb..63a81cf 100644
+--- a/taskcoach/taskcoachlib/mailer/macmailtk.py
++++ b/taskcoach/taskcoachlib/mailer/macmailtk.py
+@@ -16,9 +16,6 @@ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ """
+ 
+-from future import standard_library
+-
+-standard_library.install_aliases()
+ from taskcoachlib import operating_system
+ from taskcoachlib.i18n import _
+ import subprocess
+diff --git a/taskcoach/tools/pyproject-tk.toml b/taskcoach/tools/pyproject-tk.toml
+index 7df5fe3..c3f936d 100644
+--- a/taskcoach/tools/pyproject-tk.toml
++++ b/taskcoach/tools/pyproject-tk.toml
+@@ -11,13 +11,17 @@ license-files = ["COPYRIGHT.txt"]
+ dependencies = [
+   "Pypubsub>=4.0.3", "Pillow>=10.2.0", "lockfile>=0.11.0",
+   "desktop3>=0.5.0", "fasteners", "watchdog", "python-dateutil>=2.8.2",
+-  "tkcalendar", "tkfontchooser>=2.0.2", "tkinterdnd2>=0.4.3",
+-  "Twisted>=24.3.0", "future>=1.0.0", "six>=1.16.0", "chardet>=5.2.0",
+-  "pyxdg>=0.28", "pyparsing>=3.1.2", "lxml>=5.3.0", "igraph>=0.11.5",
+-  "gntp>=1.0.3", "keyring>=24.3.1", "SecretStorage>=3.3.3",
+-  "authlib>=0.6.0", "oauth2>=1.9.0.post1"
++  "tkcalendar", "tkfontchooser>=2.0.2",
++  "Twisted>=24.3.0", "six>=1.16.0", "chardet>=5.2.0",
++  "pyxdg>=0.28", "pyparsing>=3.1.2", "lxml>=5.3.0",
++  "gntp>=1.0.3; sys_platform == 'win32' or sys_platform == 'darwin'",
+ ]
+ 
++[project.optional-dependencies]
++graph = ["igraph>=0.11.5"]
++dnd = ["tkinterdnd2>=0.4.3"]
++keyring = ["keyring>=24.3.1", "SecretStorage>=3.3.3; sys_platform == 'linux'"]
++
+ [project.gui-scripts]
+ taskcoach-tk = "taskcoach:main"
+ 

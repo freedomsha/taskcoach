@@ -137,10 +137,8 @@ def configure_logging():
         console = logging.StreamHandler(sys.stdout)
         console.addFilter(lambda record: record.levelno < logging.WARNING)
         attach(console, logging.DEBUG if modules.strip() else level)
-    directory = os.getenv("TASKCOACH_LOG_DIR") or os.path.join(
-        os.getenv("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
-        "taskcoach", "logs",
-    )
+    from taskcoachlib.userpaths import log_dir
+    directory = log_dir()
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = os.path.join(directory, f"taskcoach_{stamp}_{os.getpid()}.log")
     try:

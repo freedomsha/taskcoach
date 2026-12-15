@@ -35,13 +35,15 @@ class RedirectedOutput:
 
     def __init__(self):
         self._file = None
-        self._path = Path(Settings.pathToDocumentsDir()) / "taskcoachlog.txt"
+        from taskcoachlib.userpaths import log_dir
+        self._path = log_dir() / "taskcoachlog.txt"
 
     def write(self, text):
         if not text or "RuntimeWarning: PyOS_InputHook" in text:
             return len(text)
         try:
             if self._file is None:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
                 self._file = self._path.open("a", encoding="utf-8")
                 self._file.write(f"============= {time.ctime()}\n")
             return self._file.write(text)

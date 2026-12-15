@@ -1,0 +1,8 @@
+xprop:  unable to open display ':0.0'
+OK lanceur, journaux, raccourci et PNG
+OK ressources Tk, modèles, sortie redirigée
+OK migration, sauvegarde et relecture XDG malgré le mode portable
+OK --ini, verrou et modèles préservés
+OK repli des chemins XDG relatifs
+OK migration des modèles sans écrasement
+OK français, catalogue externe, retour anglais

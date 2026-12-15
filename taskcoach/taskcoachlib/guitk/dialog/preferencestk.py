@@ -610,7 +610,8 @@ class SavePage(PreferencesPage):
         self._addBooleanSetting('file', 'autosave', _('Auto save after every change'))
         self._addBooleanSetting('file', 'autoload', _('Auto load when the file changes on disk'))
         self._addBooleanSetting('file', 'nopoll', _('Smart filesystem monitoring'), _('Try to detect changes to the task file in real time.\nDo not check this if your task file is on a network share.\nYou must restart %s after changing this.') % meta.name)
-        self._addBooleanSetting('file', 'saveinifileinprogramdir', _('Save settings (%s.ini) in the same\ndirectory as the program') % meta.filename, _('For running %s from a removable medium') % meta.name)
+        if not getattr(settings, "installed_tk", False):
+            self._addBooleanSetting('file', 'saveinifileinprogramdir', _('Save settings (%s.ini) in the same\ndirectory as the program') % meta.filename, _('For running %s from a removable medium') % meta.name)
         self._addPathSetting('file', 'attachmentbase', _('Attachment base directory'), _('When adding an attachment, try to make\nits path relative to this one.'))
         self._addMultipleChoiceSettings('file', 'autoimport', _('Before saving, automatically import from'), [('Todo.txt', _('Todo.txt format'))], help_text=_('Before saving, %s automatically imports tasks\nfrom a Todo.txt file with the same name as the task file,\nbut with extension .txt') % meta.name)
         self._addMultipleChoiceSettings('file', 'autoexport', _('When saving, automatically export to'), [('Todo.txt', _('Todo.txt format'))], help_text=_('When saving, %s automatically exports tasks\nto a Todo.txt file with the same name as the task file,\nbut with extension .txt') % meta.name)

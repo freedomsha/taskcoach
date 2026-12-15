@@ -24,6 +24,8 @@ def prepare(dest):
         ["git", "ls-files", "-z", "--", "taskcoachlib/*.py"], cwd=ROOT
     ).decode().split("\0")
     for name in filter(None, names):
+        if Path(name).name.startswith("test_") or name.endswith("/apply_category_audit.py"):
+            continue
         path = dest / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, path)
@@ -33,7 +35,15 @@ def prepare(dest):
     config = (ROOT / "tools/pyproject-tk.toml").read_text(encoding="utf8")
     (dest / "pyproject.toml").write_text(config.replace("@VERSION@", version), encoding="utf8")
     parse = runpy.run_path(str(lib / "i18n/po2dict.py"))["parse"]
-    for po in sorted((ROOT / "i18n.in").glob("*.po")):
+    catalogs = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "i18n.in/*.po"], cwd=ROOT
+    ).decode().split("\0")
+    if "i18n.in/fr.po" not in catalogs:
+        raise ValueError("Catalogue français absent")
+    for filename in filter(None, catalogs):
+        po = ROOT / filename
+        if po.parent != ROOT / "i18n.in" or po.is_symlink():
+            raise ValueError(filename)
         if not po.stem.isidentifier() or po.stem in {"__init__", "po2dict"}:
             raise ValueError(po)
         messages, encoding = parse(str(po))
@@ -41,7 +51,17 @@ def prepare(dest):
             raise ValueError("Catalogue français à vérifier")
         target = lib / "i18n" / (po.stem + ".py")
         target.write_text(f"encoding = {encoding!r}\ndict = {messages!r}\n", encoding="utf8")
-    templates = [(p.stem, p.read_bytes()) for p in sorted((ROOT / "templates.in").glob("*.tsktmpl"))]
+    # Ne jamais distribuer les modèles privés non suivis.
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "templates.in/*.tsktmpl"], cwd=ROOT
+    ).decode().split("\0")
+    templates = []
+    for name in filter(None, tracked):
+        path = ROOT / name
+        if path.parent != ROOT / "templates.in" or path.is_symlink():
+            raise ValueError(name)
+        templates.append((path.stem, path.read_bytes()))
+    (lib / "_installed_tk.py").write_text("# Distribution Tk installée.\n", encoding="utf8")
     (lib / "persistence/xml/templates.py").write_text(
         f"def getDefaultTemplates():\n    return {templates!r}\n", encoding="utf8")
     icon = constant(lib / "guitk/icons.py", "taskcoach128x128")

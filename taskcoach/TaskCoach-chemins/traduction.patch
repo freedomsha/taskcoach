@@ -1,0 +1,79 @@
+diff --git a/taskcoach/taskcoachlib/i18n/__init__.py b/taskcoach/taskcoachlib/i18n/__init__.py
+index 588fa59..dab8ab3 100644
+--- a/taskcoach/taskcoachlib/i18n/__init__.py
++++ b/taskcoach/taskcoachlib/i18n/__init__.py
+@@ -22,9 +22,8 @@ import sys
+ # from imp import load_source as Load_Source # obsolète à remplacer par importlib.
+ # Pour imp.load_source remplacer par importlib.machinery.SourceFileLoader
+ import locale
+-import tempfile
++from types import SimpleNamespace
+ from importlib import import_module
+-from importlib.machinery import SourceFileLoader as Load_Source
+ import os
+ from gettext import *
+ from taskcoachlib import patterns, operating_system
+@@ -44,43 +43,30 @@ class Translator(metaclass=patterns.Singleton):
+     """The Translator class is responsible for loading the translation for the current"""
+ 
+     def __init__(self, language):
+-        # def __init__(self):  # Unresolved reference 'language' language='en_GB.po'
+-        # load = (
+-        #     self._loadPoFile if language.endswith(".po") else self._loadModule
+-        # )
+-        if language and language.endswith(".po"):
+-            load = self._loadPoFile
+-        else:
+-            load = self._loadModule
+-        module, language = load(language)  # unexpected argument language
++        self._configure(language)
++
++    @classmethod
++    def configure(cls, language):
++        """Actualise le singleton créé avant la lecture des préférences."""
++        if not cls.hasInstance():
++            return cls(language)
++        translator = cls()
++        translator._configure(language)
++        return translator
++
++    def _configure(self, language):
++        language = language or "en"
++        load = self._loadPoFile if language.endswith(".po") else self._loadModule
++        module, language = load(language)
++        self.__language = {}
++        self.__encoding = "utf-8"
+         self._installModule(module)
+         self._setLocale(language)
+ 
+     def _loadPoFile(self, poFilename):
+-        """
+-        Load the translation from a .po file by creating a python
+-        module with po2dict and them importing that module.
+-        """
+-        # Chargez la traduction à partir d'un fichier .po en créant
+-        # un module python avec po2dict et en important ce module.
+-        language = self._languageFromPoFilename(poFilename)
+-        pyFilename = self._tmpPyFilename()
+-        po2dict.make(poFilename, pyFilename)
+-        module = Load_Source(
+-            language, pyFilename
+-        )  # imp déprécié. Remplacer par importlib.machinery.SourceFileLoader
+-        os.remove(pyFilename)
+-        module.exec_module(module)
+-        return module, language
+-
+-    # @staticmethod
+-    def _tmpPyFilename(self) -> str:
+-        """Return a filename of a (closed) temporary .py file."""
+-        # Renvoie le nom d'un fichier .py temporaire (fermé).
+-        tmpFile = tempfile.NamedTemporaryFile(suffix=".py")
+-        pyFilename = tmpFile.name
+-        tmpFile.close()
+-        return pyFilename
++        """Lire le fichier personnalisé sans module Python temporaire."""
++        messages, encoding = po2dict.parse(poFilename)
++        return SimpleNamespace(dict=messages, encoding=encoding), self._languageFromPoFilename(poFilename)
+ 
+     def _loadModule(self, language: str) -> tuple:
+         """Load the translation from a python module that has been
