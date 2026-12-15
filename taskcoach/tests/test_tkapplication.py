@@ -253,7 +253,7 @@ class Lifecycle(unittest.TestCase):
         self.io.close.return_value=False
         app.quitApplication()
         self.root.after_cancel.assert_called_with("a")
-        self.assertEqual(self.root.after_idle.call_count,2)
+        self.assertEqual(self.root.after_idle.call_count, 2)
         app._autosaver.on_idle()
         self.task.save.assert_called_once()
 

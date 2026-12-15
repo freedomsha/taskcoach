@@ -22,9 +22,10 @@ import sys
 # from imp import load_source as Load_Source # obsolète à remplacer par importlib.
 # Pour imp.load_source remplacer par importlib.machinery.SourceFileLoader
 import locale
-import tempfile
+import logging
+import re
+from pathlib import Path
 from importlib import import_module
-from importlib.machinery import SourceFileLoader as Load_Source
 import os
 from gettext import *
 from taskcoachlib import patterns, operating_system
@@ -43,70 +44,58 @@ _RTL_LANGUAGE_PREFIXES = {"ar", "he", "fa", "ur", "ps", "sd", "ug", "yi"}
 class Translator(metaclass=patterns.Singleton):
     """The Translator class is responsible for loading the translation for the current"""
 
-    def __init__(self, language):
-        # def __init__(self):  # Unresolved reference 'language' language='en_GB.po'
-        # load = (
-        #     self._loadPoFile if language.endswith(".po") else self._loadModule
-        # )
-        if language and language.endswith(".po"):
-            load = self._loadPoFile
-        else:
-            load = self._loadModule
-        module, language = load(language)  # unexpected argument language
-        self._installModule(module)
+    def __init__(self, language=None):
+        self.__language = {}
+        self.__encoding = "utf-8"
+        self.configure(language)
+
+    def configure(self, language):
+        """Apply startup preferences even when imports already called _()."""
+        language = str(language or "en_US")
+        log = logging.getLogger(__name__)
+        messages, encoding = {}, "utf-8"
+        source = None
+        try:
+            if language.endswith(".po"):
+                source = language
+                language = self._languageFromPoFilename(source)
+                messages, encoding = po2dict.parse(source)
+            else:
+                language = language.split(".")[0].split("@")[0].replace("-", "_")
+                parts = language.split("_", 1)
+                language = parts[0].lower()
+                if len(parts) == 2:
+                    language += "_" + parts[1].upper()
+                messages, encoding, source = self._catalog(language)
+        except (OSError, ValueError, SyntaxError, ImportError, LookupError) as error:
+            log.warning("Cannot load translation %s: %s", source or language, error)
+        self.__language = messages
+        self.__encoding = encoding
+        if messages:
+            log.info("i18n %s: %d messages (%s)", language, len(messages), source)
+        elif language.split("_")[0] not in ("en", "c", "posix"):
+            log.warning("No translations for %s, using English", language)
         self._setLocale(language)
 
-    def _loadPoFile(self, poFilename):
-        """
-        Load the translation from a .po file by creating a python
-        module with po2dict and them importing that module.
-        """
-        # Chargez la traduction à partir d'un fichier .po en créant
-        # un module python avec po2dict et en important ce module.
-        language = self._languageFromPoFilename(poFilename)
-        pyFilename = self._tmpPyFilename()
-        po2dict.make(poFilename, pyFilename)
-        module = Load_Source(
-            language, pyFilename
-        )  # imp déprécié. Remplacer par importlib.machinery.SourceFileLoader
-        os.remove(pyFilename)
-        module.exec_module(module)
-        return module, language
-
-    # @staticmethod
-    def _tmpPyFilename(self) -> str:
-        """Return a filename of a (closed) temporary .py file."""
-        # Renvoie le nom d'un fichier .py temporaire (fermé).
-        tmpFile = tempfile.NamedTemporaryFile(suffix=".py")
-        pyFilename = tmpFile.name
-        tmpFile.close()
-        return pyFilename
-
-    def _loadModule(self, language: str) -> tuple:
-        """Load the translation from a python module that has been
-        created from a .po file with po2dict before."""
-        # Chargez la traduction à partir d'un module python qui a été
-        # créé auparavant à partir d'un fichier .po avec po2dict.
-        module = None
-        language = (language or "en").split(".")[0].replace("-", "_")
+    def _catalog(self, language):
+        """Prefer current source catalogs, then packaged Python dictionaries."""
+        directory = Path(__file__).resolve().parents[2] / "i18n.in"
         for code in self._localeStrings(language):
-            if not code.isidentifier():
+            if not re.fullmatch(r"[a-z]{2,3}(?:_[A-Z0-9]+)*", code):
                 continue
+            path = directory / (code + ".po")
+            if path.is_file():
+                messages, encoding = po2dict.parse(str(path))
+                return messages, encoding, path
+            name = __name__ + "." + code
             try:
-                module = import_module("." + code, __package__)
-                break
-            except ModuleNotFoundError as exc:
-                if exc.name != f"{__package__}.{code}":
+                module = import_module(name)
+            except ModuleNotFoundError as error:
+                if error.name != name:
                     raise
-        return module, language
-
-    def _installModule(self, module):
-        """Make the module's translation dictionary and encoding available."""
-        # Rendre disponible le dictionnaire de traduction et l'encodage du module.
-        # pylint: disable=W0201
-        if module:
-            self.__language = module.dict
-            self.__encoding = module.encoding
+                continue
+            return module.dict, module.encoding, name
+        return {}, "utf-8", None
 
     def _setLocale(self, language):
         """Try to set the locale, trying possibly multiple localeStrings."""
@@ -191,21 +180,15 @@ class Translator(metaclass=patterns.Singleton):
         # Extraire la langue du nom de fichier .po.
         return os.path.splitext(os.path.basename(poFilename))[0]
 
-    # def translate(self, string):
     def translate(self, string: str) -> str:
-        """
-        Look up string in the current language dictionary. Return the
-        passed string if no language dictionary is available or if the
-        dictionary doesn't contain the string.
-        """
-        # Recherchez une chaîne dans le dictionnaire de langue actuel.
-        # Renvoie la chaîne transmise si aucun dictionnaire de langue n'est disponible
-        # ou si le dictionnaire ne contient pas la chaîne.
-        try:
-            value = self.__language[string]
-            return value.decode(self.__encoding) if isinstance(value, bytes) else value
-        except (AttributeError, KeyError):
-            return string
+        """Accept Python 3 strings and legacy byte dictionaries."""
+        value = self.__language.get(string) or string
+        if isinstance(value, bytes):
+            try:
+                return value.decode(self.__encoding)
+            except (UnicodeError, LookupError):
+                return string
+        return value
 
 
 def _is_rtl_language_code(lang_code: str) -> bool:

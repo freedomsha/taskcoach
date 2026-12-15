@@ -109,7 +109,6 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from typing import Any, Callable, Dict, List, Optional, Set, Type
 
-from future.backports.datetime import timedelta
 from pubsub import pub
 
 # Imports TaskCoach

@@ -16,9 +16,6 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from future import standard_library
-
-standard_library.install_aliases()
 from taskcoachlib import operating_system
 from taskcoachlib.i18n import _
 import subprocess

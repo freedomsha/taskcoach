@@ -23,6 +23,8 @@ from taskcoachlib import i18n, meta, operating_system, patterns, persistence
 from taskcoachlib.application.interface import ApplicationInterface
 from taskcoachlib.config.settings import Settings
 from taskcoachlib.domain import date
+from taskcoachlib.domain.date import snooze
+
 from taskcoachlib.i18n import _
 
 log = logging.getLogger(__name__)
@@ -130,12 +132,13 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             self._release(settings.release_ini_lock)
         language = self.determine_language(self._options, settings)
         if i18n.Translator.hasInstance():
-            i18n.Translator.configure(language)  # Ne fonctionne pas
+            i18n.Translator().configure(language)
         else:
             i18n.Translator(language)
         # Keep references held by reminder and preference dialogs valid.
-        from taskcoachlib.domain.date.snooze import translated_choices
-        date.snoozeChoices[:] = translated_choices()
+        # from taskcoachlib.domain.date import snooze
+        # from taskcoachlib.domain.date.snooze import translated_choices
+        date.snoozeChoices[:] = snooze.translated_choices()
         log.info("Langue : %s", os.path.basename(language), extra={"area": "i18n"})
         self._release(calendar.setfirstweekday, calendar.firstweekday())
         calendar.setfirstweekday(calendar.SUNDAY if settings.get("view", "weekstart") == "sunday"

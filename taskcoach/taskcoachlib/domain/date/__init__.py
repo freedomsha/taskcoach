@@ -40,29 +40,33 @@ from .timedelta import (
 from .timeclass import Time
 from .scheduler import Scheduler
 from .recurrence import Recurrence
-from .snooze import snoozeChoices
+from . import snooze
+from .snooze import snoozeChoices, translated_choices
 
-all = [
-    Date,
-    parseDate,
-    DateTime,
-    Now,
-    Today,
-    Yesterday,
-    Tomorrow,
-    LastDayOfCurrentMonth,
-    parseDateTime,
-    TimeDelta,
-    ONE_SECOND,
-    ONE_MINUTE,
-    ONE_HOUR,
-    TWO_HOURS,
-    ONE_DAY,
-    ONE_WEEK,
-    ONE_YEAR,
-    parseTimeDelta,
-    Time,
-    Scheduler,
-    Recurrence,
-    snoozeChoices,
-]
+#
+# All = [
+#     Date,
+#     parseDate,
+#     DateTime,
+#     Now,
+#     Today,
+#     Yesterday,
+#     Tomorrow,
+#     LastDayOfCurrentMonth,
+#     parseDateTime,
+#     TimeDelta,
+#     ONE_SECOND,
+#     ONE_MINUTE,
+#     ONE_HOUR,
+#     TWO_HOURS,
+#     ONE_DAY,
+#     ONE_WEEK,
+#     ONE_YEAR,
+#     parseTimeDelta,
+#     Time,
+#     Scheduler,
+#     Recurrence,
+#     snooze,
+#     snoozeChoices,
+#     translated_choices,
+# ]
