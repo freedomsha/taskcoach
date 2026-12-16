@@ -1111,9 +1111,14 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             priority=render.priority,
         )
         super().__init__(*args, **kwargs)
-        sortKeys = ast.literal_eval(self.settings.get(self.settingsSection(), "sortby"))
-        orderBy = sortKeys[0] if sortKeys else "budget"
-        self.orderBy(sortKeys[0] if sortKeys else "budget")
+        # sortKeys = ast.literal_eval(self.settings.get(self.settingsSection(), "sortby"))
+        raw_sortby = self.settings.get(  # Récupère le paramètre d'affichage enregistré.
+            self.settingsSection(), "sortby"  # Indique la section et le nom du paramètre.
+        )
+        # orderBy = sortKeys[0] if sortKeys else "budget"
+        choice = self._normalize_order_by(raw_sortby)  # Vérifie et normalise le critère.
+        # self.orderBy(sortKeys[0] if sortKeys else "budget")
+        self.orderBy(choice)  # Applique le critère valide.
         self._subscribe(
             self.on_order_by_changed,
             "settings.%s.sortby" % self.settingsSection(),
@@ -1169,13 +1174,21 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         ]
 
     def on_order_by_changed(self, value):
-        """Normalise le choix émis par les réglages (liste sérialisée ou nom)."""
-        if isinstance(value, str) and value.startswith(('[', '(')):
-            value = ast.literal_eval(value)
-        if isinstance(value, (tuple, list)):
-            value = value[0] if value else 'budget'
-        if value in self.renderer:
-            self.orderBy(value)
+        """Normalise le choix émis par les réglages (liste sérialisée ou nom).
+
+        Met à jour le critère d'affichage après une modification des paramètres.
+
+        Args:
+            value (str | list | tuple) : Nouveau critère sélectionné.
+        """
+        # if isinstance(value, str) and value.startswith(('[', '(')):
+        #     value = ast.literal_eval(value)
+        # if isinstance(value, (tuple, list)):
+        #     value = value[0] if value else 'budget'
+        choice = self._normalize_order_by(value)  # Normalise le nouveau critère.
+        # if value in self.renderer:
+        #     self.orderBy(value)
+        self.orderBy(choice)
 
     def orderBy(self, choice):
         if choice == self.__orderBy:
@@ -1216,6 +1229,39 @@ class SquareTaskViewer(BaseTaskTreeViewer):
             self.__transformTaskAttribute = lambda x: x
             self.__zero = 0
         self.refresh()
+
+    def _normalize_order_by(self, value):
+        """
+        Normalise le critère d'affichage enregistré dans les paramètres.
+
+        Accepte une chaîne simple ou une liste/tuple sérialisée.
+        Supprime le préfixe '-' éventuellement conservé dans un ancien réglage.
+        Vérifie que le critère correspond à un attribut pris en charge.
+
+        Args:
+            value (str | list | tuple): Critère récupéré depuis les paramètres.
+
+        Returns:
+            str: Critère d'affichage valide.
+        """
+        if isinstance(value, str):  # Vérifie si le paramètre est une chaîne.
+            try:  # Tente de décoder une éventuelle liste sérialisée.
+                value = ast.literal_eval(value)  # Convertit la représentation Python.
+            except (ValueError, SyntaxError):  # Le contenu n'est pas une expression Python valide.
+                pass  # Conserve la chaîne telle quelle.
+
+        if isinstance(value, (tuple, list)):  # Vérifie si le résultat est une collection.
+            value = value[0] if value else "budget"  # Récupère le premier choix disponible.
+
+        if isinstance(value, str):  # Vérifie que le critère est une chaîne.
+            value = value.strip()  # Supprime les espaces inutiles.
+            if value.startswith("-"):  # Détecte un ancien préfixe de tri décroissant.
+                value = value[1:]  # Conserve le nom de l'attribut sans le préfixe.
+
+        if value not in self.renderer:  # Vérifie que le critère existe dans les rendus.
+            value = "budget"  # Utilise un critère valide par défaut.
+
+        return value  # Retourne le critère normalisé.
 
     def curselection(self, forceUpdate=False):
         """Conserve le contrat de sélection de la base."""
@@ -1273,6 +1319,8 @@ class SquareTaskViewer(BaseTaskTreeViewer):
         """Affiche le sujet et la grandeur choisie."""
         text = super().getItemText(task_)
         value = self.render(getattr(task_, self.__orderBy)(recursive=False))
+        # Le problème est que self.__orderBy contient -timeSpent sauf que
+        # timeSpent n'est pas une méthode de la classe Task !
         return f'{text} ({value})' if value else text
 
     def value(self, task_, parent=None):

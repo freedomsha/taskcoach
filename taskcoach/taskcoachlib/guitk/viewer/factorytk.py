@@ -138,9 +138,9 @@ def supportedViewerClasses():
 
         # À activer après validation de leur conversion :
         notetk.Noteviewer,
-        # tasktk.TaskStatsViewer,
-        # tasktk.SquareTaskViewer,
-        # tasktk.TimelineViewer,
+        tasktk.TaskStatsViewer,
+        tasktk.SquareTaskViewer,
+        tasktk.TimelineViewer,
         # tasktk.CalendarViewer,
         # tasktk.HierarchicalCalendarViewer,
         # tasktk.TaskInterdepsViewer,

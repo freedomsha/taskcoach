@@ -164,7 +164,7 @@ class HotMap:
         self.parent = parent
         self.nodes: List[Node] = []
         self.rects: Dict[Node, Tuple[int, int, int, int]] = {}
-        self.get_tree_children: Dict[Node, 'HotMap'] = {}
+        self.get_tree_children: Dict[Node, 'HotMap'] = {}  # Stocke les HotMap des enfants.
 
     # def append(self, node: Node, rect: Tuple[int, int, int, int]):
     def append(self, node: Any, rect: Tuple[int, int, int, int]):
@@ -176,19 +176,22 @@ class HotMap:
         """
         self.nodes.append(node)
         self.rects[node] = rect
-        self.get_tree_children[node] = HotMap(node)
+        self.get_tree_children[node] = HotMap(node)  # Crée la HotMap associée au nœud.
 
     # def __getitem__(self, node: Node) -> 'HotMap':
     def __getitem__(self, node: Any) -> 'HotMap':
         """Obtient la HotMap enfant pour un nœud donné.
 
+        Retourne la HotMap associée à un nœud.
+
         Args:
             node : Le nœud pour lequel obtenir la HotMap enfant.
 
         Returns:
-            HotMap : La HotMap enfant.
+            HotMap : La HotMap enfant. Structure contenant les enfants du nœud.
         """
-        return self.children[node]
+        # return self.children[node]  # Erreur : self.children n'existe pas.
+        return self.get_tree_children[node]  # Retourne la HotMap enfant associée au nœud.
 
     def find_node_at_position(self, x: int, y: int, parent: Optional[Any] = None) -> Optional[Any]:
         """Trouve le nœud sur lequel l'utilisateur a cliqué, récursivement.

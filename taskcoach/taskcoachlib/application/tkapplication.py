@@ -281,12 +281,26 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             if not self._closed:
                 self._later(100, self._poll)
 
+    def _has_active_grab(self):
+        """
+        Vérifie si une fenêtre possède actuellement la capture des événements.
+
+        Returns:
+            bool: True si une capture existe, False dans le cas contraire.
+        """
+        try:  # Interroge Tkinter pour connaître le widget ayant la capture.
+            return self.root.grab_current() is not None  # Vérifie si un widget est retourné.
+        except (KeyError, tk.TclError):  # Gère un widget interne absent ou détruit.
+            return False  # Considère qu'aucune capture valide n'est active.
+
     def _startup_dialogs(self):
         if self.settings.getboolean("version", "notify"):
             self.check_version()
         if self.settings.getboolean("view", "developermessages"):
             self._check("messages")
-        if (self.settings.getboolean("window", "tips") and not self.root.grab_current()
+        if (self.settings.getboolean("window", "tips")
+                # and not self.root.grab_current()
+                and not self._has_active_grab()
                 and self.root.state() not in ("iconic", "withdrawn")):
             from taskcoachlib import help
             help.showTips(self.root, self.settings)
@@ -315,7 +329,8 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
 
     def _show_result(self, kind, result):
         from taskcoachlib.application import tknotifications
-        if self.root.grab_current() or self.root.state() in ("iconic", "withdrawn"):
+        # if self.root.grab_current() or self.root.state() in ("iconic", "withdrawn"):
+        if self._has_active_grab() or self.root.state() in ("iconic", "withdrawn"):
             self._events.put((self._show_result, (kind, result)))
             return
         self._checks.discard(kind)
