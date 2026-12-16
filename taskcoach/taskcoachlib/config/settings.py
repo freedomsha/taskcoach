@@ -749,7 +749,8 @@ class Settings(CachingConfigParser):
         if self.set(section, option, str(value)):
             # pub.sendMessage("settings.%s.%s" % (section, option), value=value)
             topic = f"settings.{section}.{option}"
-            pub.sendMessage(  # Attention à la signature de pub.sendMessage, elle peut varier selon la version de pypubsub utilisée.
+            pub.sendMessage(  # Attention à la signature de pub.sendMessage,
+                # elle peut varier selon la version de pypubsub utilisée.
                 # "settings.%s.%s" % (section, option),
                 # # event=f"{section}.{option}",
                 # event=topic,

@@ -67,6 +67,10 @@ class Translator(metaclass=patterns.Singleton):
         module = Load_Source(language, pyFilename)  # imp déprécié. Remplacer par importlib.machinery.SourceFileLoader
         os.remove(pyFilename)
         return module, language
+        # Le chargement d’un catalogue .po reste défectueux.
+        # _loadPoFile() supprime le fichier généré avant l’appel à exec_module()
+        # et passe le chargeur comme module.
+        # Solution : Utiliser TemporaryDirectory(), générer le .py dedans, créer le module avec spec_from_file_location() et module_from_spec(), puis appeler spec.loader.exec_module(module) avant de sortir du répertoire temporaire.
 
     # @staticmethod
     def _tmpPyFilename(self) -> str:

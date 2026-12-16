@@ -79,6 +79,13 @@ class Translator(metaclass=patterns.Singleton):
         for code in self._localeStrings(language):
             if not code.isidentifier():
                 continue
+            poFilename = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+                "i18n.in",
+                code + ".po",
+            )
+            if os.path.isfile(poFilename):
+                return self._loadPoFile(poFilename)
             try:
                 module = import_module("." + code, __package__)
                 break

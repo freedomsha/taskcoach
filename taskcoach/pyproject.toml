@@ -15,7 +15,7 @@ dependencies = [
     "tkinterdnd2",
     "tkcalendar",
     "tkfontchooser",
-    "wxPython",
+    # "wxPython",  # A retirer quand version tkinter stable
     "Twisted",
     "setuptools",
     "future",
@@ -35,7 +35,7 @@ dependencies = [
     "SecretStorage",
     "python-dateutil",
     "pyparsing",
-    "wxhelper",
+    # "wxhelper",  # A retirer des que version tkinter stable
     "lxml",
     "watchdog",
     "fasteners"
