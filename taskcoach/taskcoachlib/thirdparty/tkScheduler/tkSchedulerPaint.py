@@ -225,6 +225,10 @@ class tkSchedulerPaint(object):
     def _doEndClickControl(self, point):
         """Gère la fin du clic (relâchement souris)."""
         preview_id = self._dragging_preview_id
+        if preview_id is not None:
+            self.canvas.delete(preview_id)
+            self._dragging_preview_id = None
+
         if self._scheduleDraggingState == STATE_CLICKED:
             self._processEvt("<<ScheduleActivated>>", point)
 
@@ -260,9 +264,9 @@ class tkSchedulerPaint(object):
             #     self._dragging_preview_id = None
             self.Refresh()
 
-        if preview_id is not None:
-            self.canvas.delete(preview_id)
-            self._dragging_preview_id = None
+        # if preview_id is not None:
+        #     self.canvas.delete(preview_id)
+        #     self._dragging_preview_id = None
         self._scheduleDraggingState = STATE_NONE
         self._scheduleDragged = None
         self._scheduleDraggingOrigin = None
@@ -1278,19 +1282,34 @@ class tkSchedulerPaint(object):
         return results
 
     def _findSchedule(self, point):
-        """Trouve le planning ou la date aux coordonnées données."""
-        px, py = point
-        for schedule, pMin, pMax in self._schedulesCoords:
-            minX, minY = pMin
-            maxX, maxY = pMax
-            if minX <= px <= maxX and minY <= py <= maxY:
-                return pMin, pMax, schedule.clientdata
+        """Trouve le planning ou la date aux coordonnées données.
 
-        for dt, pMin, pMax in self._datetimeCoords:
-            minX, minY = pMin
-            maxX, maxY = pMax
-            if minX <= px <= maxX and minY <= py <= maxY:
-                return pMin, pMax, dt
+        Recherche un planning ou une date à partir d'un point du Canvas.
+
+        Retourne :
+            - (pMin, pMax, schedule) si un planning occupe le point ;
+            - (pMin, pMax, date) si le point se trouve dans une case horaire ;
+            - None si le point ne correspond à aucune zone connue.
+        """
+        if point is None:
+            return None
+        px, py = point
+        # Chercher d'abord un événement. On renvoie le wrapper Schedule,
+        # pas schedule.clientdata, car calendarwidgettk attend TaskSchedule.
+        for schedule, p_min, p_max in self._schedulesCoords:
+            min_x, min_y = p_min
+            max_x, max_y = p_max
+            if min_x <= px <= max_x and min_y <= py <= max_y:
+                # return pMin, pMax, schedule.clientdata  # TaskSchedule.clientdata contient la tâche TaskCoach.
+                return p_min, p_max, schedule
+
+        # Sinon, chercher la date associée à la case horaire.
+        for dt, p_min, p_max in self._datetimeCoords:
+            min_x, min_y = p_min
+            max_x, max_y = p_max
+
+            if min_x <= px <= max_x and min_y <= py <= max_y:
+                return p_min, p_max, dt
         return None
 
     def _processEvt(self, event_name, point=None):
@@ -1298,21 +1317,47 @@ class tkSchedulerPaint(object):
 
         Les coordonnées du clic sont conservées dans l'instance afin que
         le gestionnaire applicatif puisse les récupérer.
+
+        Prépare les données du clic sur le Canvas puis génère l'événement
+        virtuel attendu par calendarwidgettk.py.
+
+        Un événement planifié renseigne canvas.schedule_object.
+        Une case horaire libre renseigne canvas.date_object.
         """
         self._last_event_point = point
+
+        # Éviter qu'un clic en dehors des zones connues réutilise les données
+        # du clic précédent.
+        self.canvas.schedule_object = None
+        self.canvas.date_object = None
+
         found = self._findSchedule(point)
-        if not found: return
+        # if not found:
+        #     return
+        if found is not None:
+            _, _, schedule_or_date = found
 
-        _, _, schedule_or_date = found
+            # Pour passer des données complexes, on peut attacher des attributs à l'objet canevas
+            if isinstance(schedule_or_date, tkSchedule):
+                self.canvas.schedule_object = schedule_or_date
+                self.canvas.date_object = None
+            else:
+                self.canvas.schedule_object = None
+                self.canvas.date_object = schedule_or_date
 
-        # Pour passer des données complexes, on peut attacher des attributs à l'objet canevas
-        if isinstance(schedule_or_date, tkSchedule):
-            self.canvas.schedule_object = schedule_or_date
-            self.canvas.date_object = None
-        else:
-            self.canvas.schedule_object = None
-            self.canvas.date_object = schedule_or_date
+        elif point is not None:
+            # Si le point n'est pas couvert par les rectangles horaires
+            # calculés, tenter une conversion directe depuis les coordonnées.
+            try:
+                _, date_time = self._computeCoords(point, 0, 0)
+            except (ValueError, ZeroDivisionError):
+                date_time = None
 
+            self.canvas.date_object = date_time
+
+        # Générer l'événement même si aucun élément n'est trouvé.
+        # Pour une zone vide, date_object pourra être None si la conversion
+        # des coordonnées a échoué.
         # self.canvas.event_generate(event_name)
         self.canvas.event_generate(event_name, when="tail")
 
