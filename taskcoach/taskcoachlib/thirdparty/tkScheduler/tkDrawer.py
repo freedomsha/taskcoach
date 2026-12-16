@@ -24,6 +24,8 @@
 # Vous aurez peut-être besoin d'ajuster GetTextExtent()
 # pour une meilleure précision selon votre police de caractères.
 import logging
+import tkinter as tk
+from tkinter import font as tkfont
 from .tkSchedulerConstants import (DAY_BACKGROUND_BRUSH,
                                    DAY_SIZE_MIN,
                                    FOREGROUND_PEN,
@@ -56,6 +58,8 @@ class tkDrawer(object):
         """
         Retourne la largeur et la hauteur approximatives du texte.
 
+        Retourne la taille réelle du texte avec la police Tkinter utilisée.
+
         Args:
             text (str): Le texte à mesurer
             font: La police à utiliser (optionnel)
@@ -67,9 +71,51 @@ class tkDrawer(object):
             return 0, 0
 
         # Estimation approximative : 6 pixels par caractère, 12 pixels de hauteur
-        width = len(text) * 6
-        height = 12
-        return width, height
+        # Cette approximation ne tient pas compte de la police,
+        # de la taille de caractères ni des accents.
+        # width = len(text) * 6
+        # height = 12
+        # Cependant, une correction naïve avec tkinter.font.Font()
+        # peut échouer si aucun interpréteur Tk n’est initialisé. Il faut donc :
+        #
+        # utiliser la police du Canvas si elle est connue ;
+        # utiliser tkinter.font.Font avec le master du Canvas ;
+        # prévoir un repli raisonnable.
+        if font is None:
+            # font = tkfont.Font(font=self.canvas.cget("font"))
+            font = self.canvas.cget("font")
+
+        # width = font.measure(text)
+        # height = font.metrics("linespace")
+
+        try:
+            if isinstance(font, tkfont.Font):
+                tk_font = font
+            elif isinstance(font, str):
+                tk_font = tkfont.nametofont(font)
+            else:
+                tk_font = tkfont.Font(
+                    master=self.canvas,
+                    **font,
+                )
+
+            width = tk_font.measure(text)
+            metrics = tk_font.metrics()
+            height = metrics["linespace"]
+
+            return width, height
+
+        except (tk.TclError, TypeError, KeyError):
+            log.exception(
+                "Impossible de mesurer le texte avec la police Tkinter"
+            )
+            return len(text) * 6, 12
+
+        # return width, height
+        # Il faudra vérifier les valeurs réellement transmises au paramètre font
+        # par les appelants de GetTextExtent().
+        # Si les appelants envoient toujours None,
+        # la police configurée sur le Canvas sera utilisée.
 
     def DrawText(self, text, x, y, fill="black", font=None):
         """

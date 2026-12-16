@@ -39,6 +39,7 @@ log = logging.getLogger(__name__)
 
 # --- Informations générales ---
 SCHEDULER_VERSION = "1.3"  # Version du module Scheduler
+_SYSTEM_BACKGROUND_COLOR = None
 
 # --- Types de planification ---
 SCHEDULER_DAILY = 1       # Vue quotidienne
@@ -55,20 +56,49 @@ SCHEDULER_WEEKSTART_MONDAY = 1  # La semaine commence le lundi
 SCHEDULER_WEEKSTART_SUNDAY = 0  # La semaine commence le dimanche
 
 
-def _get_system_background_color() -> str:
+# def _get_system_background_color() -> str:
+def _get_system_background_color(master=None) -> str:
     """
     Retourne la couleur de fond système de Tkinter.
+
+    Args:
+        master: Widget Tkinter existant servant de référence.
 
     Returns:
         str: Couleur hexadécimale représentant la couleur de fond du système.
     """
-    # Création d'une fenêtre temporaire Tk pour récupérer la couleur système
-    # root = tk.Tk()
-    Top_bg = tk.Toplevel()
-    Top_bg.withdraw()  # Cache la fenêtre
-    color = Top_bg.cget("bg")  # Récupère la couleur de fond système
-    Top_bg.destroy()  # Détruit la fenêtre temporaire
-    return color
+    # # Création d'une fenêtre temporaire Tk pour récupérer la couleur système
+    # # root = tk.Tk()
+    # Top_bg = tk.Toplevel()
+    # Top_bg.withdraw()  # Cache la fenêtre
+    # color = Top_bg.cget("bg")  # Récupère la couleur de fond système
+    # Top_bg.destroy()  # Détruit la fenêtre temporaire
+    # return color
+    global _SYSTEM_BACKGROUND_COLOR
+
+    if _SYSTEM_BACKGROUND_COLOR is not None:
+        return _SYSTEM_BACKGROUND_COLOR
+
+    if master is not None:
+        _SYSTEM_BACKGROUND_COLOR = master.cget("bg")
+        return _SYSTEM_BACKGROUND_COLOR
+
+    root = tk._default_root
+    if root is None:
+        return "#ffffff"
+
+    _SYSTEM_BACKGROUND_COLOR = root.cget("bg")
+    return _SYSTEM_BACKGROUND_COLOR
+    # Cette version :
+    #
+    # évite la création de fenêtres temporaires ;
+    # réutilise la fenêtre racine existante ;
+    # fournit une valeur de repli si Tkinter n’est pas encore initialisé ;
+    # ne modifie pas la version wxPython.
+    #
+    # Une meilleure architecture serait de passer explicitement le widget parent
+    # jusqu’aux fonctions de calcul de couleurs, mais ce changement nécessite
+    # de vérifier tous les appelants de _get_system_background_color().
 
 
 def _adjust_color_brightness(color: str, delta: int = -15) -> str:

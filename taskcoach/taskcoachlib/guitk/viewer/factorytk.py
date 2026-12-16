@@ -141,9 +141,9 @@ def supportedViewerClasses():
         tasktk.TaskStatsViewer,
         tasktk.SquareTaskViewer,
         tasktk.TimelineViewer,
-        # tasktk.CalendarViewer,
+        tasktk.CalendarViewer,
         # tasktk.HierarchicalCalendarViewer,
-        # tasktk.TaskInterdepsViewer,
+        tasktk.TaskInterdepsViewer,
     )
 
 

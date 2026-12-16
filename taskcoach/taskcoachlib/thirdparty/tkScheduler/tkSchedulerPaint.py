@@ -82,7 +82,7 @@ import calendar
 from datetime import datetime, timedelta
 
 from .tkSchedule import tkSchedule
-from .tkDrawer import tkBaseDrawer
+from .tkDrawer import tkBaseDrawer, tkDrawer
 from .tkSchedulerConstants import (
     SCHEDULER_VERTICAL,
     SCHEDULER_HORIZONTAL,
@@ -158,6 +158,7 @@ class tkSchedulerPaint(object):
         self._scheduleDragged = None
         self._scheduleDraggingOrigin = None
         self._scheduleDraggingPrevious = None
+        self._dragging_preview_id = None
         self._scheduleDraggingStick = False
 
         self._highlightColor = "#ADD8E6"  # Bleu clair
@@ -212,9 +213,9 @@ class tkSchedulerPaint(object):
             if not found:
                 return
 
-            pMin, pMax, sch = found
-            if isinstance(sch, tkSchedule):
-                self._scheduleDragged = pMin, pMax, sch
+            pMin, pMax, schedule = found
+            if isinstance(schedule, tkSchedule):
+                self._scheduleDragged = pMin, pMax, schedule
                 self._scheduleDraggingState = STATE_CLICKED
                 self._scheduleDraggingOrigin = self._computeCoords(point, 0, 0)
                 self._scheduleDraggingStick = shiftDown
@@ -223,16 +224,20 @@ class tkSchedulerPaint(object):
 
     def _doEndClickControl(self, point):
         """Gère la fin du clic (relâchement souris)."""
+        preview_id = self._dragging_preview_id
         if self._scheduleDraggingState == STATE_CLICKED:
             self._processEvt("<<ScheduleActivated>>", point)
 
         elif self._scheduleDraggingState == STATE_DRAGGING:
-            _, dateTime = self._computeCoords(point, 0, 0)
-            sched = self._scheduleDragged[2]
+            _, date_time = self._computeCoords(point, 0, 0)
+            schedule = self._scheduleDragged[2]
             # self._drawDragging(None, self._computeAllCoords) # Le redessin est géré par Refresh
             origin_dt = self._scheduleDraggingOrigin[1]
-            offset = dateTime - origin_dt
-            sched.Offset(offset)
+            offset = date_time - origin_dt
+            schedule.Offset(offset)
+            # if preview_id is not None:
+            #     self.canvas.delete(preview_id)
+            #     self._dragging_preview_id = None
             self.Refresh()
 
         elif self._scheduleDraggingState in [STATE_DRAGGING_RESIZE_START, STATE_DRAGGING_RESIZE_END]:
@@ -242,19 +247,44 @@ class tkSchedulerPaint(object):
             }[self._scheduleDraggingState]
             _, _, dateTime = coords_func(point)
 
-            sched = self._scheduleDragged[2]
+            schedule = self._scheduleDragged[2]
             if self._scheduleDraggingState == STATE_DRAGGING_RESIZE_START:
-                sched.SetStart(dateTime)
+                schedule.SetStart(dateTime)
+                # schedule.
             else:
-                sched.SetEnd(dateTime)
+                schedule.SetEnd(dateTime)
 
             self.canvas.config(cursor="")
+            # if preview_id is not None:
+            #     self.canvas.delete(preview_id)
+            #     self._dragging_preview_id = None
             self.Refresh()
 
+        if preview_id is not None:
+            self.canvas.delete(preview_id)
+            self._dragging_preview_id = None
         self._scheduleDraggingState = STATE_NONE
         self._scheduleDragged = None
         self._scheduleDraggingOrigin = None
         self._scheduleDraggingPrevious = None
+
+    def _doRightClickControl(self, point):
+        """
+        Traite un clic droit sur le planificateur.
+
+        L'événement virtuel est généré sur le Canvas afin que la classe
+        intégratrice puisse le recevoir avec bind().
+        """
+        self._processEvt("<<ScheduleRightClick>>", point)
+
+    def _doDClickControl(self, point):
+        """
+        Traite un double clic sur le planificateur.
+
+        L'événement virtuel est généré sur le Canvas afin de conserver
+        l'équivalent du comportement wxPython.
+        """
+        self._processEvt("<<ScheduleDClick>>", point)
 
     def _doMove(self, point):
         """Gère le déplacement de la souris."""
@@ -266,35 +296,86 @@ class tkSchedulerPaint(object):
 
             for sched, pointMin, pointMax in self._schedulesCoords:
                 px, py = point
-                minX, minY = pointMin
-                maxX, maxY = pointMax
+                # minX, minY = pointMin
+                min_x, min_y = pointMin
+                # maxX, maxY = pointMax
+                max_x, max_y = pointMax
 
-                if minX < px < maxX:
-                    if abs(py - minY) < 4:
+                # if minX < px < maxX:
+
+                if self._style == SCHEDULER_VERTICAL:
+                    if not min_x < px < max_x:
+                        continue
+                    if abs(py - min_y) < 4:
                         self._scheduleDraggingState = STATE_HOVER_RESIZE_START
                         self.canvas.config(cursor="sb_v_double_arrow")
                         self._scheduleDragged = (pointMin, pointMax, sched.clientdata)
                         return
-                    if abs(py - maxY) < 4:
+                    if abs(py - max_y) < 4:
                         self._scheduleDraggingState = STATE_HOVER_RESIZE_END
                         self.canvas.config(cursor="sb_v_double_arrow")
                         self._scheduleDragged = (pointMin, pointMax, sched.clientdata)
                         return
+                else:
+                    if not min_y < py < max_y:
+                        continue
 
-        elif self._scheduleDraggingState in [STATE_DRAGGING_RESIZE_START, STATE_DRAGGING_RESIZE_END]:
-            # Le redessin se fera dans un appel à Refresh pour éviter le scintillement
-            pass
+                    if abs(px - min_x) < 4:
+                        self._scheduleDraggingState = STATE_HOVER_RESIZE_START
+                        self.canvas.configure(cursor="sb_h_double_arrow")
+                        self._scheduleDragged = (
+                            pointMin,
+                            pointMax,
+                            sched.clientdata,
+                        )
+                        return
 
+                    if abs(px - max_x) < 4:
+                        self._scheduleDraggingState = STATE_HOVER_RESIZE_END
+                        self.canvas.configure(cursor="sb_h_double_arrow")
+                        self._scheduleDragged = (
+                            pointMin,
+                            pointMax,
+                            sched.clientdata,
+                        )
+                        return
+
+        # elif self._scheduleDraggingState in [STATE_DRAGGING_RESIZE_START, STATE_DRAGGING_RESIZE_END]:
+        #     # Le redessin se fera dans un appel à Refresh pour éviter le scintillement
+        #     pass
+        elif self._scheduleDraggingState in (
+            STATE_DRAGGING_RESIZE_START,
+            STATE_DRAGGING_RESIZE_END,
+        ):
+            coords_func = {
+                STATE_DRAGGING_RESIZE_START: self._computeStartCoords,
+                STATE_DRAGGING_RESIZE_END: self._computeEndCoords,
+            }[self._scheduleDraggingState]
+
+            self._drawDragging(point, coords_func)
+
+        # elif self._scheduleDraggingState == STATE_CLICKED:
+        #     origin_x, origin_y = self._scheduleDraggingOrigin[0]
+        #     point_x, point_y = point
+        #     # Démarre le glisser-déposer si la souris a bougé suffisamment
+        #     if abs(origin_x - point_x) >= 4 or abs(origin_y - point_y) >= 4:
+        #         self._scheduleDraggingState = STATE_DRAGGING
         elif self._scheduleDraggingState == STATE_CLICKED:
             origin_x, origin_y = self._scheduleDraggingOrigin[0]
             point_x, point_y = point
-            # Démarre le glisser-déposer si la souris a bougé suffisamment
-            if abs(origin_x - point_x) >= 4 or abs(origin_y - point_y) >= 4:
-                self._scheduleDraggingState = STATE_DRAGGING
 
+            if (
+                abs(origin_x - point_x) >= 4
+                or abs(origin_y - point_y) >= 4
+            ):
+                self._scheduleDraggingState = STATE_DRAGGING
+                self._drawDragging(point, self._computeAllCoords)
+
+        # elif self._scheduleDraggingState == STATE_DRAGGING:
+        #     # Idem, on attend le relâchement pour rafraîchir
+        #     pass
         elif self._scheduleDraggingState == STATE_DRAGGING:
-            # Idem, on attend le relâchement pour rafraîchir
-            pass
+            self._drawDragging(point, self._computeAllCoords)
 
     def _computeCoords(self, point, dx, dy):
         """
@@ -336,8 +417,249 @@ class tkSchedulerPaint(object):
 
     # Manque _computeAllCoords, _computeStartCoords et _computeEndCoords
     # et _drawDraggind
+    def _computeAllCoords(self, point):
+        """
+        Calcule les nouvelles coordonnées pour un planning lors d'un déplacement complet.
+
+        Calcule le rectangle d'un événement pendant un déplacement complet.
+
+        Le déplacement conserve les dimensions initiales de l'événement.
+        Le temps retourné correspond au nouveau début calculé à partir
+        de la position de la souris.
+
+        Args:
+            point: Position de la souris
+
+        Returns:
+            Tuple (r_min, r_max, start_time)
+        """
+
+        p_min, p_max, schedule = self._scheduleDragged
+
+        origin_point = self._scheduleDraggingOrigin[0]
+        # dx = point.x - self._scheduleDraggingOrigin[0].x
+        dx = point[0] - origin_point[0]
+        # dy = point.y - self._scheduleDraggingOrigin[0].y
+        dy = point[1] - origin_point[1]
+
+        r_min, start_time = self._computeCoords(p_min, dx, dy)
+        # rMax = wx.Point(rMin.x + pMax.x - pMin.x, rMin.y + pMax.y - pMin.y)
+        r_max = (r_min[0] + p_max[0] - p_min[0], r_min[1] + p_max[1] - p_min[1])
+
+        return r_min, r_max, start_time
+
+    def _computeStartCoords(self, point):
+        """
+        Calcule les coordonnées lors du redimensionnement du début d'un planning (gauche/haut).
+        Args:
+            point: Position de la souris
+        Returns:
+            Tuple (r_min, r_max, theTime)
+        """
+        log.debug(
+            f"tkSchedulerPaint._computeStartCoords : Lancé par self={self} avec point({point.x}, {point.y})."
+        )
+        p_min, p_max, schedule = self._scheduleDragged
+
+        origin_point = self._scheduleDraggingOrigin[0]
+        # dx = point.x - self._scheduleDraggingOrigin[0].x
+        dx = point[0] - origin_point[0]
+        # dy = point.y - self._scheduleDraggingOrigin[0].y
+        dy = point[1] - origin_point[1]
+
+        if self._style == SCHEDULER_VERTICAL:
+            # x = self._scheduleDraggingOrigin[0].x
+            # y = pMin.y
+            reference_point = (origin_point[0], p_min[1])
+        else:
+            # x = pMin.x
+            # y = self._scheduleDraggingOrigin[0].y
+            reference_point = (p_min[0], origin_point[1])
+
+        # # rMin, theTime = self._computeCoords(wx.Point(x, y), dx, dy)
+        # rMin, theTime = self._computeCoords((x, y), dx, dy)
+        r_min, start_time = self._computeCoords(
+            reference_point, dx, dy)
+        # rMax = pMax
+        r_max = p_max
+
+        if self._style == SCHEDULER_VERTICAL:
+            # rMin.x = pMin.x
+            r_min = (p_min[0], r_min[1])
+        else:
+            # rMin.y = pMin.y
+            r_min = (r_min[0], p_min[1])
+
+        log.debug(
+            f"tkSchedulerPaint._computeStartCoords : Retourne r_min={r_min}, r_max={r_max}, start_time={start_time}."
+        )
+        # return rMin, r_max, theTime
+        return r_min, r_max, start_time
+
+    def _computeEndCoords(self, point):
+        """
+        Calcule les coordonnées lors du redimensionnement de la fin d'un planning (droite/bas).
+        Args:
+            point: Position de la souris
+        Returns:
+            Tuple (r_min, r_max, end_time)
+        """
+        log.debug(
+            f"tkSchedulerPaint._computeEndCoords : Lancé par self={self} avec point({point[0]}, {point[1]})."
+        )
+        # pMin, pMax, sch = self._scheduleDragged
+        p_min, p_max, schedule = self._scheduleDragged
+
+        origin_point = self._scheduleDraggingOrigin[0]
+        # dx = point.x - self._scheduleDraggingOrigin[0].x
+        dx = point[0] - origin_point[0]
+        # dy = point.y - self._scheduleDraggingOrigin[0].y
+        dy = point[1] - origin_point[1]
+
+        # rMin = pMin
+        r_min = p_min
+        # rMax, theTime = self._computeCoords(pMax, dx, dy)
+        r_max, end_time = self._computeCoords(p_max, dx, dy)
+
+        if self._style == SCHEDULER_VERTICAL:
+            r_max = (p_max[0], r_max[1])
+        else:
+            r_max = (r_max[0], p_max[1])
+        # TODO : Vérifier le type et la logique de _lstDisplayedHours
+        #  avant d'utiliser les lignes suivantes.
+        #  Il doit certainement s'agir de _last_event_point.
+        # firstTime = self._lstDisplayedHours[0]
+        # lastTime = self._lstDisplayedHours[-1]
+        #
+        # if (
+        #     # theTime.GetHour() == firstTime.GetHour()
+        #     end_time.hour() == firstTime.hour()
+        #     # and theTime.GetMinute() == firstTime.GetMinute()
+        #     and end_time.minute() == firstTime.minute()
+        # ):
+        #     # theTime.SubtractTS(wx.TimeSpan.Days(1))
+        #     # theTime -= wx.TimeSpan.Days(1)
+        #     end_time -= timedelta(days=1)
+        #     # # theTime.SetHour(lastTime.GetHour() + 1)
+        #     # theTime = theTime.replace(hour=lastTime.GetHour() + 1)
+        #     end_time = end_time.replace(hour=lastTime.hour() + 1)
+        #     # Sinon essayer ceci :
+        #     # theTime.hour(lastTime.hours()+ 1)
+        #     # theTime.SetMinute(0)
+        #     end_time = end_time.replace(minute=0)
+
+        log.debug(
+            f"tkSchedulerPaint._computeEndCoords : Retourne rMin={r_min}, rMax={r_max}, theTime={end_time}."
+        )
+        # return rMin, rMax, theTime
+        return r_min, r_max, end_time
 
     # --- Méthodes de dessin (logique de haut niveau) ---
+    # La version wxPython appelle _drawDragging() pendant le déplacement,
+    # puis redessine l’ancien rectangle lorsqu’il est abandonné.
+    # Avec Tkinter, il ne faut pas dessiner directement avec un contexte
+    # temporaire comme en wxPython. La solution la plus simple et fiable consiste à :
+    #
+    #    stocker un identifiant de rectangle temporaire ;
+    #    le supprimer avant chaque nouvelle prévisualisation ;
+    #    le recréer à la nouvelle position ;
+    #    le supprimer après le relâchement ;
+    #    effectuer ensuite un rafraîchissement complet.
+    def _drawDragging(self, point, coords):
+        """
+        Dessine le planning pendant une opération de déplacement ou de redimensionnement.
+
+        Dessine la prévisualisation d'un déplacement ou d'un redimensionnement.
+
+        Le rectangle temporaire est affiché directement sur le Canvas.
+        Il est supprimé au prochain déplacement ou à la fin de l'opération.
+
+        Args:
+            point: Position courante de la souris.
+            coords: Fonction de calcul des coordonnées à utiliser.
+        """
+        # Remarque
+        #
+        # Pendant que wx.ClientDC peut également être utilisé
+        # pour dessiner sur la zone client d’une fenêtre
+        # à partir de l’extérieur d’un gestionnaire EVT_PAINT()
+        # dans certains ports, cela ne fonctionne pas sur toutes les plates-formes
+        # (ni wxOSX ni wxGTK avec GTK 3 Wayland backend ne le supportent,
+        # donc dessiner en utilisant wx.ClientDC n’a tout simplement aucun effet là-bas)
+        # et la seule façon portable de dessiner est via wx.PaintDC.
+        # Pour redessiner une petite partie de la fenêtre,
+        # utilisez wx.Window.RefreshRect pour invalider uniquement cette partie
+        # et vérifier wx.Window.GetUpdateRegion dans le gestionnaire d’événements
+        # paint pour redessiner cette partie uniquement.
+        log.info(
+            "tkSchedulerPaint._drawDragging : Dessine le planning pendant une opération de déplacement ou de redimensionnement."
+        )
+        # if self._scheduleDraggingPrevious is not None:
+        #     x, y = (
+        #         self.GetViewStart()
+        #     )  # Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+        #     mx, my = (
+        #         self.GetScrollPixelsPerUnit()
+        #     )  # Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+        #     x *= mx
+        #     y *= my
+        #     rMin, rMax, _ = coords(self._scheduleDraggingPrevious)
+        #     self.RefreshRect(  # De Window !
+        #         # wx.Rect(
+        #         tkDrawer.DrawRectangle(
+        #             rMin.x - x, rMin.y - y, rMax.x - rMin.x, rMax.y - rMin.y
+        #         )
+        #     )
+        #     try:
+        #         wx.Yield()
+        #     except:
+        #         pass
+        if self._dragging_preview_id is not None:
+            self.canvas.delete(self._dragging_preview_id)
+            self._dragging_preview_id = None
+
+        if point is None:
+            return
+
+        # self._scheduleDraggingPrevious = point
+        #
+        # if point is not None:
+        #     rMin, rMax, _ = coords(point)
+        r_min, r_max, _ = coords(point)
+
+            # TODO : A VERIFIER !
+            # dc = wx.ClientDC(self)
+            # # dc = wx.PaintDC(self)  # A la place ?
+            # self.PrepareDC(
+            #     dc
+            # )  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+            # # self.DoPrepareDC(dc)  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+            # dc.SetBrush(wx.Brush(self._scheduleDragged[2].GetColor()))
+            # dc.SetPen(wx.BLACK_PEN)
+            # dc.DrawRoundedRectangle(
+            #     rMin.x, rMin.y, rMax.x - rMin.x, rMax.y - rMin.y, 5
+            # )
+        schedule = self._scheduleDragged[2]
+
+        color = getattr(schedule, "color", None)
+        if not color:
+            color = getattr(schedule, "_color", "#ADD8E6")
+
+        # Ne serait-il pas mieux d'utiliser tkDrawer.DrawRectangle ?
+        self._dragging_preview_id = self.canvas.create_rectangle(
+            r_min[0],
+            r_min[1],
+            r_max[0],
+            r_max[1],
+            fill=color,
+            outline="black",
+            width=1,
+            dash=(4, 2),
+            tags=("scheduler-dragging-preview",),
+        )
+        log.info(
+            "wxSchedulerPaint._drawDragging : A fini de redessiner le planning après le déplacement."
+        )
 
     def DoPaint(self, drawer, x, y, width, height):
         """
@@ -879,8 +1201,27 @@ class tkSchedulerPaint(object):
 
     def Refresh(self):  # Remplace RefreshSchedule
         """Rafraîchit le canevas en redessinant tout."""
-        log.info("tkSchedulerPaint.Refresh: Redessin du canevas.")
+        log.info("tkSchedulerPaint.Refresh: Redessine le canevas.")
         self.DrawBuffer()
+        # DrawBuffer() supprime tous les objets du Canvas puis redessine la vue complète.
+        # Ce fonctionnement est correct pour stabiliser d’abord la conversion,
+        # mais il ne constitue pas une équivalence complète de RefreshSchedule() de wxPython.
+        #
+        # Recommandation immédiate
+        # Ne pas introduire tout de suite un rafraîchissement partiel.
+        # Il faut d’abord stabiliser :
+        #    le déplacement ;
+        #    le redimensionnement ;
+        #    le calcul des coordonnées ;
+        #    la synchronisation avec tkSchedule.
+        #
+        # Ensuite, il sera possible d’ajouter des tags Canvas par événement :
+        # tags=(f"schedule:{id(schedule)}",)
+        # et de ne redessiner que les objets concernés.
+        # Une première optimisation raisonnable serait simplement
+        # d’éviter les appels multiples à Refresh() pendant un mouvement.
+        # La prévisualisation temporaire proposée ci-dessus réduit déjà ce coût,
+        # car le canevas complet n’est redessiné qu’au relâchement.
 
     def DrawBuffer(self):
         """Prépare et dessine le contenu dans le canevas."""
@@ -952,8 +1293,13 @@ class tkSchedulerPaint(object):
                 return pMin, pMax, dt
         return None
 
-    def _processEvt(self, event_name, point):
-        """Génère un événement virtuel Tkinter."""
+    def _processEvt(self, event_name, point=None):
+        """Génère un événement virtuel Tkinter.
+
+        Les coordonnées du clic sont conservées dans l'instance afin que
+        le gestionnaire applicatif puisse les récupérer.
+        """
+        self._last_event_point = point
         found = self._findSchedule(point)
         if not found: return
 
@@ -967,7 +1313,8 @@ class tkSchedulerPaint(object):
             self.canvas.schedule_object = None
             self.canvas.date_object = schedule_or_date
 
-        self.canvas.event_generate(event_name)
+        # self.canvas.event_generate(event_name)
+        self.canvas.event_generate(event_name, when="tail")
 
     # # --- Méthodes à implémenter pour les autres vues ---
     # def _paintWeekly(self, drawer, day, x, y, width, height):
