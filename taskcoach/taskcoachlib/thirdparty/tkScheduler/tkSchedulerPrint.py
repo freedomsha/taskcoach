@@ -42,6 +42,7 @@ class tkSchedulerPrint(tkSchedulerCore):
         """
         # Initialise la logique du planificateur de base avec le canevas fourni
         super().__init__(canvas)
+        self._paginationEnabled = True
 
     def Draw(self, page=None):
         """
@@ -51,19 +52,27 @@ class tkSchedulerPrint(tkSchedulerCore):
             page (int, optional): Le numéro de la page à dessiner.
                                   Si None, dessine la page courante.
 
-        Note : La pagination avancée (dessiner différentes parties du planning
-        sur différentes pages) devra être gérée en ajustant les données
-        (dates, etc.) avant d'appeler cette méthode.
+        Un appel sans numéro calcule les pages; un appel avec numéro dessine
+        uniquement les plannings affectés à cette page.
         """
-        if page is not None:
-            # La logique de pagination (savoir QUOI dessiner sur chaque page)
-            # doit être gérée à un niveau supérieur.
-            # Par exemple, en changeant la date ou la vue (SetDate, SetViewType)
-            # avant d'appeler Draw pour une page spécifique.
+        if page is None:
+            self.pageNumber = None
+            self.pageCount = 1
+            self._schedulesPages.clear()
+            self._printCurrentPageHeight = None
+        else:
+            if page < 1:
+                raise ValueError("Le numéro de page doit être positif.")
+            if page > self.pageCount:
+                raise ValueError("Le numéro de page dépasse le nombre de pages.")
             self.pageNumber = page
 
         # Appelle la méthode de dessin héritée de tkSchedulerPaint
         self.DrawBuffer()
+
+    def GetPageCount(self):
+        """Retourne le nombre de pages calculé lors du dernier rendu complet."""
+        return self.pageCount
 
     def GetSize(self):
         """

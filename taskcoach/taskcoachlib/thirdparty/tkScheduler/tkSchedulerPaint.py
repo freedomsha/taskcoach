@@ -1211,7 +1211,10 @@ class tkSchedulerPaint(object):
             )
 
         if self._style == SCHEDULER_VERTICAL:
-            if blocks:
+            if blocks and (
+                not getattr(self, "_paginationEnabled", False)
+                or self.pageNumber in (None, 1)
+            ):
                 day_width = width / len(blocks)
                 for idx, block in enumerate(blocks):
                     for schedule in block:
@@ -1222,9 +1225,21 @@ class tkSchedulerPaint(object):
                         self._schedulesCoords.append(
                             (schedule, (xx, yy), (xx + w, yy + h))
                         )
+                        if getattr(self, "_paginationEnabled", False):
+                            original = schedule.clientdata or schedule
+                            self._schedulesPages[id(original)] = 1
         else:
             offset_y = 0
             for block in blocks:
+                if (
+                    getattr(self, "_paginationEnabled", False)
+                    and self.pageNumber is not None
+                    and self._schedulesPages.get(
+                        id(block[0].clientdata or block[0])
+                    ) != self.pageNumber
+                ):
+                    continue
+
                 block_height = 0
                 for schedule in block:
                     xx, yy, w, h = drawer.DrawScheduleHorizontal(
@@ -1241,6 +1256,32 @@ class tkSchedulerPaint(object):
                         (schedule, (xx, yy), (xx + w, yy + h))
                     )
                     block_height = max(block_height, h)
+
+                if getattr(self, "_paginationEnabled", False):
+                    current_height = self._printCurrentPageHeight
+                    if current_height is None:
+                        current_height = y
+                    page_height = self.canvas.winfo_height()
+                    if page_height <= 1:
+                        page_height = self.canvas.winfo_reqheight()
+                    page_height = max(y + 1, page_height - 20)
+                    if (
+                        self.pageNumber is None
+                        and current_height > y
+                        and current_height + block_height > page_height
+                    ):
+                        self.pageCount += 1
+                        current_height = y
+
+                    page_number = (
+                        self.pageCount if self.pageNumber is None else self.pageNumber
+                    )
+                    if self.pageNumber is None:
+                        for schedule in block:
+                            original = schedule.clientdata or schedule
+                            self._schedulesPages[id(original)] = page_number
+                        self._printCurrentPageHeight = current_height + block_height
+
                 offset_y += block_height
 
         # Enregistrer les coordonnées pour la détection de clics

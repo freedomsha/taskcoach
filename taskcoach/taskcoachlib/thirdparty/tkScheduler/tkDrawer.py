@@ -257,7 +257,8 @@ class tkDrawer(object):
             int(y + offsetY),
             int(w - 2 * SCHEDULE_INSIDE_MARGIN),
             None if h is None else int(h - offsetY - SCHEDULE_INSIDE_MARGIN),
-            fill=schedule.foreground
+            fill=schedule.foreground,
+            draw=h is not None,
         )
 
         if h is not None:
@@ -377,7 +378,7 @@ class tkDrawer(object):
 
     ScheduleSize = staticmethod(ScheduleSize)
 
-    def _drawTextInRect(self, text, offsetX, x, y, w, h, fill="black"):
+    def _drawTextInRect(self, text, offsetX, x, y, w, h, fill="black", draw=True):
         """
         Dessine du texte dans un rectangle avec retour à la ligne automatique.
         """
@@ -388,7 +389,8 @@ class tkDrawer(object):
             return SCHEDULE_INSIDE_MARGIN
 
         if tw <= w - offsetX:
-            self.DrawText(" ".join(words), x + offsetX, y, fill=fill)
+            if draw:
+                self.DrawText(" ".join(words), x + offsetX, y, fill=fill)
             return th + SCHEDULE_INSIDE_MARGIN
 
         idx = 0
@@ -419,7 +421,8 @@ class tkDrawer(object):
 
             for word in dpyWords:
                 tw, _ = self.GetTextExtent(word)
-                self.DrawText(word, int(x + currentX), int(y), fill=fill)
+                if draw:
+                    self.DrawText(word, int(x + currentX), int(y), fill=fill)
                 currentX += spacing + tw
         else:
             if offsetX == SCHEDULE_INSIDE_MARGIN:
@@ -436,7 +439,8 @@ class tkDrawer(object):
                 ny,
                 w,
                 None if h is None else (h - (ny - y)),
-                fill=fill
+                fill=fill,
+                draw=draw,
             )
 
         return th + SCHEDULE_INSIDE_MARGIN

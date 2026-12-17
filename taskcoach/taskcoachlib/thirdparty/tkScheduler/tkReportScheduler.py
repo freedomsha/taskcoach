@@ -37,8 +37,17 @@ le planning via tkSchedulerPrint, puis en exportant le résultat.
 #
 #         Enfin, elle générera le fichier PostScript à partir du canevas et détruira les widgets temporaires.
 
+import calendar
+import logging
 import tkinter as tk
+from datetime import timedelta
 from taskcoachlib.thirdparty.tkScheduler.tkSchedulerPrint import tkSchedulerPrint
+from taskcoachlib.thirdparty.tkScheduler.tkSchedulerConstants import (
+    SCHEDULER_DAILY,
+    SCHEDULER_WEEKLY,
+)
+
+log = logging.getLogger(__name__)
 
 
 class tkReportScheduler:
@@ -67,8 +76,86 @@ class tkReportScheduler:
         self._day = day
         self._schedules = schedules
         self._weekstart = weekstart
-        self._periodCount = periodCount
-        self.page_count = 1 # La pagination doit être gérée à l'extérieur
+        self._periodCount = max(1, int(periodCount))
+        self.page_count = self._periodCount
+
+    def HasPage(self, page):
+        """Indique si le numéro de page est valide."""
+        return isinstance(page, int) and 1 <= page <= self.page_count
+
+    def GetPageInfo(self):
+        """Retourne les bornes de pagination, comme wx.Printout."""
+        return 1, self.page_count, 1, 1
+
+    def _date_for_period(self, period_index):
+        if self._format == SCHEDULER_DAILY:
+            return self._day + timedelta(days=period_index)
+        if self._format == SCHEDULER_WEEKLY:
+            return self._day + timedelta(weeks=period_index)
+
+        month_index = (
+            self._day.year * 12 + self._day.month - 1 + period_index
+        )
+        year, zero_based_month = divmod(month_index, 12)
+        month = zero_based_month + 1
+        day = min(self._day.day, calendar.monthrange(year, month)[1])
+        return self._day.replace(year=year, month=month, day=day)
+
+    @staticmethod
+    def _combine_postscript_pages(pages, width, height):
+        """Assemble les sorties Tk Canvas en un document PostScript multipage."""
+        if not pages:
+            raise ValueError("Aucune page n'a été générée.")
+
+        documents = [page.splitlines() for page in pages]
+        first = documents[0]
+        setup_start = first.index("%%BeginSetup")
+        header = first[:setup_start]
+        header[0] = "%!PS-Adobe-3.0"
+        for index, line in enumerate(header):
+            if line.startswith("%%Pages:"):
+                header[index] = f"%%Pages: {len(pages)}"
+            elif line.startswith("%%BoundingBox:"):
+                header[index] = f"%%BoundingBox: 0 0 {width} {height}"
+
+        setup_lines = []
+        resources = []
+        bodies = []
+        for page_number, lines in enumerate(documents, 1):
+            start = lines.index("%%BeginSetup")
+            end = lines.index("%%EndSetup", start)
+            for line in lines[start + 1:end]:
+                if line.startswith("%%IncludeResource:"):
+                    if line not in resources:
+                        resources.append(line)
+                elif page_number == 1:
+                    setup_lines.append(line)
+
+            page_start = next(
+                index for index, line in enumerate(lines) if line.startswith("%%Page:")
+            )
+            trailer = lines.index("%%Trailer", page_start)
+            body = lines[page_start:trailer]
+            body[0] = f"%%Page: {page_number} {page_number}"
+            bodies.extend(body)
+
+        document = header + ["%%BeginSetup"]
+        document.extend(setup_lines)
+        document.extend(resources)
+        document.append("%%EndSetup")
+        for index, line in enumerate(document):
+            if line.startswith("%%DocumentNeededResources:"):
+                fonts = [resource.split("font ", 1)[1] for resource in resources]
+                document[index] = (
+                    "%%DocumentNeededResources: font " + " ".join(fonts)
+                    if fonts
+                    else line
+                )
+                break
+
+        document.extend(bodies)
+        document.extend(("%%Trailer", "end", "%%EOF"))
+        return "\n".join(document) + "\n"
 
     def generate_report(self, output_filename="planning_report.ps"):
         """
@@ -84,41 +171,55 @@ class tkReportScheduler:
         temp_root = tk.Toplevel()
         temp_root.withdraw()  # Cacher la fenêtre
 
-        # Dimensions approximatives d'une page A4 en points (unité de PostScript)
+        # Dimensions A4 en points PostScript.
         A4_WIDTH_POINTS = 595
         A4_HEIGHT_POINTS = 842
+        pages = []
+        try:
+            page_canvas = tk.Canvas(
+                temp_root,
+                width=A4_WIDTH_POINTS,
+                height=A4_HEIGHT_POINTS,
+                bg="white",
+            )
+            page_canvas.pack()
+            scheduler_printer = self._get_scheduler(page_canvas)
+            scheduler_printer.SetResizable(True)
+            scheduler_printer.SetPeriodCount(1)
+            temp_root.update_idletasks()
 
-        page_canvas = tk.Canvas(
-            temp_root,
-            width=A4_WIDTH_POINTS,
-            height=A4_HEIGHT_POINTS,
-            bg="white"
+            for period_index in range(self._periodCount):
+                scheduler_printer.SetDate(self._date_for_period(period_index))
+                scheduler_printer.Draw()
+                period_page_count = scheduler_printer.GetPageCount()
+                for page_number in range(1, period_page_count + 1):
+                    scheduler_printer.Draw(page_number)
+                    pages.append(
+                        page_canvas.postscript(
+                            colormode="color",
+                            x=0,
+                            y=0,
+                            width=A4_WIDTH_POINTS,
+                            height=A4_HEIGHT_POINTS,
+                            pagewidth=f"{A4_WIDTH_POINTS}p",
+                            pageheight=f"{A4_HEIGHT_POINTS}p",
+                        )
+                    )
+
+            self.page_count = len(pages)
+            postscript = self._combine_postscript_pages(
+                pages, A4_WIDTH_POINTS, A4_HEIGHT_POINTS
+            )
+        finally:
+            temp_root.destroy()
+
+        with open(output_filename, "w", encoding="utf-8") as output_file:
+            output_file.write(postscript)
+        log.info(
+            "Rapport du calendrier généré : %s (%d pages)",
+            output_filename,
+            self.page_count,
         )
-        page_canvas.pack()
-
-        # 2. Utiliser tkSchedulerPrint pour dessiner sur ce canevas
-        scheduler_printer = self._get_scheduler(page_canvas)
-
-        # Il faut que Tkinter traite les événements pour que le canevas obtienne sa taille réelle
-        temp_root.update_idletasks()
-
-        # Dessiner le contenu
-        scheduler_printer.Draw()
-
-        # 3. Générer le fichier PostScript
-        page_canvas.postscript(
-            file=output_filename,
-            colormode="color",
-            x=0,
-            y=0,
-            width=A4_WIDTH_POINTS,
-            height=A4_HEIGHT_POINTS,
-        )
-
-        # 4. Nettoyer en détruisant la fenêtre temporaire
-        temp_root.destroy()
-
-        print(f"Rapport généré avec succès : {output_filename}")
         return output_filename
 
     def _get_scheduler(self, canvas):
@@ -129,11 +230,8 @@ class tkReportScheduler:
 
         # Appliquer toute la configuration
         scheduler.SetViewType(self._format)
-        # Note : SetStyle, SetDrawer ne sont pas dans tkSchedulerCore,
-        # ils doivent être ajoutés si nécessaire ou la logique doit être adaptée.
-        # Pour l'instant, ces attributs sont dans tkSchedulerPaint.
-        scheduler._style = self._style
-        scheduler._drawerClass = self._drawerClass
+        scheduler.SetStyle(self._style)
+        scheduler.SetDrawer(self._drawerClass)
 
         scheduler.SetDate(self._day)
         scheduler.SetWeekStart(self._weekstart)
