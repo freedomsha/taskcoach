@@ -13,7 +13,7 @@
 # DrawRectangle(), DrawLine(), DrawText(), DrawArc() utilisent les méthodes canvas.create_*
 #
 #
-# GetTextExtent() : Implémentation simplifiée (estimation approximative 6px par caractère)
+# GetTextExtent() : Mesure réelle avec tkinter.font
 # Gestion des dates : Utilisation de datetime standard Python au lieu de wx.DateTime
 # Mixins : Réduction à HeaderDrawerMixin et BackgroundDrawerMixin (fusion des variantes GC/DC)
 # Classe concrète : tkBaseDrawer combine tous les mixins
@@ -223,7 +223,7 @@ class tkDrawer(object):
             self.DrawRectangle(x + SCHEDULE_INSIDE_MARGIN,
                                y + offsetY,
                                w - 2 * SCHEDULE_INSIDE_MARGIN,
-                               2 * SCHEDULE_INSIDE_MARGIN,
+                               10,
                                fill="#d3d3d3", outline="#d3d3d3")
 
             if schedule.complete:
@@ -232,17 +232,24 @@ class tkDrawer(object):
                                    y + offsetY,
                                    progress_width,
                                    10,
-                                   fill="#00ffff", outline="#00ffff")
+                                   fill="#0078d7", outline="#0078d7")
 
             offsetY += 10 + SCHEDULE_INSIDE_MARGIN
 
         # Dessiner les icônes si disponibles
         if schedule.icons:
             for icon in schedule.icons:
-                if h is not None:
-                    # Note: Tkinter ne supporte pas les icônes de la même façon
-                    # On peut implémenter cela plus tard avec des images
-                    pass
+                if h is not None and icon is not None and hasattr(icon, "tk"):
+                    self.canvas.create_image(
+                        int(x + offsetX),
+                        int(y + offsetY),
+                        image=icon,
+                        anchor="nw",
+                    )
+                    images = getattr(self.canvas, "_tkSchedulerImages", None)
+                    if images is None:
+                        images = self.canvas._tkSchedulerImages = []
+                    images.append(icon)
                 offsetX += 20
                 if offsetX > w - SCHEDULE_INSIDE_MARGIN:
                     offsetY += 20
@@ -259,6 +266,7 @@ class tkDrawer(object):
             None if h is None else int(h - offsetY - SCHEDULE_INSIDE_MARGIN),
             fill=schedule.foreground,
             draw=h is not None,
+            font=schedule.font,
         )
 
         if h is not None:
@@ -378,29 +386,33 @@ class tkDrawer(object):
 
     ScheduleSize = staticmethod(ScheduleSize)
 
-    def _drawTextInRect(self, text, offsetX, x, y, w, h, fill="black", draw=True):
+    def _drawTextInRect(
+        self, text, offsetX, x, y, w, h, fill="black", draw=True, font=None
+    ):
         """
         Dessine du texte dans un rectangle avec retour à la ligne automatique.
         """
         words = text.split()
-        tw, th = self.GetTextExtent(" ".join(words))
+        tw, th = self.GetTextExtent(" ".join(words), font)
 
         if h is not None and th > h + SCHEDULE_INSIDE_MARGIN:
             return SCHEDULE_INSIDE_MARGIN
 
         if tw <= w - offsetX:
             if draw:
-                self.DrawText(" ".join(words), x + offsetX, y, fill=fill)
+                self.DrawText(
+                    " ".join(words), x + offsetX, y, fill=fill, font=font
+                )
             return th + SCHEDULE_INSIDE_MARGIN
 
         idx = 0
         dpyWords = []
         remaining = w - offsetX
         totalW = 0
-        spaceW, _ = self.GetTextExtent(" ")
+        spaceW, _ = self.GetTextExtent(" ", font)
 
         for idx, word in enumerate(words):
-            tw, _ = self.GetTextExtent(word)
+            tw, _ = self.GetTextExtent(word, font)
             if remaining - tw - spaceW <= 0:
                 break
             totalW += tw
@@ -420,9 +432,11 @@ class tkDrawer(object):
                 spacing = 0.0
 
             for word in dpyWords:
-                tw, _ = self.GetTextExtent(word)
+                tw, _ = self.GetTextExtent(word, font)
                 if draw:
-                    self.DrawText(word, int(x + currentX), int(y), fill=fill)
+                    self.DrawText(
+                        word, int(x + currentX), int(y), fill=fill, font=font
+                    )
                 currentX += spacing + tw
         else:
             if offsetX == SCHEDULE_INSIDE_MARGIN:
@@ -441,11 +455,12 @@ class tkDrawer(object):
                 None if h is None else (h - (ny - y)),
                 fill=fill,
                 draw=draw,
+                font=font,
             )
 
         return th + SCHEDULE_INSIDE_MARGIN
 
-    def _shrinkText(self, text, width, height):
+    def _shrinkText(self, text, width, height, font=None):
         """
         Tronque le texte à la largeur désirée.
         """
@@ -456,11 +471,11 @@ class tkDrawer(object):
         text = text.replace("\n", " ").split()
 
         for word in text:
-            tw, _ = self.GetTextExtent(word)
+            tw, _ = self.GetTextExtent(word, font)
             if tw > width:
                 partial = ""
                 for char in word:
-                    tw, _ = self.GetTextExtent(partial + char)
+                    tw, _ = self.GetTextExtent(partial + char, font)
                     if tw > width:
                         words.append(partial)
                         partial = char
@@ -475,12 +490,14 @@ class tkDrawer(object):
 
         for word in words:
             test_line = SEPARATOR.join(textline + [word])
-            test_w, _ = self.GetTextExtent(test_line)
+            test_w, _ = self.GetTextExtent(test_line, font)
             if test_w > width:
                 textlist.append(SEPARATOR.join(textline))
                 textline = [word]
 
-                if (len(textlist) * self.GetTextExtent(SEPARATOR)[1]) > height:
+                if (
+                    len(textlist) * self.GetTextExtent(SEPARATOR, font)[1]
+                ) > height:
                     if len(textlist) > 1:
                         textlist = textlist[:-1]
                     break
@@ -504,13 +521,14 @@ class BackgroundDrawerMixin(tkDrawer):
         """
         log.debug(f"tkDrawer.DrawDayBackground : lancé avec x={x}, y={y}, w={w}, h={h}, highlight={highlight}")
 
-        if highlight is not None:
-            fill_color = highlight
-        else:
-            fill_color = "white"
-
-        self.DrawRectangle(int(x), int(y - 1), int(w), int(h + 1),
-                           fill=fill_color, outline=FOREGROUND_PEN)
+        self.DrawRectangle(
+            int(x),
+            int(y - 1),
+            int(w),
+            int(h + 1),
+            fill=highlight or "",
+            outline=FOREGROUND_PEN,
+        )
 
 
 class HeaderDrawerMixin(tkDrawer):
@@ -526,7 +544,7 @@ class HeaderDrawerMixin(tkDrawer):
             w,
             h,
             pointSize=12,
-            weight="normal",
+            weight="bold",
             alignRight=False,
             highlight=None,
     ):
@@ -536,7 +554,14 @@ class HeaderDrawerMixin(tkDrawer):
             log.warning(f"Hauteur invalide pour DrawHeader: {h} – forcée à 20")
             h = 20
 
-        textW, textH = self.GetTextExtent(text)
+        default_font = tkfont.nametofont("TkDefaultFont", root=self.canvas).actual()
+        header_font = (
+            default_font["family"],
+            pointSize,
+            weight,
+            default_font["slant"],
+        )
+        textW, textH = self.GetTextExtent(text, header_font)
         log.debug(f"HeaderDrawerMixin._DrawHeader : textW={textW}, textH={textH}.")
 
         if highlight is not None:
@@ -555,7 +580,9 @@ class HeaderDrawerMixin(tkDrawer):
         text_y = y + (textH * 1.5 - textH) / 2
 
         log.debug(f"HeaderDrawerMixin._DrawHeader écrit {text} à ({int(text_x)}, {int(text_y)})")
-        self.DrawText(text, int(text_x), int(text_y), fill="black")
+        self.DrawText(
+            text, int(text_x), int(text_y), fill="black", font=header_font
+        )
 
         log.debug(f"HeaderDrawerMixin._DrawHeader retourne : {w}, {textH * 1.5}.")
         return w, textH * 1.5
@@ -617,6 +644,13 @@ class HeaderDrawerMixin(tkDrawer):
         results = []
 
         if day is not None:
+            default_font = tkfont.nametofont("TkDefaultFont", root=self.canvas).actual()
+            compact_font = (
+                default_font["family"],
+                12,
+                "normal",
+                default_font["slant"],
+            )
             if day.date() == datetime.now().date():
                 color = highlightColor
             else:
@@ -642,17 +676,17 @@ class HeaderDrawerMixin(tkDrawer):
                 else:
                     description = schedule.description
 
-                description = self._shrinkText(
+                display_lines = self._shrinkText(
                     description,
                     width - 2 * SCHEDULE_INSIDE_MARGIN,
                     headerH,
-                    )[0] if self._shrinkText(
-                    description,
-                    width - 2 * SCHEDULE_INSIDE_MARGIN,
-                    headerH,
-                    ) else description
+                    font=compact_font,
+                )
+                description = display_lines[0] if display_lines else ""
 
-                textW, textH = self.GetTextExtent(description)
+                _, textH = self.GetTextExtent(description, compact_font)
+                if not description:
+                    continue
                 if totalHeight + textH > height:
                     break
 
@@ -664,7 +698,7 @@ class HeaderDrawerMixin(tkDrawer):
 
                 self.DrawText(
                     description, int(x + SCHEDULE_INSIDE_MARGIN), int(y + textH * 0.1),
-                    fill=schedule.foreground
+                    fill=schedule.foreground, font=compact_font
                 )
 
                 y += textH * 1.2
@@ -693,10 +727,18 @@ class tkBaseDrawer(HeaderDrawerMixin, BackgroundDrawerMixin, tkDrawer):
         # TODO : Affichage des heures à revoir pour bien indiquer l'année, mois et jour.
         if direction == SCHEDULER_VERTICAL:
             hourH = 1.0 * h / len(self.displayedHours)
-            hourW, _ = self.GetTextExtent(" " + tkTimeFormat.FormatTime(datetime(1, 1, 1, hour=23, minute=59, second=59)))
+            hour_font = self._fit_font(height=hourH)
+            hourW, _ = self.GetTextExtent(
+                " " + tkTimeFormat.FormatTime(datetime(1, 1, 1, hour=23, minute=59, second=59)),
+                hour_font,
+            )
         else:
             hourW = 1.0 * w / len(self.displayedHours)
-            _, hourH = self.GetTextExtent(" " + tkTimeFormat.FormatTime(datetime(1, 1, 1, hour=23, minute=59, second=59)))
+            hour_font = self._fit_font(width=hourW * 2 * 0.9)
+            _, hourH = self.GetTextExtent(
+                " " + tkTimeFormat.FormatTime(datetime(1, 1, 1, hour=23, minute=59, second=59)),
+                hour_font,
+            )
 
         if not includeText:
             hourH = 0
@@ -718,7 +760,8 @@ class tkBaseDrawer(HeaderDrawerMixin, BackgroundDrawerMixin, tkDrawer):
                             tkTimeFormat.FormatTime(hour),
                             int(text_x),
                             int(text_y),
-                            fill="#008000"
+                            fill="#008000",
+                            font=hour_font,
                         )
                 else:
                     self.DrawLine(
@@ -733,7 +776,8 @@ class tkBaseDrawer(HeaderDrawerMixin, BackgroundDrawerMixin, tkDrawer):
                             tkTimeFormat.FormatTime(hour),
                             int(text_x),
                             int(text_y),
-                            fill="#008000"
+                            fill="#008000",
+                            font=hour_font,
                         )
             else:
                 if direction == SCHEDULER_VERTICAL:
@@ -771,6 +815,24 @@ class tkBaseDrawer(HeaderDrawerMixin, BackgroundDrawerMixin, tkDrawer):
                 fill="black"
             )
             return max(w, DAY_SIZE_MIN[0]), hourH * 1.5
+
+    def _fit_font(self, width=None, height=None):
+        """Match wx's shrinking hour labels to the available cell dimensions."""
+        default_font = tkfont.nametofont("TkDefaultFont", root=self.canvas).actual()
+        family = default_font["family"]
+        sample = " " + tkTimeFormat.FormatTime(
+            datetime(1, 1, 1, hour=23, minute=59, second=59)
+        )
+        size = 18
+        while size > 1:
+            font = (family, size, "normal", default_font["slant"])
+            text_width, text_height = self.GetTextExtent(sample, font)
+            if (width is None or text_width <= width) and (
+                height is None or text_height <= height
+            ):
+                return font
+            size -= 1
+        return (family, 1, "normal", default_font["slant"])
 
     def DrawNowHorizontal(self, x, y, w):
         """

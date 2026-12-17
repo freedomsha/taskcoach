@@ -1491,6 +1491,7 @@ class tkSchedulerPaint(object):
             return
 
         self.canvas.delete("all")
+        self.canvas._tkSchedulerImages = []
         drawer = self._drawerClass(self.canvas, self._lstDisplayedHours)
         min_width, min_height = self.DoPaint(
             drawer, 0, 0, viewport_width, viewport_height
@@ -1503,6 +1504,7 @@ class tkSchedulerPaint(object):
 
         if (target_width, target_height) != (viewport_width, viewport_height):
             self.canvas.delete("all")
+            self.canvas._tkSchedulerImages = []
             drawer = self._drawerClass(self.canvas, self._lstDisplayedHours)
             min_width, min_height = self.DoPaint(
                 drawer, 0, 0, target_width, target_height

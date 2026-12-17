@@ -768,10 +768,13 @@ class TaskSchedule(tkSchedule):
             self.font = self.task.font(True)
 
             self.icons = [self.iconProvider(self.task, False)]
+            from taskcoachlib.guitk.artprovidertk import getIcon
+
             if self.task.attachments():
-                self.icons.append("paperclip_icon")
+                self.icons.append(getIcon("paperclip_icon", (16, 16)))
             if self.task.notes():
-                self.icons.append("note_icon")
+                self.icons.append(getIcon("note_icon", (16, 16)))
+            self.icons = [icon for icon in self.icons if icon is not None]
 
             # Calcule le pourcentage d'achèvement
             if self.task.percentageComplete(recursive=True):
