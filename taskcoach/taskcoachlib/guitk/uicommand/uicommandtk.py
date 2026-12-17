@@ -89,6 +89,11 @@ from taskcoachlib.guitk.artprovidertk import getIcon
 # from taskcoachlib.guitk.tkdialog import FileDialog  # Assumes this exists
 # from taskcoachlib.application.tkapplication import TkinterApplication
 from taskcoachlib.widgetstk import dialogtk, searchctrltk
+from taskcoachlib.thirdparty.tkScheduler.tkSchedulerConstants import (
+    SCHEDULER_NEXT,
+    SCHEDULER_PREV,
+    SCHEDULER_TODAY,
+)
 
 log = logging.getLogger(__name__)
 
@@ -6459,7 +6464,7 @@ class CalendarViewerNextPeriod(CalendarViewerNavigationCommand):
     menuText = _("&Next period")
     helpText = _("Show next period")
     bitmap = "next"
-    # calendarViewType = wxSCHEDULER_NEXT
+    calendarViewType = SCHEDULER_NEXT
 
 
 # **3. HierarchicalCalendarViewer Classes**
@@ -6510,7 +6515,7 @@ class CalendarViewerPreviousPeriod(CalendarViewerNavigationCommand):
     menuText = _("&Previous period")
     helpText = _("Show previous period")
     bitmap = "prev"
-    # calendarViewType = wxSCHEDULER_PREV
+    calendarViewType = SCHEDULER_PREV
 
 
 class HierarchicalCalendarViewerPreviousPeriod(ViewerCommand):
@@ -6544,7 +6549,7 @@ class CalendarViewerToday(CalendarViewerNavigationCommand):
     menuText = _("&Today")
     helpText = _("Show Today")
     bitmap = "calendar_icon"
-    # calendarViewType = wxSCHEDULER_TODAY
+    calendarViewType = SCHEDULER_TODAY
 
 
 class HierarchicalCalendarViewerToday(ViewerCommand):

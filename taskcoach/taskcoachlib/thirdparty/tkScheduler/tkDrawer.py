@@ -647,7 +647,7 @@ class HeaderDrawerMixin(tkDrawer):
             default_font = tkfont.nametofont("TkDefaultFont", root=self.canvas).actual()
             compact_font = (
                 default_font["family"],
-                12,
+                10,
                 "normal",
                 default_font["slant"],
             )
@@ -698,7 +698,7 @@ class HeaderDrawerMixin(tkDrawer):
 
                 self.DrawText(
                     description, int(x + SCHEDULE_INSIDE_MARGIN), int(y + textH * 0.1),
-                    fill=schedule.foreground, font=compact_font
+                    fill=schedule.foreground, font=schedule.font
                 )
 
                 y += textH * 1.2
