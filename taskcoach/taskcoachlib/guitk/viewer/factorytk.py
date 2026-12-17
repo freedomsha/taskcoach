@@ -142,7 +142,7 @@ def supportedViewerClasses():
         tasktk.SquareTaskViewer,
         tasktk.TimelineViewer,
         tasktk.CalendarViewer,
-        # tasktk.HierarchicalCalendarViewer,
+        tasktk.HierarchicalCalendarViewer,
         tasktk.TaskInterdepsViewer,
     )
 

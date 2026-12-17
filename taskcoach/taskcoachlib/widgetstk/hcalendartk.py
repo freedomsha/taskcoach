@@ -300,9 +300,11 @@ from taskcoachlib.widgetstk import draganddroptk
 from taskcoachlib.widgetstk import tooltiptk
 from taskcoachlib.domain.date import dateandtime
 from taskcoachlib.command import taskCommands
+from taskcoachlib import render
+from taskcoachlib.guitk.artprovidertk import getIcon
 
 
-class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
+class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
     """
     Un calendrier hiérarchique pour afficher les tâches et les événements,
     adapté pour Tkinter.
@@ -334,9 +336,10 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         self.__adapter = kwargs.pop('adapter', parent)
 
         self.getItemTooltipData = self.__adapter.getItemTooltipData
-        super().__init__(parent, **kwargs)
-        # Initialisation du mixin tooltip et de SimpleToolTip
-        tooltiptk.ToolTipMixin.__init__(self, **kwargs)
+        CalendarCanvas.__init__(self, parent, **kwargs)
+        tooltiptk.ToolTipMixin.__init__(
+            self, tooltipWidget=self.main_canvas
+        )
         self.__tip = tooltiptk.SimpleToolTip(self)
         self.SetCalendarFormat(self.__calFormat)
 
@@ -369,25 +372,31 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
 
         # Tooltip
         self.tooltip_text = ""  # Initialiser tooltip_text
-        self.bind("<Enter>", self.on_enter)
-        self.bind("<Leave>", self.on_leave)
+        # self.bind("<Enter>", self.on_enter)
+        # self.bind("<Leave>", self.on_leave)
+        # Supprimer les méthodes de survol manuelles on_enter, on_leave,
+        # show_tooltip et hide_tooltip qui font doublon avec le comportement
+        # géré nativement par ToolTipMixin.
 
         # Liaison de l'événement virtuel
         # self.my_widget.bind("<<SelectionChanged>>", self.on_selection_changed)
         self.bind("<<SelectionChanged>>", self._OnSelectionChanged)
 
         # Essai pour un autre événement
-        self.bind("<<DatesChanges>>", self._OnDatesChanged)
+        self.bind("<<DatesChanged>>", self._OnDatesChanged)
 
     def _OnSelectionChanged(self, event):
         self.__onSelect()
 
     def _OnDatesChanged(self, event):
-        if event.start is None or event.end is None:
+        change = self.PendingDatesChange()
+        if change is None:
             return
-        task = event.event
-        start = dateandtime.DateTime.fromDateTime(event.start)
-        end = dateandtime.DateTime.fromDateTime(event.end)
+        task, start, end = change
+        if start is None or end is None:
+            return
+        start = dateandtime.DateTime.fromDateTime(start)
+        end = dateandtime.DateTime.fromDateTime(end)
 
         if task.plannedStartDateTime() != start:
             taskCommands.EditPlannedStartDateTimeCommand(items=[task],
@@ -480,10 +489,7 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         return self
 
     def GetItemCount(self):
-        # Cette méthode dépend de votre implémentation de la gestion des événements/tâches.
-        # return 0
-        # return len(self._coords)  # La version wx
-        return len(self.__taskList)  # À adapter
+        return len(self._coords)
 
     def RefreshAllItems(self, count):
         self.redraw()
@@ -522,29 +528,10 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
         """
         Définit le format du calendrier (semaine, mois, etc.).
         """
+        if fmt not in (self.CAL_WEEKLY, self.CAL_WORKWEEKLY, self.CAL_MONTHLY):
+            raise ValueError(f"Format de calendrier invalide: {fmt}")
         self.__calFormat = fmt
-        now = datetime.datetime.now()
-
-        # Ces méthodes doivent être implémentées dans une classe "date"
-        # ou directement ici si elles sont simples.
-        if self.__calFormat == self.CAL_WORKWEEKLY:
-            # self._start = now.startOfWorkWeek()
-            self._start = now - datetime.timedelta(days=now.weekday())
-            # self._end = now.endOfWorkWeek()
-            self._end = self._start + datetime.timedelta(days=4)
-        elif self.__calFormat == self.CAL_WEEKLY:
-            # self._start = now.startOfWeek()
-            self._start = now - datetime.timedelta(days=now.weekday())
-            # self._end = now.endOfWeek()
-            self._end = self._start + datetime.timedelta(days=6)
-        elif self.__calFormat == self.CAL_MONTHLY:
-            # self._start = now.startOfMonth()
-            self._start = now.replace(day=1)
-            # self._end = now.endOfMonth()
-            next_month = now.replace(day=28) + datetime.timedelta(days=4)
-            self._end = next_month.replace(day=1) - datetime.timedelta(days=1)
-
-        self.redraw()
+        self.Today()
 
     def CalendarFormat(self):
         return self.__calFormat
@@ -562,6 +549,61 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
 
     def DrawNow(self):
         return self.__drawNow
+
+    def Next(self):
+        start, _ = self.ViewSpan()
+        if self.__calFormat == self.CAL_MONTHLY:
+            year, month = divmod(start.year * 12 + start.month, 12)
+            self._set_month(year, month + 1)
+        else:
+            self._shift_days(7)
+
+    def Prev(self):
+        start, _ = self.ViewSpan()
+        if self.__calFormat == self.CAL_MONTHLY:
+            year, month = divmod(start.year * 12 + start.month - 2, 12)
+            self._set_month(year, month + 1)
+        else:
+            self._shift_days(-7)
+
+    def Today(self):
+        now = datetime.datetime.now()
+        if self.__calFormat == self.CAL_MONTHLY:
+            self._set_month(now.year, now.month)
+            return
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        start -= datetime.timedelta(days=start.weekday())
+        last_day = 4 if self.__calFormat == self.CAL_WORKWEEKLY else 6
+        end = start + datetime.timedelta(days=last_day, hours=23, minutes=59, seconds=59)
+        self.SetViewSpan(start, end)
+
+    def _shift_days(self, days):
+        start, end = self.ViewSpan()
+        shift = datetime.timedelta(days=days)
+        self.SetViewSpan(start + shift, end + shift)
+
+    def _set_month(self, year, month):
+        start = datetime.datetime(year, month, 1)
+        next_year, next_month = divmod(year * 12 + month, 12)
+        end = datetime.datetime(next_year, next_month + 1, 1) - datetime.timedelta(seconds=1)
+        self.SetViewSpan(start, end)
+
+    def FormatDateTime(self, dateTime):
+        dateTime = dateandtime.DateTime.fromDateTime(dateTime)
+        components = []
+        if self.__hdrFormat & self.HDR_WEEKNUMBER:
+            components.append(render.weekNumber(dateTime))
+        if self.__hdrFormat & self.HDR_DATE:
+            components.append(render.date(dateTime, humanReadable=True))
+        return " - ".join(components)
+
+    def SetTodayColor(self, color):
+        red, green, blue = color
+        super().SetTodayColor(f"#{red:02x}{green:02x}{blue:02x}")
+
+    def TodayColor(self):
+        color = super().TodayColor()
+        return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
 
     # Drag and Drop Handlers
     def OnDropURL(self, event, url):
@@ -604,14 +646,12 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
     def GetStart(self, task):
         """Retourne la date de début d'une tâche."""
         dt = task.plannedStartDateTime()
-        # return None if dt == date.DateTime() else dt
-        return dt if dt else None
+        return None if dt == dateandtime.DateTime() else dt
 
     def GetEnd(self, task):
         """Retourne la date de fin d'une tâche."""
         dt = task.dueDateTime()
-        # return None if dt == date.DateTime() else dt
-        return dt if dt else None
+        return None if dt == dateandtime.DateTime() else dt
 
     def GetText(self, task):
         """Retourne le texte d'une tâche."""
@@ -635,8 +675,18 @@ class HierarchicalCalendar(tooltiptk.ToolTipMixin, CalendarCanvas):
 
     def GetIcons(self, task):
         """Retourne les icônes d'une tâche."""
-        icons = []  # À adapter
-        return icons
+        icons = []
+        icon_name = task.icon(recursive=True)
+        if icon_name:
+            icons.append(getIcon(icon_name, (16, 16)))
+        if task.attachments():
+            icons.append(getIcon("paperclip_icon", (16, 16)))
+        if task.notes():
+            icons.append(getIcon("note_icon", (16, 16)))
+        return [icon for icon in icons if icon is not None]
+
+    def GetFont(self, task):
+        return task.font(recursive=True) or "TkDefaultFont"
 
 
 if __name__ == "__main__":
@@ -692,4 +742,3 @@ if __name__ == "__main__":
     h_cal.bind("<<SelectionChanged>>", on_selection_changed)
 
     root.mainloop()
-

@@ -188,6 +188,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import tkinter as tk
 from taskcoachlib.i18n import _
 from tkinter import ttk
+from tkinter import font as tkfont
 import datetime
 import math
 
@@ -268,7 +269,7 @@ def shortenText(canvas, text, maxW):
     return shortText
 
 
-class CalendarCanvas(tk.Canvas):
+class CalendarCanvas(tk.Frame):
     # class CalendarCanvas(tk.Frame):
     """
     Un canevas pour afficher et interagir avec les événements du calendrier.
@@ -297,11 +298,13 @@ class CalendarCanvas(tk.Canvas):
         self._outlineColorDark = "#B4B4B4"
         self._outlineColorLight = "#D2D2D2"
         self._headerSpand = []
+        self._headerSpans = []
         self._daySpans = []
         self._selection = set()
         self._mouseState = 0  # Par exemple, MS_IDLE = 0
         self._mouseOrigin = None
         self._mouseDragPos = None
+        self._pending_dates_change = None
         self.MS_IDLE = 0
         self.MS_HOVER_LEFT = 1
         self.MS_HOVER_RIGHT = 2
@@ -313,26 +316,26 @@ class CalendarCanvas(tk.Canvas):
         self.DRAG_THRESHOLD_Y = 5
         self._todayColor = "#000080"  # Tkinter uses hex strings for colors
 
-        # Création des Canvas
+        # En-tête fixe horizontalement synchronisé avec le calendrier.
         self.header_canvas = tk.Canvas(self, height=self._marginTop, bg="white")
         self.header_canvas.pack(side=tk.TOP, fill=tk.X, expand=False)
-
-        self.hours_canvas = tk.Canvas(self, width=50, bg="white")
-        self.hours_canvas.pack(side=tk.LEFT, fill=tk.Y, expand=False)
-
         self.main_canvas = tk.Canvas(self, bg="white")
         self.main_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        # Scrollbars
-        self.h_scroll = tk.Scrollbar(self, orient=tk.HORIZONTAL, command=self.main_canvas.xview)
-        self.h_scroll.pack(side=tk.BOTTOM, fill=tk.X)
-        self.v_scroll = tk.Scrollbar(self, orient=tk.VERTICAL, command=self.main_canvas.yview)
+        self.v_scroll = ttk.Scrollbar(
+            self, orient=tk.VERTICAL, command=self.main_canvas.yview
+        )
         self.v_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-
-        self.main_canvas.configure(xscrollcommand=self.h_scroll.set, yscrollcommand=self.v_scroll.set)
+        self.h_scroll = ttk.Scrollbar(
+            self, orient=tk.HORIZONTAL, command=self.main_canvas.xview
+        )
+        self.h_scroll.pack(side=tk.BOTTOM, fill=tk.X)
+        self.main_canvas.configure(
+            xscrollcommand=self._on_xscroll,
+            yscrollcommand=self.v_scroll.set,
+        )
 
         # Liaison des événements Tkinter
-        self.bind("<Configure>", self._OnResize)
+        self.bind("<Configure>", self._OnResize, add="+")
         # self.bind("<Button-1>", self._OnLeftDown)
         self.main_canvas.bind("<Button-1>", self._OnLeftDown)
         # self.bind("<ButtonRelease-1>", self._OnLeftUp)
@@ -342,18 +345,146 @@ class CalendarCanvas(tk.Canvas):
         # self.bind("<Motion>", self._OnMotion)
         self.main_canvas.bind("<Motion>", self._OnMotion)
 
+        self._Invalidate()
         self.redraw()
 
     def redraw(self):
         """
         Efface le canevas et redessine tous les éléments.
         """
-        # self.delete("all")
+        if not self.winfo_exists():
+            return
+        self._Invalidate()
         self.header_canvas.delete("all")
-        self.hours_canvas.delete("all")
         self.main_canvas.delete("all")
+        viewport_width = self.main_canvas.winfo_width()
+        if viewport_width > 1:
+            self._eventWidth = max(
+                self._eventWidthMin,
+                max(viewport_width, self._minSize[0]) / float(self._maxIndex),
+            )
+        width = max(self._minSize[0], self.main_canvas.winfo_width())
+        height = max(self._minSize[1], self.main_canvas.winfo_height())
+        self.header_canvas.configure(scrollregion=(0, 0, width, self._marginTop))
+        self.main_canvas.configure(scrollregion=(0, 0, width, height))
+        self._DrawHeader()
         self._draw_grid()
+        for event in self.GetRootEvents():
+            self._DrawEvent(event)
+        if getattr(self, "DrawNow", lambda: True)():
+            self._DrawNow()
         self._draw_events()
+
+    def _on_xscroll(self, first, last):
+        """Synchronise la barre et l'en-tête avec le défilement horizontal."""
+        self.h_scroll.set(first, last)
+        self.header_canvas.xview_moveto(first)
+
+    def _Invalidate(self):
+        """Recalcule les intervalles de dates et les rangées de tâches."""
+        self._coords = {}
+        self._maxIndex = max(
+            1,
+            int(
+                math.ceil(
+                    total_seconds(self._end - self._start)
+                    / self._precision
+                    / 60.0
+                )
+            ),
+        )
+        watermark = _Watermark()
+
+        def index_for(value, round_up=False):
+            minutes = total_seconds(value - self._start) / 60.0
+            scaled = minutes / self._precision
+            return int(math.ceil(scaled) if round_up else math.floor(scaled))
+
+        def calculate(event):
+            start = self.GetStart(event)
+            end = self.GetEnd(event)
+            recursive_start = self._GetStartRecursive(event)
+            recursive_end = self._GetEndRecursive(event)
+            if (
+                recursive_start is None
+                or recursive_end is None
+                or recursive_start >= self._end
+                or recursive_end < self._start
+            ):
+                return 0
+
+            recursive_start_index = max(0, index_for(recursive_start))
+            recursive_end_index = min(self._maxIndex, index_for(recursive_end, True))
+            if recursive_end_index <= recursive_start_index:
+                recursive_end_index = min(
+                    self._maxIndex, recursive_start_index + 1
+                )
+            lane = watermark.height(
+                recursive_start_index, recursive_end_index
+            )
+            watermark.add(
+                recursive_start_index, recursive_end_index, lane + 1
+            )
+            lane_end = lane + 1
+            for child in self.GetChildren(event):
+                lane_end = max(lane_end, calculate(child))
+
+            start_index = None if start is None else index_for(start)
+            end_index = None if end is None else index_for(end, True)
+            self._coords[event] = (
+                start_index,
+                end_index,
+                recursive_start_index,
+                recursive_end_index,
+                lane,
+                lane_end,
+            )
+            return lane_end
+
+        for root_event in self.GetRootEvents():
+            calculate(root_event)
+
+        self._daySpans = []
+        self._headerSpans = []
+        start_index = 0
+        current_day = self._start.date()
+        start_header_index = 0
+        current_header = self.FormatDateTime(self._start)
+        header_font = tkfont.nametofont("TkDefaultFont", root=self)
+        label_width = header_font.measure(current_header)
+        required_header_width = label_width + 2 * self._margin
+        for index in range(1, self._maxIndex):
+            moment = self._start + datetime.timedelta(
+                minutes=self._precision * index
+            )
+            header = self.FormatDateTime(moment)
+            if header != current_header:
+                self._headerSpans.append((start_header_index, index))
+                start_header_index = index
+                current_header = header
+                required_header_width += (
+                    header_font.measure(header) + 2 * self._margin
+                )
+            if moment.date() != current_day:
+                self._daySpans.append((start_index, index))
+                start_index = index
+                current_day = moment.date()
+        self._headerSpans.append((start_header_index, self._maxIndex))
+        self._daySpans.append((start_index, self._maxIndex))
+        self._headerSpand = self._headerSpans
+
+        lane_count = watermark.totalHeight()
+        self._minSize = (
+            int(max(required_header_width, self._eventWidthMin * self._maxIndex)),
+            int(
+                max(0, lane_count - 1) * (self._eventHeight + self._margin)
+                + self._eventHeight
+            ),
+        )
+        self._eventWidth = max(
+            self._eventWidthMin,
+            self._minSize[0] / float(self._maxIndex),
+        )
 
     # Methods to override
     def IsWorked(self, date):
@@ -658,6 +789,10 @@ class CalendarCanvas(tk.Canvas):
         self._end = end
         self.redraw()
 
+    def PendingDatesChange(self):
+        """Return the payload for the most recently generated date-change event."""
+        return self._pending_dates_change
+
     def Selection(self):
         """
         Obtenez les événements sélectionnés.
@@ -709,7 +844,7 @@ class CalendarCanvas(tk.Canvas):
         self.event_generate("<<SelectionChanged>>", when="tail")
 
         # Rafraîchissement de l'affichage
-        self.update_idletasks()
+        self.redraw()
 
     # Pour adapter la méthode HitTest de Taskcoach à Tkinter,
     # vous devez remplacer les appels aux méthodes spécifiques de la bibliothèque
@@ -778,41 +913,24 @@ class CalendarCanvas(tk.Canvas):
         # TODO : A convertir !
         # pass
         # Remplacement de GetClientSize() par winfo_width() et winfo_height()
-        w = self.winfo_width()
-        h = self.winfo_height()
-
-        if y <= self._marginTop:
-            return None
+        x = self.main_canvas.canvasx(x)
+        y = self.main_canvas.canvasy(y)
 
         # Vérification de l'existence de la barre de défilement et ajustement de la hauteur
-        if self.h_scroll:
-            # Remplacement de GetClientSize()[1] par winfo_height()
-            h -= self.h_scroll.winfo_height()
-            if y >= h:
-                return None
+        if y < 0:
+            return None
 
         # Vérification de l'existence de la barre de défilement et ajustement de la largeur
-        if self.v_scroll:
-            # Remplacement de GetClientSize()[0] par winfo_width()
-            w -= self.v_scroll.winfo_width()
-            if x >= w:
-                return None
+        if x < 0:
+            return None
 
         # Remplacement de GetThumbPosition() par un décalage interne
         # NOTE : Vous devez gérer le décalage (offset) de défilement dans votre classe.
         # Par exemple, vous pourriez utiliser self.xview() et self.yview() si c'est un Canvas.
         # Dans ce cas, vous devrez stocker la position du défilement quelque part.
         # En attendant d'avoir la bonne valeur, les offset sont à 0 ! :
-        self.x_offset = self.y_offset = 0
-
-        if self.h_scroll:
-            # Exemple : on assume que vous avez une variable pour la position de défilement
-            x += self.x_offset  # Remplacez par la vraie valeur
-        if self.v_scroll:
-            y += self.y_offset  # Remplacez par la vraie valeur
-
         xIndex = int(x / self._eventWidth)
-        yIndex = int((y - self._marginTop) / (self._eventHeight + self._margin))
+        yIndex = int(y / (self._eventHeight + self._margin))
         dateTime = self._start + datetime.timedelta(minutes=self._precision * xIndex)
 
         for event, (startIndex, endIndex, startIndexRecursive, endIndexRecursive, yMin, yMax) in self._coords.items():
@@ -885,17 +1003,14 @@ class CalendarCanvas(tk.Canvas):
         Cette méthode est un simple déclencheur pour la logique de dessin,
         gérée par la méthode _Draw.
         """
-        # Effacez le canvas pour tout redessiner
-        self.delete("all")
-
-        # Appelez la méthode de dessin principale
-        self._Draw()
+        self.redraw()
 
     # Pour convertir la méthode _Draw de wxPython à Tkinter, vous devez remplacer les opérations de transformation de contexte graphique (translation, clipping, etc.) et les appels de dessin par les équivalents du tkinter.Canvas.
     #
     # Remplacement des éléments clés
     #
-    #     wx.GraphicsContext: Comme mentionné précédemment, Tkinter utilise un objet Canvas pour le dessin. Vous ne manipulez pas un contexte graphique distinct.
+    #     wx.GraphicsContext: Comme mentionné précédemment,
+    #     Tkinter utilise un objet Canvas pour le dessin. Vous ne manipulez pas un contexte graphique distinct.
     #
     #     gc.PushState() et gc.PopState(): Tkinter n'a pas de système d'état graphique. Vous devez gérer la translation et le découpage manuellement en ajustant les coordonnées de dessin ou en utilisant la méthode self.canvas.bbox(...) pour définir la zone visible.
     #
@@ -946,44 +1061,42 @@ class CalendarCanvas(tk.Canvas):
         self._DrawDragImage()
 
     def _draw_grid(self):
-        """
-        Dessine la grille du calendrier.
-        """
-        # canvas_width = self.winfo_width()
-        canvas_width = self.main_canvas.winfo_width()
-        # canvas_height = self.winfo_height()
-        canvas_height = self.main_canvas.winfo_height()
+        """Dessine les colonnes de dates et les rangées de tâches."""
+        width = max(self._minSize[0], self.main_canvas.winfo_width())
+        height = max(self._minSize[1], self.main_canvas.winfo_height())
+        row_height = self._eventHeight + self._margin
+        background = self.main_canvas.cget("bg")
 
-        if canvas_width <= 1 or canvas_height <= 1:
-            return
+        for start_index, end_index in self._daySpans:
+            day = (
+                self._start
+                + datetime.timedelta(minutes=self._precision * start_index)
+            ).date()
+            x0 = start_index * self._eventWidth
+            x1 = end_index * self._eventWidth
+            if day == datetime.datetime.now().date():
+                fill = self._todayColor
+            elif self.IsWorked(day):
+                fill = background
+            else:
+                fill = self._outlineColorDark
+            self.main_canvas.create_rectangle(
+                x0, 0, x1, height,
+                fill=fill,
+                outline=self._outlineColorDark,
+                tags=("calendar_grid", "day_background"),
+            )
 
-        # Configuration des régions scrollable
-        self.main_canvas.configure(scrollregion=(0, 0, 2000, 2000))
-
-        # Dessin des lignes de la grille (simplifié)
-        num_days = (self._end - self._start).days + 1
-        day_width = canvas_width / num_days
-
-        for i in range(num_days):
-            x = i * day_width
-            # self.create_line(x, 0, x, canvas_height, fill="#d2d2d2")
-            self.main_canvas.create_line(x, 0, x, canvas_height, fill="#d2d2d2")
-
-            # En-tête des jours
-            # Dessin de l'en-tête du jour (simplifié)
-            # day_text = (self._start + datetime.timedelta(days=i)).strftime("%a %d")
-            day_text = self.FormatDateTime(self._start + datetime.timedelta(days=i))
-            # self.create_text(x + day_width / 2, self._marginTop / 2, text=day_text, font=("Arial", 10, "bold"))
-            self.header_canvas.create_text(x + day_width / 2, self._marginTop / 2, text=day_text, font=("Arial", 10, "bold"))
-
-        # Dessin des lignes d'heure (simplifié)
-        for h in range(24):
-            y = self._marginTop + h * (canvas_height - self._marginTop) / 24
-            # self.create_line(0, y, canvas_width, y, fill="#d2d2d2")
-            self.main_canvas.create_line(0, y, canvas_width, y, fill="#d2d2d2")
-            # self.create_text(5, y + 5, text=f"{h:02d}:00", anchor="nw")
-            # Afficher les heures sur le canvas de gauche
-            self.hours_canvas.create_text(25, y + 5, text=f"{h:02d}:00", anchor="center")
+        lane_count = max(
+            (coords[5] for coords in self._coords.values()), default=1
+        )
+        for lane in range(lane_count + 1):
+            y = lane * row_height
+            self.main_canvas.create_line(
+                0, y, width, y,
+                fill=self._outlineColorLight,
+                tags="calendar_grid",
+            )
 
     def _DrawEvent(self, event):
         """
@@ -1016,8 +1129,8 @@ class CalendarCanvas(tk.Canvas):
             else:
                 # Dessine un événement feuille.
                 self._DrawLeaf(
-                    startIndex,
-                    endIndex,
+                    startIndex if startIndex is not None else startIndexRecursive,
+                    endIndex if endIndex is not None else endIndexRecursive,
                     yMin,
                     yMax,
                     event,
@@ -1047,174 +1160,62 @@ class CalendarCanvas(tk.Canvas):
     #
     #     gc.DrawText(...): L'équivalent est canvas.create_text(...).
     def _DrawHeader(self):
-        """
-        Dessine l'en-tête de la vue du calendrier sur le canvas.
-        """
-        # Effacez les anciens éléments d'en-tête pour les redessiner
-        self.delete("header_item")
-
-        w = self.winfo_width()
-        h = self.winfo_height()
-
-        # Dessin des sections par jour
-        for startIndex, endIndex in self._daySpans:
-            date = (self._start + datetime.timedelta(minutes=self._precision * startIndex)).date()
-            x0 = startIndex * self._eventWidth
-            x1 = endIndex * self._eventWidth
-
-            fill_color = ""
-            if date == datetime.datetime.now().date():
-                fill_color = self._todayColor
-            elif self.IsWorked(date):
-                fill_color = "white"
-            else:
-                fill_color = self._outlineColorDark
-
-            # Dessinez le rectangle pour chaque jour
-            self.create_rectangle(
-                x0, self._marginTop,
-                x1, h,
-                fill=fill_color,
-                outline=self._outlineColorDark,
-                tags="header_item"
-            )
-
-        # Dessin des en-têtes de date/heure
-        for startIndex, endIndex in self._headerSpand:
-            x0 = startIndex * self._eventWidth
-            x1 = endIndex * self._eventWidth
-
-            # Dessinez le rectangle de l'en-tête
-            self.create_rectangle(
-                x0, 0,
-                x1, self._marginTop - 2.0,
+        """Dessine les libellés de période dans le canevas fixe d'en-tête."""
+        canvas = self.header_canvas
+        height = self._marginTop
+        font = tkfont.Font(root=self, font="TkDefaultFont", size=10, weight="normal")
+        for start_index, end_index in self._headerSpans:
+            x0 = start_index * self._eventWidth
+            x1 = end_index * self._eventWidth
+            canvas.create_rectangle(
+                x0, 0, x1, height,
                 fill=self._outlineColorLight,
                 outline=self._outlineColorDark,
-                tags="header_item"
+                tags="calendar_header",
             )
-
-            text = self.FormatDateTime(self._start + datetime.timedelta(minutes=self._precision * startIndex))
-            # Note : La fonction shortenText doit être convertie séparément
-            shortened_text = text  # Assurez-vous d'avoir une version Tkinter de shortenText
-
-            # Utilisation d'une police par défaut
-            font_size = 12
-            font = ("TkDefaultFont", font_size)
-
-            # Pour calculer la taille du texte, vous devez créer un objet Font
-            from tkinter import font as tk_font
-            font_obj = tk_font.Font(family=font[0], size=font[1])
-            tw = font_obj.measure(shortened_text)
-            th = font_obj.metrics("linespace")
-
-            # Dessinez le texte de l'en-tête
-            self.create_text(
-                x0 + (x1 - x0) / 2,
-                (self._marginTop - 2.0) / 2,
-                text=shortened_text,
+            value = self.FormatDateTime(
+                self._start
+                + datetime.timedelta(minutes=self._precision * start_index)
+            )
+            available = max(0, int(x1 - x0 - 2 * self._margin))
+            while value and font.measure(value) > available:
+                value = value[:-2] + "…" if len(value) > 2 else ""
+            canvas.create_text(
+                (x0 + x1) / 2,
+                height / 2,
+                text=value,
                 fill="black",
                 font=font,
                 anchor="center",
-                tags="header_item"
+                tags="calendar_header",
             )
 
-    # Pour convertir la méthode _DrawNow de wxPython à Tkinter, vous devez
-    # remplacer les appels et concepts graphiques de wxPython par leurs
-    # équivalents Tkinter, en utilisant un tkinter.Canvas pour le dessin.
-    #
-    # Remplacement des éléments clés
-    #
-    #     wx.GraphicsContext: Tkinter n'a pas de contexte graphique.
-    #     Toutes les opérations de dessin sont effectuées directement sur un objet Canvas.
-    #
-    #     gc.SetPen(...) et gc.SetBrush(...): En Tkinter, vous définissez
-    #     les couleurs de ligne et de remplissage directement dans les méthodes
-    #     de création d'objets, à l'aide des options fill et outline.
-    #
-    #     gc.CreatePath(...) et gc.DrawPath(...): Tkinter ne prend pas en charge
-    #     les chemins graphiques de cette manière. Pour dessiner une forme
-    #     complexe comme celle-ci, vous devez utiliser canvas.create_polygon() avec la liste des points.
-
-    # Notes sur l'adaptation
-    #
-    #     La méthode total_seconds() est une méthode de l'objet timedelta en Python standard, pas une fonction globale.
-    #
-    #     J'ai ajouté la ligne self.delete("now_marker") pour éviter que le marqueur "maintenant" ne se dessine plusieurs fois à chaque rafraîchissement.
-    #
-    #     Le dessin est géré par les méthodes create_... de l'objet Canvas. La méthode create_polygon est utilisée pour dessiner la forme complexe du marqueur.
     def _DrawNow(self):
-        """
-        Dessine un marqueur pour l'heure actuelle sur le canvas.
-        Le contexte graphique est implicitement le canvas lui-même.
-        """
-        # Effacer l'ancien marqueur "maintenant" pour ne pas en avoir plusieurs
-        self.delete("now_marker")
-
-        # Obtenir la hauteur actuelle du canvas
-        h = self.winfo_height()
-
+        """Marque l'heure actuelle lorsque celle-ci appartient à la période."""
+        self.main_canvas.delete("now_marker")
         now = datetime.datetime.now()
-        # total_seconds est une méthode de l'objet timedelta
-        # total_seconds = (now - self._start).total_seconds()
+        if not self._start <= now < self._end:
+            return
+        x = (
+            total_seconds(now - self._start)
+            / 60.0
+            / self._precision
+            * self._eventWidth
+        )
+        height = max(self._minSize[1], self.main_canvas.winfo_height())
+        self.main_canvas.create_line(
+            x, 0, x, height,
+            fill="#008000",
+            width=2,
+            tags="now_marker",
+        )
+        self.header_canvas.create_polygon(
+            x - 5, 0, x + 5, 0, x, 6,
+            fill="#008000",
+            outline="#008000",
+            tags="now_marker",
+        )
 
-        x = (int((now - self._start).total_seconds / 60.0 / self._precision * self._eventWidth) - 0.5)
-
-        # Dessiner le polygone qui représente le marqueur
-        points = [
-            x - 4.0, self._marginTop,
-            x + 4.0, self._marginTop,
-            x, self._marginTop + 4.0,
-            x, h,  # Note : La ligne va jusqu'en bas du canvas
-            x, self._marginTop + 4.0
-        ]
-
-        # Créer le polygone sur le canvas
-        self.create_polygon(points, fill="green", outline="green", tags="now_marker")
-
-    # _OnPaint (méthode wxpython) est inutile avec tkinter.
-
-    # Pour convertir la méthode _DrawDragImage de wxPython à Tkinter, vous devez
-    # remplacer les appels et concepts graphiques de wxPython par leurs équivalents
-    # dans Tkinter, en particulier l'utilisation d'un objet tkinter.Canvas pour le dessin.
-    #
-    # Remplacement des éléments clés
-    #
-    #     wx.GraphicsContext: Tkinter ne dispose pas de ce concept.
-    #     La plupart des opérations de dessin se font directement sur un
-    #     widget Canvas en utilisant des méthodes comme create_rectangle, create_text, etc.
-    #     Vous devrez donc passer le Canvas comme un objet et utiliser ses méthodes pour dessiner.
-    #
-    #     gc.SetBrush(...): Pour définir les propriétés de remplissage et de
-    #     contour, vous passez des arguments directement aux méthodes de création
-    #     de forme. Par exemple, fill pour la couleur de remplissage et outline
-    #     pour la couleur du contour.
-    #
-    #     gc.DrawRoundedRectangle(...): Tkinter ne prend pas en charge nativement
-    #     les rectangles aux coins arrondis. Vous devrez soit les dessiner manuellement
-    #     en créant des arcs et des lignes, soit utiliser une bibliothèque tierce.
-    #     Cependant, pour une solution simple, un create_rectangle standard suffira.
-    #
-    #     gc.SetFont(...): La police et la couleur du texte sont des arguments
-    #     des méthodes de création de texte. Vous utiliserez font et fill dans create_text.
-    #
-    #     gc.GetFullTextExtent(...): Pour obtenir la taille d'un texte,
-    #     Tkinter a une méthode font.measure() et font.metrics() sur un objet Font.
-    #
-    #     wx.Brush(wx.Colour(0, 0, 128, 128)): Les couleurs en Tkinter sont
-    #     des chaînes de caractères (par exemple, '#000080' pour le bleu marine)
-    #     et la transparence (le quatrième paramètre de wx.Colour) n'est pas
-    #     gérée nativement. Vous devrez choisir une couleur opaque.
-
-    # Comment utiliser cette méthode
-    #
-    #     Le dessin est géré par les méthodes create_... de l'objet Canvas.
-    #
-    #     Le tags="drag_image" permet de retrouver facilement les éléments créés
-    #     pour le glisser-déposer et de les effacer au début de la méthode avec
-    #     self.delete("drag_image") pour éviter de dessiner de nombreux rectangles superposés.
-    #
-    #     Vous devez appeler _DrawDragImage() depuis la méthode _OnMotion pour
-    #     que le dessin soit mis à jour en temps réel lors du glisser-déposer.
     def _draw_events(self):  # Appelé _DrawDragImage
         """
         Dessine les événements sur le canevas.
@@ -1225,7 +1226,7 @@ class CalendarCanvas(tk.Canvas):
         """
         # pass  # Placeholder for event drawing logic
         # Effacez les anciens dessins pour éviter les artefacts
-        self.delete("drag_image")
+        self.main_canvas.delete("drag_image")
 
         if self._mouseDragPos is not None:
             if self._mouseState in [self.MS_DRAG_LEFT, self.MS_DRAG_RIGHT]:
@@ -1235,17 +1236,17 @@ class CalendarCanvas(tk.Canvas):
 
                 x0 = (int(total_seconds(d1 - self._start) / 60 / self._precision) * self._eventWidth)
                 x1 = (int(total_seconds(d2 - self._start) / 60 / self._precision) * self._eventWidth)
-                y0 = (self._coords[self._mouseOrigin.event][4] * (self._eventHeight + self._margin) + self._marginTop)
-                y1 = (self._coords[self._mouseOrigin.event][5] * (self._eventHeight + self._margin) + self._marginTop - self._margin)
+                y0 = self._coords[self._mouseOrigin.event][4] * (self._eventHeight + self._margin)
+                y1 = self._coords[self._mouseOrigin.event][5] * (self._eventHeight + self._margin) - self._margin
 
                 # Dessiner le rectangle de glisser-déposer
-                self.create_rectangle(x0, y0, x1, y1, fill="#000080", tags="drag_image")
+                self.main_canvas.create_rectangle(x0, y0, x1, y1, fill="#000080", tags="drag_image")
 
                 # Dessiner le texte de la date
                 text = self._mouseDragPos.strftime("%c")
                 font = ("TkDefaultFont", 12)  # Remplacez par votre police
-                tw = self.winfo_width()  # Utiliser la mesure de texte si disponible
-                th = self.winfo_height()
+                tw = self.main_canvas.winfo_width()
+                th = self.main_canvas.winfo_height()
 
                 tx = 0
                 if self._mouseState == self.MS_DRAG_LEFT:
@@ -1254,16 +1255,16 @@ class CalendarCanvas(tk.Canvas):
                     tx = x1 - self._margin - tw
                 ty = y0 + (y1 - y0 - th) / 2
 
-                self.create_text(tx, ty, text=text, fill="red", font=font, tags="drag_image")
+                self.main_canvas.create_text(tx, ty, text=text, fill="red", font=font, tags="drag_image")
 
             elif self._mouseState == self.MS_DRAGGING:
                 x0 = (int(total_seconds(self._mouseDragPos - self._start) / 60 / self._precision) * self._eventWidth)
                 x1 = (int(total_seconds(self._mouseDragPos + (self.GetEnd(self._mouseOrigin.event) - self.GetStart(self._mouseOrigin.event)) - self._start) / 60 / self._precision) * self._eventWidth)
-                y0 = (self._coords[self._mouseOrigin.event][4] * (self._eventHeight + self._margin) + self._marginTop)
-                y1 = (self._coords[self._mouseOrigin.event][5] * (self._eventHeight + self._margin) + self._marginTop - self._margin)
+                y0 = self._coords[self._mouseOrigin.event][4] * (self._eventHeight + self._margin)
+                y1 = self._coords[self._mouseOrigin.event][5] * (self._eventHeight + self._margin) - self._margin
 
                 # Dessiner le rectangle de glisser-déposer
-                self.create_rectangle(x0, y0, x1, y1, fill="#000080", tags="drag_image")
+                self.main_canvas.create_rectangle(x0, y0, x1, y1, fill="#000080", tags="drag_image")
 
                 # Dessiner le texte de la date
                 text = "%s -> %s" % (
@@ -1271,10 +1272,10 @@ class CalendarCanvas(tk.Canvas):
                     (self._mouseDragPos + (self.GetEnd(self._mouseOrigin.event) - self.GetStart(self._mouseOrigin.event))).strftime("%c")
                 )
                 font = ("TkDefaultFont", 12)
-                tw = self.winfo_width()  # Utiliser la mesure de texte
-                th = self.winfo_height()
+                tw = self.main_canvas.winfo_width()
+                th = self.main_canvas.winfo_height()
 
-                self.create_text(x0 + (x1 - x0 - tw) / 2, y0 + (y1 - y0 - th) / 2, text=text, fill="red", font=font, tags="drag_image")
+                self.main_canvas.create_text(x0 + (x1 - x0 - tw) / 2, y0 + (y1 - y0 - th) / 2, text=text, fill="red", font=font, tags="drag_image")
 
     # Pour convertir la méthode _GetCursorDate de wxPython à Tkinter, vous devez
     # remplacer les appels spécifiques à wxPython par leurs équivalents Tkinter.
@@ -1302,16 +1303,8 @@ class CalendarCanvas(tk.Canvas):
     #     calculer le décalage.
     def _GetCursorDate(self):
         """Une méthode pour obtenir la date depuis la position du curseur."""
-        # return datetime.datetime.now()  # Exemple
-        # x = root.winfo_pointerx()
-        # ou
-        x = self.winfo_pointerx()
-        # Calcul du décalage horizontal de la barre de défilement
-        if self.h_scroll.winfo_ismapped():
-            # Obtient la position de défilement du canvas
-            x_offset = int(self.xview()[0] * self.winfo_width())
-            x += x_offset
-
+        x = self.main_canvas.winfo_pointerx() - self.main_canvas.winfo_rootx()
+        x = self.main_canvas.canvasx(x)
         return self._start + datetime.timedelta(
             minutes=int(self._precision * x / self._eventWidth)
         )
@@ -1359,39 +1352,7 @@ class CalendarCanvas(tk.Canvas):
         """
         Gère le redimensionnement du canevas.
         """
-        # self.redraw()
-        if event is None:
-            w, h = self.winfo_width(), self.winfo_height()
-        else:
-            w, h = event.width, event.height
-
-            # Obtenir les dimensions des barres de défilement (si elles sont affichées)
-        hh = self.h_scroll.winfo_height() if self.h_scroll.winfo_ismapped() else 0
-        vw = self.v_scroll.winfo_width() if self.v_scroll.winfo_ismapped() else 0
-
-        minW, minH = self._minSize
-
-        # Logique pour afficher/masquer la barre de défilement horizontale
-        if w - vw < minW:
-            # On suppose ici que vous utilisez le gestionnaire pack
-            self.h_scroll.pack(side="bottom", fill="x")
-            self.configure(xscrollcommand=self.h_scroll.set)
-            self.h_scroll.configure(command=self.xview)
-            h -= hh
-        else:
-            self.h_scroll.pack_forget()
-
-        # Logique pour afficher/masquer la barre de défilement verticale
-        if h - hh - self._marginTop < minH:
-            # On suppose ici que vous utilisez le gestionnaire pack
-            self.v_scroll.pack(side="right", fill="y")
-            self.configure(yscrollcommand=self.v_scroll.set)
-            self.v_scroll.configure(command=self.yview)
-            w -= vw
-        else:
-            self.v_scroll.pack_forget()
-
-        self._eventWidth = max(self._eventWidthMin, 1.0 * max(w, minW) / self._maxIndex)
+        self.redraw()
 
     # Pour convertir la méthode _OnLeftDown de wxPython à Tkinter,
     # vous devez remplacer les appels et concepts spécifiques à wxPython
@@ -1527,27 +1488,19 @@ class CalendarCanvas(tk.Canvas):
             start_date = self._mouseDragPos if self._mouseState == self.MS_DRAG_LEFT else self.GetStart(self._mouseOrigin.event)
             end_date = self._mouseDragPos if self._mouseState == self.MS_DRAG_RIGHT else self.GetEnd(self._mouseOrigin.event)
 
-            # Émettre l'événement virtuel avec les données
-            self.event_generate(
-                "<<DatesChanged>>",
-                when="tail",
-                event=self._mouseOrigin.event,
-                start=start_date,
-                end=end_date
+            self._pending_dates_change = (
+                self._mouseOrigin.event, start_date, end_date
             )
+            self.event_generate("<<DatesChanged>>", when="tail")
 
         elif self._mouseState == self.MS_DRAGGING:
             start_date = self._mouseDragPos
             end_date = start_date + (self.GetEnd(self._mouseOrigin.event) - self.GetStart(self._mouseOrigin.event))
 
-            # Émettre l'événement virtuel avec les données
-            self.event_generate(
-                "<<DatesChanged>>",
-                when="tail",
-                event=self._mouseOrigin.event,
-                start=start_date,
-                end=end_date
+            self._pending_dates_change = (
+                self._mouseOrigin.event, start_date, end_date
             )
+            self.event_generate("<<DatesChanged>>", when="tail")
 
         # Réinitialisation des états de la souris
         self._mouseState = self.MS_IDLE
@@ -1716,15 +1669,15 @@ class CalendarCanvas(tk.Canvas):
 
     def _winfo_rgb(self, color):
         """Convertit une couleur Tkinter en tuple RGB."""
-        return self.winfo_rgb(color)  # Utilise la méthode winfo_rgb du widget
+        return tuple(component // 257 for component in self.main_canvas.winfo_rgb(color))
 
     def _DrawParent(self, startIndex, endIndex, startIndexRecursive, endIndexRecursive, y, yMax, event, w):
         """Dessine un événement parent."""
         x0 = startIndexRecursive * w
         x1 = endIndexRecursive * w - 1.0
-        y0 = y * (self._eventHeight + self._margin) + self._marginTop
+        y0 = y * (self._eventHeight + self._margin)
         y1 = y0 + self._eventHeight
-        y2 = yMax * (self._eventHeight + self._margin) + self._marginTop - self._margin
+        y2 = yMax * (self._eventHeight + self._margin) - self._margin
         color = self.GetBackgroundColor(event)
 
         # Boîte globale
@@ -1756,8 +1709,8 @@ class CalendarCanvas(tk.Canvas):
         """Dessine un événement feuille."""
         x0 = startIndex * w
         x1 = endIndex * w - 1.0
-        y0 = yMin * (self._eventHeight + self._margin) + self._marginTop
-        y1 = yMax * (self._eventHeight + self._margin) + self._marginTop - self._margin
+        y0 = yMin * (self._eventHeight + self._margin)
+        y1 = yMax * (self._eventHeight + self._margin) - self._margin
 
         # Boîte
         self._DrawBox(event, x0, y0, x1, y1, self.GetBackgroundColor(event))
@@ -1777,7 +1730,7 @@ class CalendarCanvas(tk.Canvas):
         outline = self._outlineColorLight
         if event in self._selection:
             outline = "blue"  # ou une autre couleur de sélection
-            color = "SystemHighlight"  # ou une autre couleur de sélection
+            color = "#0078d7"
 
         self.main_canvas.create_rectangle(x0, y0, x1, y1, fill=color, outline=outline, width=1,
                                           tags="event")  # width=1 pour la bordure
@@ -1801,7 +1754,7 @@ class CalendarCanvas(tk.Canvas):
     def _DrawText(self, event, x0, y0, x1, y1):
         """Dessine le texte de l'événement."""
         font = self.GetFont(event)
-        color = "SystemHighlightText" if event in self._selection else self.GetForegroundColor(event)
+        color = "#ffffff" if event in self._selection else self.GetForegroundColor(event)
         text = shortenText(self.main_canvas, self.GetText(event), int(x1 - x0 - self._margin * 2))
         # self.main_canvas.create_text(x0 + self._margin, y0 + self._eventHeight / 3 + (y1 - y0 - h - 2 * self._eventHeight / 3) / 2,
         #                           text=text, font=font, fill=color, anchor="nw", tags="text")

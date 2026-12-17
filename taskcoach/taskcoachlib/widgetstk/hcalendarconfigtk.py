@@ -173,6 +173,24 @@ class HierarchicalCalendarConfigDialog(tk.Toplevel):
         for i, text in enumerate(self._calendar_formats):
             ttk.Radiobutton(format_frame, text=text, variable=self.calendar_format_var, value=text).pack(anchor=tk.W, padx=10, pady=2)
 
+        header_frame = ttk.LabelFrame(main_frame, text="En-tête")
+        header_frame.pack(fill=tk.X, pady=(0, 10))
+        header_format = self._settings.getint(
+            self._settings_section, "headerformat", fallback=2
+        )
+        self.show_week_number_var = tk.BooleanVar(
+            self, value=bool(header_format & 1)
+        )
+        self.show_date_var = tk.BooleanVar(self, value=bool(header_format & 2))
+        ttk.Checkbutton(
+            header_frame,
+            text="Numéro de semaine",
+            variable=self.show_week_number_var,
+        ).pack(anchor=tk.W, padx=10, pady=2)
+        ttk.Checkbutton(
+            header_frame, text="Date", variable=self.show_date_var
+        ).pack(anchor=tk.W, padx=10, pady=2)
+
         # Section Affichage
         # 2. Option d'affichage de l'heure actuelle
         # display_frame = ttk.LabelFrame(master, text="Affichage")
@@ -253,6 +271,11 @@ class HierarchicalCalendarConfigDialog(tk.Toplevel):
             calendar_format_index = self._calendar_formats.index(self.calendar_format_var.get())
             self._settings.set(self._settings_section, 'calendarformat', str(calendar_format_index))
             self._settings.set(self._settings_section, 'drawnow', str(self.show_now_var.get()))
+            header_format = int(self.show_week_number_var.get())
+            header_format |= int(self.show_date_var.get()) << 1
+            self._settings.set(
+                self._settings_section, 'headerformat', str(header_format)
+            )
 
             # # Convertir la couleur hexadécimale en format R,G,B pour la sauvegarde
             # hex_color = self._highlight_color.lstrip('#')
@@ -313,4 +336,3 @@ if __name__ == '__main__':
     dialog = HierarchicalCalendarConfigDialog(root, settings=config, settingsSection='Calendar')
 
     root.mainloop()
-
