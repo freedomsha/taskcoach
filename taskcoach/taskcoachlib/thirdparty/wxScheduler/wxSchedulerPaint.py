@@ -2095,7 +2095,7 @@ class wxSchedulerPaint(object):
             self._headerPanel.Refresh()
         log.info("wxSchedulerPaint.Refresh est terminé !")
 
-    def SetHeaderPanel(self, panel):
+    def SetResizableSetHeaderPanel(self, panel):
         """
         Définit un panneau wx.Panel comme zone d'en-tête indépendante.
         Les en-têtes seront alors dessinés sur ce panneau, indépendamment du scroll vertical.

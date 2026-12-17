@@ -70,34 +70,14 @@ class tkDrawer(object):
         if not text:
             return 0, 0
 
-        # Estimation approximative : 6 pixels par caractère, 12 pixels de hauteur
-        # Cette approximation ne tient pas compte de la police,
-        # de la taille de caractères ni des accents.
-        # width = len(text) * 6
-        # height = 12
-        # Cependant, une correction naïve avec tkinter.font.Font()
-        # peut échouer si aucun interpréteur Tk n’est initialisé. Il faut donc :
-        #
-        # utiliser la police du Canvas si elle est connue ;
-        # utiliser tkinter.font.Font avec le master du Canvas ;
-        # prévoir un repli raisonnable.
         if font is None:
-            # font = tkfont.Font(font=self.canvas.cget("font"))
-            font = self.canvas.cget("font")
-
-        # width = font.measure(text)
-        # height = font.metrics("linespace")
+            font = "TkDefaultFont"
 
         try:
             if isinstance(font, tkfont.Font):
                 tk_font = font
-            elif isinstance(font, str):
-                tk_font = tkfont.nametofont(font)
             else:
-                tk_font = tkfont.Font(
-                    master=self.canvas,
-                    **font,
-                )
+                tk_font = tkfont.Font(master=self.canvas, font=font)
 
             width = tk_font.measure(text)
             metrics = tk_font.metrics()

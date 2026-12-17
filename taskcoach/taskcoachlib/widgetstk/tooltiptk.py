@@ -384,7 +384,9 @@ class ToolTipMixin:
             ("<Unmap>", self._on_tooltip_leave),
             ("<Destroy>", self._on_tooltip_destroy),
         ):
+            log.info("ToolTipMixin.__init__ : appel de bind_class avec le tag %s, la sequence %s et le callback %s.", self._tooltip_tag, sequence, callback)
             self._tooltip_bindings[sequence] = target.bind_class(self._tooltip_tag, sequence, callback)
+        log.info("ToolTipMixin.__init__ : Initialisation terminée !")
 
     def SetToolTipsEnabled(self, enabled):
         """Active le survol, ou annule immédiatement le timer et l'affichage."""

@@ -78,11 +78,33 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
         self.__onDropFilesCallback = kwargs.pop("onDropFiles", None)
         self.__onDropMailCallback = kwargs.pop("onDropMail", None)
 
-        # Créer un frame comme conteneur
-        tk.Frame.__init__(self, parent)
+        # # Créer un frame comme conteneur
+        # tk.Frame.__init__(self, parent)
+        # Or tkScheduler.__init__() appelle déjà tk.Frame.__init__(self, master, ...).
+        # En lui passant self comme master, le widget devient son propre parent.
+        # Tkinter boucle ensuite en remontant la chaîne des parents dans _root().
+        # C’est pourquoi la pile s’arrête sur bind_class():
+        # ce n’est vraisemblablement pas cette méthode qui est bloquée,
+        # mais la recherche de la racine Tk.
 
         # Initialiser tkScheduler avec ce frame comme master
-        tkScheduler.__init__(self, self, *args, **kwargs)
+        # tkScheduler initialise déjà le Frame avec son parent.
+        # Lui passer le Calendar comme master, jamais self.
+        # tkScheduler.__init__(self, self, *args, **kwargs)
+        tkScheduler.__init__(self, parent, *args, **kwargs)
+        log.info(
+            "CalendarContent placement : content=%s mapped=%s size=%sx%s ; "
+            "canvas=%s mapped=%s size=%sx%s",
+            self,
+            self.winfo_ismapped(),
+            self.winfo_width(),
+            self.winfo_height(),
+            self.canvas,
+            self.canvas.winfo_ismapped(),
+            self.canvas.winfo_width(),
+            self.canvas.winfo_height(),
+        )
+        log.info("Avant ToolTipMixin.__init__")
 
         # Initialise le mixin
         tooltip.ToolTipMixin.__init__(
@@ -90,7 +112,7 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
             tooltipWidget=self.canvas,
         )
 
-        log.debug(f"_CalendarContent.__init__ : après super args={args}, kwargs={kwargs}")
+        log.info(f"_CalendarContent.__init__ : après ToolTipMixin.__init__ args={args}, kwargs={kwargs}")
 
         self.getItemTooltipData = parent.getItemTooltipData
 
@@ -130,6 +152,7 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
 
         tkTimeFormat.SetFormatFunction(self.__formatTime)
         log.info("_CalendarContent initialisé !")
+
 
     @staticmethod
     def __formatTime(dateTime, includeMinutes=False):
@@ -490,6 +513,7 @@ class Calendar(tk.Frame):
         # self._headers.pack(side=tk.TOP, fill=tk.X)
         self._headers.pack(side="top", fill="x")
 
+        log.info("Calendar.__init__ : Initialisation du panneau de tâches")
         # Initialisation du panneau des tâches
         self._content = _CalendarContent(
             self, taskList, iconProvider,
@@ -498,12 +522,47 @@ class Calendar(tk.Frame):
             popupMenu=popupMenu,
             *args, **kwargs
         )
+        log.info("Calendar.__init__ : fin de l'initialisation du panneau de tâches. -> pack.")
         # self._content.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self._content.pack(side="top", fill="both", expand=True)
 
+        # Diagnostic après le retour à la boucle d'événements Tk.
+        self.after(500, self._log_geometry_chain)
+        log.info(
+            "Calendar placement : Calendar=%s mapped=%s size=%sx%s ; "
+            "content=%s mapped=%s size=%sx%s",
+            self,
+            self.winfo_ismapped(),
+            self.winfo_width(),
+            self.winfo_height(),
+            self._content,
+            self._content.winfo_ismapped(),
+            self._content.winfo_width(),
+            self._content.winfo_height(),
+        )
         # Définit le panneau _headers comme zone d'en-tête indépendante
         self.after(100, lambda: self._content.SetHeaderPanel(self._headers))
         log.info("Calendar.__init__ : initialisation terminée !")
+
+    def _log_geometry_chain(self):
+        """Journalise le placement de Calendar et de ses ancêtres Tk."""
+        widget = self
+
+        while widget is not None:
+            try:
+                log.info(
+                    "Calendar geometry : widget=%s class=%s manager=%r "
+                    "mapped=%s size=%sx%s",
+                    widget,
+                    widget.winfo_class(),
+                    widget.winfo_manager(),
+                    widget.winfo_ismapped(),
+                    widget.winfo_width(),
+                    widget.winfo_height(),
+                )
+                widget = widget.master
+            except tk.TclError:
+                break
 
     def Draw(self, dc=None):
         """

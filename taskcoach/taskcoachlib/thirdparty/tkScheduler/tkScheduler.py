@@ -84,8 +84,9 @@ class tkScheduler(tkSchedulerCore, tk.Frame):
         self._size_timer_id = None
         self._refresh_timer_id = None
         self._showNow = True
-        self.Refresh() # Premier dessin
+        # self.Refresh()  # Premier dessin
         self._start_refresh_timer()
+        self.bind("<Destroy>", self._on_destroy, add="+")
 
         log.info("tkScheduler initialisé !")
 
@@ -102,21 +103,52 @@ class tkScheduler(tkSchedulerCore, tk.Frame):
         # Barres de défilement
         v_scroll = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         v_scroll.grid(row=0, column=1, sticky="ns")
-        h_scroll = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
-        h_scroll.grid(row=1, column=0, sticky="ew")
+        self._h_scroll = ttk.Scrollbar(
+            self, orient="horizontal", command=self.canvas.xview
+        )
+        self._h_scroll.grid(row=1, column=0, sticky="ew")
 
         # Lier les barres de défilement au canevas
-        self.canvas.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
+        self.canvas.configure(
+            yscrollcommand=v_scroll.set, xscrollcommand=self._set_xscroll
+        )
+
+    def _set_xscroll(self, first, last):
+        self._h_scroll.set(first, last)
+        header_canvas = getattr(self, "_headerCanvas", None)
+        if header_canvas is not None and header_canvas.winfo_exists():
+            header_canvas.xview_moveto(first)
 
     def _bind_events(self):
         """Lie les événements du widget aux méthodes de gestion."""
         # Le redimensionnement du widget est géré par l'événement <Configure>
-        self.bind("<Configure>", self.OnSize)
+        # self.bind("<Configure>", self.OnSize)
+        self.bind("<Configure>", self.OnSize, add="+")
+        self.canvas.bind("<Configure>", self.OnCanvasSize, add="+")
 
         # Le timer de rafraîchissement est géré par la méthode 'after'
         # Les événements de souris sont déjà liés dans tkSchedulerPaint sur le canevas
 
     # --- Gestionnaires d'événements ---
+    def OnCanvasSize(self, event=None):
+        """
+        Redessine après que Tkinter a attribué sa taille au Canvas.
+
+        Le premier Refresh peut survenir avant l'affichage effectif du widget.
+        Le rappel différé laisse le temps au gestionnaire de géométrie de
+        terminer la mise en place.
+        """
+        if event is not None and (event.width <= 1 or event.height <= 1):
+            return
+
+        timer_id = getattr(self, "_canvas_size_timer_id", None)
+        if timer_id is not None:
+            try:
+                self.after_cancel(timer_id)
+            except tk.TclError:
+                pass
+
+        self._canvas_size_timer_id = self.after(50, self._refresh_after_canvas_size)
 
     def OnSize(self, event=None):
         """
@@ -129,6 +161,29 @@ class tkScheduler(tkSchedulerCore, tk.Frame):
 
         # Programme un rafraîchissement après 250ms d'inactivité
         self._size_timer_id = self.after(250, self.Refresh)
+
+    def _refresh_after_canvas_size(self):
+        self._canvas_size_timer_id = None
+
+        if not self.winfo_exists() or not self.canvas.winfo_exists():
+            return
+
+        # S'assurer que le rafraîchissement n’a lieu qu’une fois
+        # que le Canvas est mappé et possède une taille exploitable.
+        if not self.canvas.winfo_ismapped():
+            return
+
+        width = self.canvas.winfo_width()
+        height = self.canvas.winfo_height()
+        log.info(
+            "tkScheduler._refresh_after_canvas_size : Canvas prêt pour le dessin : %sx%s, mapped=%s",
+            width,
+            height,
+            self.canvas.winfo_ismapped(),
+        )
+
+        if width > 1 and height > 1:
+            self.Refresh()
 
     def _start_refresh_timer(self):
         """Démarre le timer qui rafraîchit l'indicateur 'maintenant'."""
@@ -150,6 +205,27 @@ class tkScheduler(tkSchedulerCore, tk.Frame):
         if self._showNow:
             self._refresh_timer_id = self.after(60000, self._on_refresh_timer)
 
+    def _on_destroy(self, event):
+        if event.widget is not self:
+            return
+
+        for attribute in (
+            "_size_timer_id",
+            "_canvas_size_timer_id",
+            "_refresh_timer_id",
+        ):
+            timer_id = getattr(self, attribute, None)
+            if timer_id is not None:
+                try:
+                    self.after_cancel(timer_id)
+                except tk.TclError:
+                    pass
+                setattr(self, attribute, None)
+
+        for schedule in self._schBind:
+            schedule.unbind_callback(self._on_schedule_changed)
+        self._schBind.clear()
+
     # --- Méthodes publiques surchargées ---
 
     def Refresh(self):
@@ -169,9 +245,13 @@ class tkScheduler(tkSchedulerCore, tk.Frame):
 
         # Met à jour la zone de défilement du canevas.
         # 'bbox("all")' retourne le rectangle englobant tous les items dessinés.
-        scroll_region = self.canvas.bbox("all")
-        if scroll_region:
-            self.canvas.config(scrollregion=scroll_region)
+        width, height = self._virtualSize
+        if width and height:
+            self.canvas.config(scrollregion=(0, 0, width, height))
+        else:
+            scroll_region = self.canvas.bbox("all")
+            if scroll_region:
+                self.canvas.config(scrollregion=scroll_region)
 
         log.info("tkScheduler.Refresh : Affichage rafraîchi.")
 

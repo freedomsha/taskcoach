@@ -87,6 +87,7 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
         self._freeze_level = 0  # Pour gérer Freeze/Thaw
 
         self._schedules = []
+        self._schBind = []
         self._periodCount = 1
 
         # --- Heures de travail par défaut ---
@@ -140,16 +141,13 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
         elif self._viewType == SCHEDULER_WEEKLY:
             offset = timedelta(weeks=self._periodCount)
         elif self._viewType == SCHEDULER_MONTHLY:
-            # Pour le mois, on avance de mois en mois
-            # Le calcul exact se fait en ajoutant/soustrayant les mois
-            new_month = self._currentDate.month + (1 if side == SCHEDULER_NEXT else -1)
-            new_year = self._currentDate.year
-            if new_month > 12:
-                new_month = 1
-                new_year += 1
-            elif new_month < 1:
-                new_month = 12
-                new_year -= 1
+            month_index = (
+                self._currentDate.year * 12
+                + self._currentDate.month - 1
+                + self._periodCount * (1 if side == SCHEDULER_NEXT else -1)
+            )
+            new_year, zero_based_month = divmod(month_index, 12)
+            new_month = zero_based_month + 1
 
             # Gère le cas où le jour n'existe pas dans le nouveau mois (ex: 31 Avril)
             last_day_of_new_month = calendar.monthrange(new_year, new_month)[1]
@@ -175,14 +173,21 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
             schedules (tkSchedule or list/tuple): Le ou les plannings à ajouter.
         """
         if isinstance(schedules, tkSchedule):
-            self._schedules.append(schedules)
+            schedules = [schedules]
         elif isinstance(schedules, (list, tuple)):
-            for sc in schedules:
-                if not isinstance(sc, tkSchedule):
-                    raise InvalidSchedule("L'objet fourni n'est pas un tkSchedule valide.")
-                self._schedules.append(sc)
+            schedules = list(schedules)
         else:
             raise ValueError("La valeur passée est invalide. Fournissez un tkSchedule ou une liste.")
+
+        for schedule in schedules:
+            if not isinstance(schedule, tkSchedule):
+                raise InvalidSchedule("L'objet fourni n'est pas un tkSchedule valide.")
+
+        for schedule in schedules:
+            self._schedules.append(schedule)
+            if not any(bound is schedule for bound in self._schBind):
+                schedule.bind_callback(self._on_schedule_changed)
+                self._schBind.append(schedule)
 
         self.Refresh()
 
@@ -193,29 +198,34 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
         Args:
             schedule_or_index (int or tkSchedule): L'index ou l'objet à supprimer.
         """
-        schedule_to_delete = None
         if isinstance(schedule_or_index, int):
-            schedule_to_delete = self._schedules.pop(schedule_or_index)
+            schedule = self._schedules.pop(schedule_or_index)
         elif isinstance(schedule_or_index, tkSchedule):
             self._schedules.remove(schedule_or_index)
-            schedule_to_delete = schedule_or_index
+            schedule = schedule_or_index
         else:
             raise ValueError("Passez un entier (index) ou une instance de tkSchedule.")
 
-        # Note : La gestion Unbind/Destroy de wxPython est supprimée.
-        # En Python, la suppression de la liste suffit si aucune autre référence
-        # n'existe sur l'objet.
+        if not any(item is schedule for item in self._schedules):
+            schedule.unbind_callback(self._on_schedule_changed)
+            self._schBind = [item for item in self._schBind if item is not schedule]
 
+        self.Refresh()
+
+    def _on_schedule_changed(self, event):
+        """Redessine lorsque les propriétés d'un planning sont modifiées."""
         self.Refresh()
 
     def DeleteAll(self):
         """Supprime tous les plannings."""
         self.Freeze()
         try:
+            for schedule in self._schBind:
+                schedule.unbind_callback(self._on_schedule_changed)
+            self._schBind.clear()
             self._schedules.clear()
         finally:
             self.Thaw()
-        self.Refresh()
 
     def GetDate(self):
         """Retourne la date courante affichée."""
@@ -252,18 +262,27 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
             date = None
 
         # Calcule les dates de début et de fin de la vue actuelle
-        start_view = self._currentDate.replace(hour=0, minute=0, second=0)
+        start_view = self._currentDate.replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
 
         if self._viewType == SCHEDULER_DAILY:
             end_view = start_view + timedelta(days=self._periodCount)
         elif self._viewType == SCHEDULER_WEEKLY:
-            start_view = Utils.setToWeekDayInSameWeek(start_view, 0, self._weekstart)
+            week_start = self._weekstart - 1 if self._weekstart else 6
+            start_view = Utils.setToWeekDayInSameWeek(
+                start_view, 0, week_start
+            )
             end_view = start_view + timedelta(weeks=self._periodCount)
         elif self._viewType == SCHEDULER_MONTHLY:
             start_view = start_view.replace(day=1)
-            # Calcule la fin du mois
-            _, days_in_month = calendar.monthrange(start_view.year, start_view.month)
-            end_view = start_view + timedelta(days=days_in_month)
+            month_index = (
+                start_view.year * 12 + start_view.month - 1 + self._periodCount
+            )
+            end_year, zero_based_month = divmod(month_index, 12)
+            end_view = start_view.replace(
+                year=end_year, month=zero_based_month + 1
+            )
         else:
             return False
 
@@ -359,10 +378,15 @@ class tkSchedulerCore(tkSchedulerPaint, tkSchedule):
             self._viewType = view
 
         self._calculateWorkHour()
-        self.Refresh()
+        # self.Refresh()
 
     def SetWeekStart(self, weekstart):
         """Définit le jour de début de semaine (Lundi ou Dimanche)."""
+        if weekstart not in (
+            SCHEDULER_WEEKSTART_MONDAY,
+            0,
+        ):
+            raise ValueError("Le début de semaine doit être lundi ou dimanche.")
         self._weekstart = weekstart
         self.Refresh()
 

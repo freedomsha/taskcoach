@@ -106,7 +106,14 @@ class tkReportScheduler:
         scheduler_printer.Draw()
 
         # 3. Générer le fichier PostScript
-        page_canvas.postscript(file=output_filename, colormode='color')
+        page_canvas.postscript(
+            file=output_filename,
+            colormode="color",
+            x=0,
+            y=0,
+            width=A4_WIDTH_POINTS,
+            height=A4_HEIGHT_POINTS,
+        )
 
         # 4. Nettoyer en détruisant la fenêtre temporaire
         temp_root.destroy()

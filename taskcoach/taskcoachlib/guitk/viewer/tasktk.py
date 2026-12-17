@@ -1088,8 +1088,6 @@ class TimelineViewer(BaseTaskTreeViewer):
     minimum_span = 1/24  # une heure en coordonnées exprimées en jours
 
 
-
-
 class SquareTaskViewer(BaseTaskTreeViewer):
     """
     Visualiseur des tâches sous forme de carte carrée.
@@ -1793,11 +1791,35 @@ class CalendarViewer(
     # def createWidget(self):
     def createWidget(self, parent):
         """Construit le calendrier dans le cadre prévu par la classe de base."""
+        log.info(
+            "CalendarViewer.createWidget : début, parent=%s manager=%r",
+            parent,
+            parent.winfo_manager(),
+        )
         popup = self.createTaskPopupMenu()
         self._popupMenus.append(popup)
-        return calendarwidgettk.Calendar(parent, self.presentation(), self.iconName,
-            self.onSelect, self.onEdit, self.onCreate, self.onChangeConfig,
-            popup, adapter=self, **self.widgetCreationKeywordArguments())
+        # return calendarwidgettk.Calendar(parent, self.presentation(), self.iconName,
+        #     self.onSelect, self.onEdit, self.onCreate, self.onChangeConfig,
+        #     popup, adapter=self, **self.widgetCreationKeywordArguments())
+        widget = calendarwidgettk.Calendar(
+            parent,
+            self.presentation(),
+            self.iconName,
+            self.onSelect,
+            self.onEdit,
+            self.onCreate,
+            self.onChangeConfig,
+            popup,
+            adapter=self,
+            **self.widgetCreationKeywordArguments()
+        )
+
+        log.info(
+            "CalendarViewer.createWidget : Calendar construit, widget=%s manager=%r",
+            widget,
+            widget.winfo_manager(),
+        )
+        return widget
 
     def onChangeConfig(self):
         """

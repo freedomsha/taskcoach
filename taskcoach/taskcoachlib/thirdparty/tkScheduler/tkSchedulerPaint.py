@@ -17,11 +17,16 @@ Il a un rôle de moteur de rendu :
 La logique est basée sur un objet "drawer" (tkDrawer) qui abstrait les
 opérations de dessin sur le canevas Tkinter.
 """
-# Voici la conversion du fichier wxSchedulerPaint.py de wxPython vers Tkinter. J'ai adapté la logique de dessin, la gestion des événements et les calculs de taille pour qu'ils fonctionnent avec les widgets et les bibliothèques standards de Tkinter.
+# Voici la conversion du fichier wxSchedulerPaint.py de wxPython vers Tkinter.
+# J'ai adapté la logique de dessin, la gestion des événements et les calculs
+# de taille pour qu'ils fonctionnent avec les widgets et les bibliothèques
+# standards de Tkinter.
 #
 # Le fichier tkSchedulerPaint.py converti
 #
-# Ce code réimplémente la logique de rendu pour un widget de planification en utilisant le canevas de Tkinter. La structure de la classe est conservée, mais les appels spécifiques à wxPython sont remplacés par leurs équivalents Tkinter.
+# Ce code réimplémente la logique de rendu pour un widget de planification
+# en utilisant le canevas de Tkinter. La structure de la classe est conservée,
+# mais les appels spécifiques à wxPython sont remplacés par leurs équivalents Tkinter.
 
 # Explications et prochaines étapes
 #
@@ -55,22 +60,15 @@ opérations de dessin sur le canevas Tkinter.
 #         Les méthodes _paintDaily, _paintDay et _paintPeriod conservent
 #         la même logique de haut niveau, mais les appels de dessin passent par l'objet drawer.
 #
-#         Important : J'ai pour l'instant implémenté la logique de base pour
-#         la vue journalière (_paintDaily).
-#         TODO :Les vues hebdomadaire (_paintWeekly) et mensuelle (_paintMonthly)
-#         doivent encore être développées, mais la structure est en place.
+#         Les vues journalière, hebdomadaire et mensuelle sont rendues par
+#         _paintDaily, _paintWeekly et _paintMonthly.
 #
-#     Coordonnées et calculs : La logique pour calculer la position des événements (_computeCoords, _splitSchedules, _getSchedInPeriod) a été conservée mais adaptée pour utiliser les objets datetime de Python au lieu de wx.DateTime.
+#     Coordonnées et calculs : La logique pour calculer la position des événements
+#     (_computeCoords, _splitSchedules, _getSchedInPeriod) a été conservée
+#     mais adaptée pour utiliser les objets datetime de Python au lieu de wx.DateTime.
 #
-# TODO :Pour continuer, vous devrez :
-#
-#     Intégrer cette classe dans votre application Tkinter principale.
-#     Vous créerez une instance de tkSchedulerPaint en lui passant votre widget Canvas.
-#
-#     Compléter _paintWeekly et _paintMonthly en suivant le modèle de _paintDaily.
-#     La logique consiste à diviser le canevas en sections (7 jours pour la semaine,
-#     une grille pour le mois) et à appeler _paintPeriod ou _paintDay pour chaque section.
-#
+# Les dimensions virtuelles du canevas et les coordonnées des événements
+# sont recalculées à chaque rendu pour prendre en charge le défilement et les clics.
 #     Gérer les événements générés (ex: <<ScheduleActivated>>)
 #     dans votre code principal en utilisant widget.bind("<<ScheduleActivated>>", votre_fonction).
 #
@@ -79,6 +77,7 @@ opérations de dessin sur le canevas Tkinter.
 import logging
 import math
 import calendar
+import tkinter as tk
 from datetime import datetime, timedelta
 
 from .tkSchedule import tkSchedule
@@ -152,6 +151,9 @@ class tkSchedulerPaint(object):
         self._headerCursorState = 0
         self._headerDragOrigin = None
         self._headerDragBase = None
+        self._headerCanvas = None
+        self._headerPanelDrawHeaders = None
+        self._virtualSize = (0, 0)
 
         # --- États d'interaction ---
         self._scheduleDraggingState = STATE_NONE
@@ -180,25 +182,28 @@ class tkSchedulerPaint(object):
 
     # --- Gestionnaires d'événements Tkinter ---
     def _on_left_down(self, event):
-        point = (event.x, event.y)
+        point = self._canvasPoint(event)
         shiftDown = bool(event.state & 0x0001)
         self._doClickControl(point, shiftDown)
 
     def _on_left_up(self, event):
-        point = (event.x, event.y)
+        point = self._canvasPoint(event)
         self._doEndClickControl(point)
 
     def _on_motion(self, event):
-        point = (event.x, event.y)
+        point = self._canvasPoint(event)
         self._doMove(point)
 
     def _on_right_click(self, event):
-        point = (event.x, event.y)
+        point = self._canvasPoint(event)
         self._doRightClickControl(point)
 
     def _on_double_click(self, event):
-        point = (event.x, event.y)
+        point = self._canvasPoint(event)
         self._doDClickControl(point)
+
+    def _canvasPoint(self, event):
+        return self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
 
     # --- Logique de contrôle (adaptée de wxPython) ---
 
@@ -402,6 +407,11 @@ class tkSchedulerPaint(object):
             maxX, maxY = pointMax
             if minY <= pp[1] <= maxY and minX <= pp[0] <= maxX:
                 theTime = Utils.copyDateTime(dt)
+                if (
+                    self._viewType == SCHEDULER_MONTHLY
+                    and self._style == SCHEDULER_VERTICAL
+                ):
+                    return pp, theTime
                 if self._style == SCHEDULER_VERTICAL:
                     # Interpolation du temps en fonction de la position Y
                     ratio = (pp[1] - minY) / (maxY - minY)
@@ -461,7 +471,9 @@ class tkSchedulerPaint(object):
             Tuple (r_min, r_max, theTime)
         """
         log.debug(
-            f"tkSchedulerPaint._computeStartCoords : Lancé par self={self} avec point({point.x}, {point.y})."
+            "tkSchedulerPaint._computeStartCoords : Lancé avec point(%s, %s).",
+            point[0],
+            point[1],
         )
         p_min, p_max, schedule = self._scheduleDragged
 
@@ -673,8 +685,8 @@ class tkSchedulerPaint(object):
         self._schedulesCoords = []
         self._datetimeCoords = []
 
-        day = self.GetDate().date() # Utilise un objet date
-        day_dt = datetime(day.year, day.month, day.day) # Convertit en datetime
+        day = self.GetDate().date()  # Utilise un objet date
+        day_dt = datetime(day.year, day.month, day.day)  # Convertit en datetime
 
         if self._viewType == SCHEDULER_DAILY:
             return self._paintDaily(drawer, day_dt, x, y, width, height)
@@ -684,6 +696,15 @@ class tkSchedulerPaint(object):
             return self._paintMonthly(drawer, day_dt, x, y, width, height)
 
         return width, height
+
+    # def SetResizable(self, value):
+    #     """
+    #     Définit si la vue doit être redimensionnable proportionnellement à la zone disponible.
+    #
+    #     Args:
+    #         value: booléen
+    #     """
+    #     self._resizable = bool(value)
 
     def _paintDaily(self, drawer, day, x, y, width, height):
         """Affiche les plannings de la journée."""
@@ -717,6 +738,20 @@ class tkSchedulerPaint(object):
             minWidth += w
             x += w
             width -= w
+        else:
+            max_hour_height = 0
+            for idx in range(self._periodCount):
+                _, hour_height = drawer.DrawHours(
+                    x + width * idx / self._periodCount,
+                    y,
+                    width / self._periodCount,
+                    height,
+                    self._style,
+                )
+                max_hour_height = max(max_hour_height, hour_height)
+            minHeight += max_hour_height
+            y += max_hour_height
+            height -= max_hour_height
 
         theDay = Utils.copyDateTime(day)
         for idx in range(self._periodCount):
@@ -732,7 +767,10 @@ class tkSchedulerPaint(object):
             minHeight += dh
             theDay += timedelta(days=1)
 
-        return minWidth, minHeight
+        return (
+            max(minWidth, DAY_SIZE_MIN[0] * self._periodCount),
+            max(minHeight, DAY_SIZE_MIN[1]),
+        )
 
     def _paintDay(self, drawer, day, x, y, width, height):
         """Dessine les plannings d'une journée."""
@@ -798,7 +836,9 @@ class tkSchedulerPaint(object):
         log.debug(f"tkSchedulerPaint._paintWeekly: Affichage de la grille pour la semaine du {day.strftime('%Y-%m-%d')}")
 
         # Détermine le premier jour de la période à afficher
-        first_day = Utils.setToWeekDayInSameWeek(day, 0, self._weekstart)
+        first_day = Utils.setToWeekDayInSameWeek(
+            day, 0, self._weekstart - 1 if self._weekstart else 6
+        )
         # firstDay.SetHour(0)
         # firstDay.SetMinute(0)
         # firstDay.SetSecond(0)
@@ -851,7 +891,7 @@ class tkSchedulerPaint(object):
                 max_dy = max(max_dy, h)
                 current_day += timedelta(weeks=1)
 
-            header_h -= max_dy
+            header_h += max_dy
 
         # Ajuster la zone de dessin principale sous les en-têtes
         min_height += header_h
@@ -938,7 +978,9 @@ class tkSchedulerPaint(object):
         log.debug(f"tkSchedulerPaint._paintWeeklyHeaders: Dessin des en-têtes pour la semaine du {day.strftime('%Y-%m-%d')}")
 
         # Trouve le premier jour de la semaine (lundi ou dimanche)
-        firstDay = Utils.setToWeekDayInSameWeek(day, 0, self._weekstart)
+        firstDay = Utils.setToWeekDayInSameWeek(
+            day, 0, self._weekstart - 1 if self._weekstart else 6
+        )
         # firstDay.SetHour(0)
         # firstDay.SetMinute(0)
         # firstDay.SetSecond(0)
@@ -1045,7 +1087,10 @@ class tkSchedulerPaint(object):
         if self._style == SCHEDULER_VERTICAL:
             # Obtenir la matrice du mois depuis le module calendar
             # Ex: [[0, 0, 1, 2, 3, 4, 5], [6, 7, ...]]
-            month_grid = calendar.monthcalendar(day.year, day.month)
+            first_weekday = self._weekstart - 1 if self._weekstart else 6
+            month_grid = calendar.Calendar(firstweekday=first_weekday).monthdayscalendar(
+                day.year, day.month
+            )
             num_weeks = len(month_grid)
 
             # Calculer les dimensions de chaque cellule
@@ -1165,29 +1210,75 @@ class tkSchedulerPaint(object):
                 x + width / daysCount * dayN, y, width / daysCount, height, highlight=day_color
             )
 
-        if blocks:
-            dayWidth = width / len(blocks)
-            for idx, block in enumerate(blocks):
+        if self._style == SCHEDULER_VERTICAL:
+            if blocks:
+                day_width = width / len(blocks)
+                for idx, block in enumerate(blocks):
+                    for schedule in block:
+                        xx, yy, w, h = drawer.DrawScheduleVertical(
+                            schedule, start, self._get_working_hours(),
+                            x + day_width * idx, y, day_width, height
+                        )
+                        self._schedulesCoords.append(
+                            (schedule, (xx, yy), (xx + w, yy + h))
+                        )
+        else:
+            offset_y = 0
+            for block in blocks:
+                block_height = 0
                 for schedule in block:
-                    xx, yy, w, h = drawer.DrawScheduleVertical(
-                        schedule, start, self._get_working_hours(),
-                        x + dayWidth * idx, y, dayWidth, height
+                    xx, yy, w, h = drawer.DrawScheduleHorizontal(
+                        schedule,
+                        start,
+                        daysCount,
+                        self._get_working_hours(),
+                        x,
+                        y + offset_y,
+                        width,
+                        height,
                     )
                     self._schedulesCoords.append(
                         (schedule, (xx, yy), (xx + w, yy + h))
                     )
+                    block_height = max(block_height, h)
+                offset_y += block_height
 
         # Enregistrer les coordonnées pour la détection de clics
         nbHours = len(self._lstDisplayedHours)
+        if nbHours == 0:
+            return width, height
+
+        now = datetime.now()
         for dayN in range(daysCount):
             theDay = start + timedelta(days=dayN)
             for hour_idx, hour in enumerate(self._lstDisplayedHours):
                 dt = theDay.replace(hour=hour.hour, minute=hour.minute, second=0)
-                px = x + width * dayN / daysCount
-                py = y + height * hour_idx / nbHours
-                pw = width / daysCount
-                ph = height / nbHours
+                if self._style == SCHEDULER_VERTICAL:
+                    px = x + width * dayN / daysCount
+                    py = y + height * hour_idx / nbHours
+                    pw = width / daysCount
+                    ph = height / nbHours
+                else:
+                    slot_index = nbHours * dayN + hour_idx
+                    px = x + width * slot_index / (nbHours * daysCount)
+                    py = y
+                    pw = width / (nbHours * daysCount)
+                    ph = height
                 self._datetimeCoords.append((dt, (px, py), (px + pw, py + ph)))
+
+                if (
+                    getattr(self, "_showNow", False)
+                    and now.date() == theDay.date()
+                    and dt <= now < dt + timedelta(minutes=30)
+                ):
+                    fraction = (now - dt).total_seconds() / 1800
+                    if self._style == SCHEDULER_VERTICAL:
+                        drawer.DrawNowHorizontal(
+                            px, py + ph * fraction, pw
+                        )
+                    else:
+                        marker_x = px + pw * fraction
+                        drawer.DrawNowVertical(marker_x, y, height)
 
         return width, height
 
@@ -1227,17 +1318,167 @@ class tkSchedulerPaint(object):
         # La prévisualisation temporaire proposée ci-dessus réduit déjà ce coût,
         # car le canevas complet n’est redessiné qu’au relâchement.
 
-    def DrawBuffer(self):
-        """Prépare et dessine le contenu dans le canevas."""
-        self.canvas.delete("all")
-        width = self.canvas.winfo_width()
-        height = self.canvas.winfo_height()
+    def SetResizable(self, value):
+        """Choisit entre le rendu ajusté à la fenêtre et la taille minimale."""
+        self._resizable = bool(value)
+        self.Refresh()
 
-        if width <= 1 or height <= 1:  # Ne rien dessiner si le canevas n'est pas visible
+    def SetStyle(self, style):
+        if style not in (SCHEDULER_VERTICAL, SCHEDULER_HORIZONTAL):
+            raise ValueError("Style de calendrier invalide.")
+        self._style = style
+        self.Refresh()
+
+    def GetStyle(self):
+        return self._style
+
+    def SetDrawer(self, drawerClass):
+        if not callable(drawerClass):
+            raise TypeError("drawerClass doit être une classe ou fabrique de drawer.")
+        self._drawerClass = drawerClass
+        self.Refresh()
+
+    def GetDrawer(self):
+        return self._drawerClass
+
+    def SetHeaderPanel(self, panel):
+        """Dessine les en-têtes dans un panneau fixe, séparé du Canvas défilant."""
+        if self._headerCanvas is not None:
+            self._headerCanvas.destroy()
+            self._headerCanvas = None
+
+        if panel is None:
+            self._headerPanel = None
+            if self._headerPanelDrawHeaders is not None:
+                self._drawHeaders = self._headerPanelDrawHeaders
+                self._headerPanelDrawHeaders = None
+            self.Refresh()
             return
 
+        if self._headerPanel is None:
+            self._headerPanelDrawHeaders = self._drawHeaders
+        self._headerPanel = panel
+        self._drawHeaders = False
+        self._headerCanvas = tk.Canvas(
+            panel, width=max(1, self.canvas.winfo_reqwidth()), height=50,
+            bg=self.canvas.cget("background"),
+            highlightthickness=0,
+        )
+        self._headerCanvas.pack(side="left", fill="y")
+        self._headerCanvas.bind("<Configure>", self._drawHeaderPanel, add="+")
+        self.Refresh()
+
+    def _drawHeaderPanel(self, event=None):
+        if self._headerCanvas is None or not self._headerCanvas.winfo_exists():
+            return
+
+        canvas = self._headerCanvas
+        canvas.delete("all")
+        width = self.canvas.winfo_width()
+        if width <= 1:
+            width = self.canvas.winfo_reqwidth()
+        if int(canvas.cget("width")) != width:
+            canvas.configure(width=width)
+        height = max(canvas.winfo_height(), canvas.winfo_reqheight(), 1)
+        drawer = self._drawerClass(canvas, self._lstDisplayedHours)
+        day = self.GetDate().replace(hour=0, minute=0, second=0, microsecond=0)
+
+        self._headerBounds = []
+        if self._viewType == SCHEDULER_DAILY:
+            if self._style == SCHEDULER_VERTICAL:
+                x = LEFT_COLUMN_SIZE
+                available_width = max(1, width - LEFT_COLUMN_SIZE)
+            else:
+                x = 0
+                available_width = width
+            for index in range(self._periodCount):
+                current_day = day + timedelta(days=index)
+                drawer.DrawDayHeader(
+                    current_day,
+                    x + available_width * index / self._periodCount,
+                    0,
+                    available_width / self._periodCount,
+                    height,
+                    highlight=(
+                        self._highlightColor
+                        if current_day.date() == datetime.now().date()
+                        else None
+                    ),
+                )
+        elif self._viewType == SCHEDULER_WEEKLY:
+            if self._style == SCHEDULER_VERTICAL:
+                x = LEFT_COLUMN_SIZE
+                available_width = max(1, width - LEFT_COLUMN_SIZE)
+            else:
+                x = 0
+                available_width = width
+            for index in range(self._periodCount):
+                current_week = day + timedelta(weeks=index)
+                self._paintWeeklyHeaders(
+                    drawer,
+                    current_week,
+                    x + available_width * index / self._periodCount,
+                    0,
+                    available_width / self._periodCount,
+                    height,
+                )
+        elif self._viewType == SCHEDULER_MONTHLY:
+            self._paintMonthlyHeaders(drawer, day, 0, 0, width, height)
+
+        canvas.configure(scrollregion=(0, 0, self._virtualSize[0], height))
+
+    def DrawBuffer(self):
+        """Prépare et dessine le contenu dans le canevas."""
+        viewport_width = self.canvas.winfo_width()
+        viewport_height = self.canvas.winfo_height()
+        if viewport_width <= 1:
+            viewport_width = self.canvas.winfo_reqwidth()
+        if viewport_height <= 1:
+            viewport_height = self.canvas.winfo_reqheight()
+
+        log.info(
+            "tkSchedulerPaint.DrawBuffer : Canvas=%sx%s, mapped=%s",
+            viewport_width,
+            viewport_height,
+            self.canvas.winfo_ismapped(),
+        )
+
+        if viewport_width <= 1 or viewport_height <= 1:
+            log.warning(
+                "tkSchedulerPaint.DrawBuffer ignoré : le Canvas n'a pas encore de taille exploitable"
+            )
+            return
+
+        self.canvas.delete("all")
         drawer = self._drawerClass(self.canvas, self._lstDisplayedHours)
-        self.DoPaint(drawer, 0, 0, width, height)
+        min_width, min_height = self.DoPaint(
+            drawer, 0, 0, viewport_width, viewport_height
+        )
+        target_width = viewport_width
+        target_height = viewport_height
+        if not self._resizable:
+            target_width = max(viewport_width, int(min_width))
+            target_height = max(viewport_height, int(min_height))
+
+        if (target_width, target_height) != (viewport_width, viewport_height):
+            self.canvas.delete("all")
+            drawer = self._drawerClass(self.canvas, self._lstDisplayedHours)
+            min_width, min_height = self.DoPaint(
+                drawer, 0, 0, target_width, target_height
+            )
+
+        self._virtualSize = (
+            max(viewport_width, target_width, int(min_width)),
+            max(viewport_height, target_height, int(min_height)),
+        )
+
+        log.info(
+            "tkSchedulerPaint.DrawBuffer terminé : taille minimale calculée=%sx%s, objets=%s",
+            self._virtualSize[0],
+            self._virtualSize[1],
+            len(self.canvas.find_all()),
+        )
+        self._drawHeaderPanel()
 
     @staticmethod
     def _getSchedInPeriod(schedules, start, end):
@@ -1300,7 +1541,9 @@ class tkSchedulerPaint(object):
             min_x, min_y = p_min
             max_x, max_y = p_max
             if min_x <= px <= max_x and min_y <= py <= max_y:
-                # return pMin, pMax, schedule.clientdata  # TaskSchedule.clientdata contient la tâche TaskCoach.
+                original = schedule.clientdata
+                if isinstance(original, tkSchedule):
+                    schedule = original
                 return p_min, p_max, schedule
 
         # Sinon, chercher la date associée à la case horaire.
