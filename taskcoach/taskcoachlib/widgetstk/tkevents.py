@@ -247,26 +247,21 @@ def total_seconds(td):
     ) / 10 ** 6
 
 
-def shortenText(canvas, text, maxW):
+def shortenText(canvas, text, maxW, font="TkDefaultFont"):
     """
     Raccourcissez le texte donné pour qu'il tienne dans la largeur spécifiée.
     """
-    # Dans Tkinter, on utilise la méthode `bbox` pour calculer la largeur du texte
-    # C'est une simplification, car bbox renvoie la boîte englobante, pas seulement la largeur du texte.
-
-    # Créer un widget de texte temporaire pour mesurer
-    label = ttk.Label(canvas, text=text)
-    w = label.winfo_reqwidth()  # The requested width of this widget.
-    label.destroy()
-
-    if w <= maxW:
+    font = tkfont.Font(root=canvas, font=font)
+    if maxW <= 0:
+        return ""
+    if font.measure(text) <= maxW:
         return text
 
-    # Simplification du raccourcissement
-    # TODO: revoir le calcul !
-    idx = len(text) // 2
-    shortText = text[:idx] + "…"
-    return shortText
+    for keep in range(len(text) // 2, -1, -1):
+        shortened = text[:keep] + "…" + text[len(text) - keep:]
+        if font.measure(shortened) <= maxW:
+            return shortened
+    return "…" if font.measure("…") <= maxW else ""
 
 
 class CalendarCanvas(tk.Frame):
@@ -318,17 +313,19 @@ class CalendarCanvas(tk.Frame):
 
         # En-tête fixe horizontalement synchronisé avec le calendrier.
         self.header_canvas = tk.Canvas(self, height=self._marginTop, bg="white")
-        self.header_canvas.pack(side=tk.TOP, fill=tk.X, expand=False)
         self.main_canvas = tk.Canvas(self, bg="white")
-        self.main_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.v_scroll = ttk.Scrollbar(
             self, orient=tk.VERTICAL, command=self.main_canvas.yview
         )
-        self.v_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.h_scroll = ttk.Scrollbar(
             self, orient=tk.HORIZONTAL, command=self.main_canvas.xview
         )
-        self.h_scroll.pack(side=tk.BOTTOM, fill=tk.X)
+        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.header_canvas.grid(row=0, column=0, sticky="ew")
+        self.main_canvas.grid(row=1, column=0, sticky="nsew")
+        self.v_scroll.grid(row=1, column=1, sticky="ns")
+        self.h_scroll.grid(row=2, column=0, sticky="ew")
         self.main_canvas.configure(
             xscrollcommand=self._on_xscroll,
             yscrollcommand=self.v_scroll.set,
@@ -344,6 +341,9 @@ class CalendarCanvas(tk.Frame):
         self.main_canvas.bind("<Button-3>", self._OnRightDown)
         # self.bind("<Motion>", self._OnMotion)
         self.main_canvas.bind("<Motion>", self._OnMotion)
+        self.main_canvas.bind("<MouseWheel>", self._OnMouseWheel)
+        self.main_canvas.bind("<Button-4>", self._OnMouseWheel)
+        self.main_canvas.bind("<Button-5>", self._OnMouseWheel)
 
         self._Invalidate()
         self.redraw()
@@ -1039,26 +1039,7 @@ class CalendarCanvas(tk.Frame):
         """
         Dessine la vue du calendrier sur le canvas.
         """
-        # Effacez le canvas pour tout redessiner
-        self.delete("all")
-
-        # Obtenir les dimensions du canvas et les offsets de défilement
-        vw = self.winfo_width()
-        vh = self.winfo_height()
-
-        # Pour le dessin, les offsets sont gérés par la vue du Canvas
-        dx, dy = self.xview(), self.yview()
-
-        # Dessinez l'en-tête, sans translation explicite
-        self._DrawHeader()
-
-        # Dessinez les événements, en appliquant le découpage manuellement si nécessaire
-        for event in self.GetRootEvents():
-            self._DrawEvent(event)  # L'appel _DrawEvent doit gérer ses propres coordonnées
-
-        # Dessinez le marqueur "maintenant" et l'image de glisser-déposer
-        self._DrawNow()
-        self._DrawDragImage()
+        self.redraw()
 
     def _draw_grid(self):
         """Dessine les colonnes de dates et les rangées de tâches."""
@@ -1090,7 +1071,7 @@ class CalendarCanvas(tk.Frame):
         lane_count = max(
             (coords[5] for coords in self._coords.values()), default=1
         )
-        for lane in range(lane_count + 1):
+        for lane in range(lane_count):
             y = lane * row_height
             self.main_canvas.create_line(
                 0, y, width, y,
@@ -1178,8 +1159,7 @@ class CalendarCanvas(tk.Frame):
                 + datetime.timedelta(minutes=self._precision * start_index)
             )
             available = max(0, int(x1 - x0 - 2 * self._margin))
-            while value and font.measure(value) > available:
-                value = value[:-2] + "…" if len(value) > 2 else ""
+            value = shortenText(canvas, value, available, font)
             canvas.create_text(
                 (x0 + x1) / 2,
                 height / 2,
@@ -1194,7 +1174,7 @@ class CalendarCanvas(tk.Frame):
         """Marque l'heure actuelle lorsque celle-ci appartient à la période."""
         self.main_canvas.delete("now_marker")
         now = datetime.datetime.now()
-        if not self._start <= now < self._end:
+        if not self.DrawNow() or not self._start <= now < self._end:
             return
         x = (
             total_seconds(now - self._start)
@@ -1640,16 +1620,18 @@ class CalendarCanvas(tk.Frame):
             self._mouseDragPos = self.GetStart(self._mouseOrigin.event) + delta
             self.update_idletasks()
 
-    def _OnScroll(self, event):
-        """Gère l'événement de défilement."""
-        # Dans Tkinter, on utilise les méthodes xview et yview du canvas pour gérer le défilement.
-        # On peut obtenir la position actuelle du scrollbar avec get() et
-        # mettre à jour la vue du canvas en conséquence.
-        if event.widget == self.h_scroll:
-            self.main_canvas.xview("moveto", event.get())  # Met à jour la vue horizontale
-        elif event.widget == self.v_scroll:
-            self.main_canvas.yview("moveto", event.get())  # Met à jour la vue verticale
-        self.redraw()  # Redessine le canvas après le défilement
+    def _OnMouseWheel(self, event):
+        """Scroll the calendar, using Shift to scroll horizontally."""
+        if getattr(event, "num", None) in (4, 5):
+            units = -1 if event.num == 4 else 1
+        else:
+            delta = event.delta
+            units = int(-delta / 120) or (-1 if delta > 0 else 1)
+        if event.state & 0x1:
+            self.main_canvas.xview_scroll(units, "units")
+        else:
+            self.main_canvas.yview_scroll(units, "units")
+        return "break"
 
     def _Gradient(self, color, x, y, w, h):
         """Crée un effet de gradient (simulé avec des rectangles)."""
@@ -1739,13 +1721,19 @@ class CalendarCanvas(tk.Frame):
         """Dessine la barre de progression de l'événement."""
         p = self.GetProgress(event)
         if p is not None:
+            p = min(1.0, max(0.0, p))
             px0 = x0 + self._eventHeight / 2
             px1 = x1 - self._eventHeight / 2
             py0 = y0 + (self._eventHeight / 4 - self._eventHeight / 8) / 2
             py1 = py0 + self._eventHeight / 8
-            self.main_canvas.create_rectangle(px0, py0, px1, py1, fill=self._outlineColorDark, outline="",
-                                              tags="progress_bg")
-            self._Gradient("blue", px0, py0, (px1 - px0) * p, py1 - py0)
+            if px1 > px0:
+                self.main_canvas.create_rectangle(
+                    px0, py0, px1, py1,
+                    fill=self._outlineColorDark,
+                    outline="",
+                    tags="progress_bg",
+                )
+                self._Gradient("blue", px0, py0, (px1 - px0) * p, py1 - py0)
             # self.main_canvas.create_rectangle(px0, py0, px0 + (px1 - px0) * p, py1, fill="blue", outline="",
             #                                 tags="progress")
             y0 = py1  # Met à jour y0 pour le texte et les icônes
@@ -1755,7 +1743,12 @@ class CalendarCanvas(tk.Frame):
         """Dessine le texte de l'événement."""
         font = self.GetFont(event)
         color = "#ffffff" if event in self._selection else self.GetForegroundColor(event)
-        text = shortenText(self.main_canvas, self.GetText(event), int(x1 - x0 - self._margin * 2))
+        text = shortenText(
+            self.main_canvas,
+            self.GetText(event),
+            int(x1 - x0 - self._margin * 2),
+            font,
+        )
         # self.main_canvas.create_text(x0 + self._margin, y0 + self._eventHeight / 3 + (y1 - y0 - h - 2 * self._eventHeight / 3) / 2,
         #                           text=text, font=font, fill=color, anchor="nw", tags="text")
         self.main_canvas.create_text(x0 + self._margin,

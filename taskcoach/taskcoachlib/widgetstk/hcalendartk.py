@@ -366,9 +366,9 @@ class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
         # self.bind("<Button-1>", self._OnLeftDown)  # Géré dans CalendarCanvas, mais peut être override
         # self.bind("<Double-Button-1>", self._OnLeftDClick)
         # self.bind("<Button-3>", self._OnRightUp)  # Clic droit pour le menu contextuel
-        self.main_canvas.bind("<Button-1>", self._OnLeftDown)  # Géré dans CalendarCanvas
+        # Keep CalendarCanvas' press handlers so right-click still selects items.
         self.main_canvas.bind("<Double-Button-1>", self._OnLeftDClick)
-        self.main_canvas.bind("<Button-3>", self._OnRightUp)  # Clic droit pour le menu contextuel
+        self.main_canvas.bind("<ButtonRelease-3>", self._OnRightUp)
 
         # Tooltip
         self.tooltip_text = ""  # Initialiser tooltip_text
@@ -671,7 +671,7 @@ class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
     def GetProgress(self, task):
         """Retourne la progression d'une tâche."""
         p = task.percentageComplete(recursive=True)
-        return p / 100.0 if p else None
+        return p / 100.0 if p is not None else None
 
     def GetIcons(self, task):
         """Retourne les icônes d'une tâche."""
