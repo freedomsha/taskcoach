@@ -29,7 +29,11 @@ Explication des classes :
 
 import inspect
 import logging
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import re
@@ -87,6 +91,38 @@ from taskcoachlib.guitk.artprovidertk import getIcon
 from taskcoachlib.widgetstk import dialogtk, searchctrltk
 
 log = logging.getLogger(__name__)
+
+
+def _get_calendar_printout(viewer, settings):
+    """Return a supported calendar report generator or raise a clear error."""
+    get_printout = getattr(viewer, "GetPrintout", None)
+    if not callable(get_printout):
+        raise RuntimeError(_("Printing is only available for calendar views."))
+    printout = get_printout(settings)
+    if printout is None or not callable(getattr(printout, "generate_report", None)):
+        raise RuntimeError(_("This calendar does not support PostScript export."))
+    return printout
+
+
+def _open_print_preview(filename):
+    """Open a generated PostScript file in the platform's default viewer."""
+    if sys.platform == "win32":
+        os.startfile(filename)
+    else:
+        command = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([command, filename])
+
+
+def _send_to_printer(filename):
+    """Submit PostScript to the default printer without invoking a shell."""
+    if sys.platform == "win32":
+        os.startfile(filename, "print")
+        return
+
+    printer_command = shutil.which("lp") or shutil.which("lpr")
+    if printer_command is None:
+        raise FileNotFoundError(_("Neither lp nor lpr is installed."))
+    subprocess.run([printer_command, filename], check=True)
 
 
 def _show_dialog(dialog_window):
@@ -800,11 +836,36 @@ class PrintPreview(ViewerCommand, settings_uicommandtk.SettingsCommand):
         # print("tclib.guitk.uicommand.uicommand.PrintPreview command initialized")  # Débogage
 
     def doCommand(self, event=None):
-        messagebox.showinfo(_("Printing"), _("Printing is not available in the Tkinter backend yet."), parent=_tk_parent(self.mainWindow()))
+        parent = _tk_parent(self.mainWindow())
+        printout = _get_calendar_printout(self.viewer, self.settings)
+        filename = filedialog.asksaveasfilename(
+            parent=parent,
+            title=_("Save print preview"),
+            defaultextension=".ps",
+            filetypes=[(_("PostScript files"), "*.ps")],
+            initialfile="calendar-preview.ps",
+        )
+        if not filename:
+            return
+
+        printout.generate_report(filename)
+        try:
+            _open_print_preview(filename)
+        except (OSError, tk.TclError) as error:
+            log.exception("Unable to open print preview")
+            messagebox.showerror(
+                _("Print Preview Error"),
+                _("The PostScript file was saved, but could not be opened:\n%s")
+                % error,
+                parent=parent,
+            )
 
     def enabled(self, event=None):
-        """The current printertk backend is only a simulation."""
-        return False
+        """Enable preview for widgets that provide a calendar printout."""
+        try:
+            return hasattr(self.viewer.getWidget(), "GetPrintout")
+        except (AttributeError, RuntimeError):
+            return False
 
 
 class Print(ViewerCommand, settings_uicommandtk.SettingsCommand):
@@ -827,11 +888,42 @@ class Print(ViewerCommand, settings_uicommandtk.SettingsCommand):
         # print("tclib.guitk.uicommand.uicommand.Print command initialized")  # Débogage
 
     def doCommand(self, event=None):
-        messagebox.showinfo(_("Printing"), _("Printing is not available in the Tkinter backend yet."), parent=_tk_parent(self.mainWindow()))
+        parent = _tk_parent(self.mainWindow())
+        printout = _get_calendar_printout(self.viewer, self.settings)
+        filename = filedialog.asksaveasfilename(
+            parent=parent,
+            title=_("Print calendar"),
+            defaultextension=".ps",
+            filetypes=[(_("PostScript files"), "*.ps")],
+            initialfile="calendar.ps",
+        )
+        if not filename:
+            return
+
+        printout.generate_report(filename)
+        try:
+            _send_to_printer(filename)
+        except (OSError, subprocess.SubprocessError) as error:
+            log.exception("Unable to print calendar")
+            messagebox.showerror(
+                _("Printing Error"),
+                _("The PostScript file was saved, but could not be printed:\n%s")
+                % error,
+                parent=parent,
+            )
+            return
+        messagebox.showinfo(
+            _("Printing"),
+            _("The print job was sent to the default printer."),
+            parent=parent,
+        )
 
     def enabled(self, event=None):
-        """The current printertk backend is only a simulation."""
-        return False
+        """Enable printing for widgets that provide a calendar printout."""
+        try:
+            return hasattr(self.viewer.getWidget(), "GetPrintout")
+        except (AttributeError, RuntimeError):
+            return False
 
 
 class FileExportCommand(IOCommand, settings_uicommandtk.SettingsCommand):

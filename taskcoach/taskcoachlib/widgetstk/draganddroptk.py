@@ -971,9 +971,36 @@ class FileUrlDropTarget(DropTarget):
     Équivalent Tkinter de wx.DropTarget avec support fichiers et URLs.
 
     Cette classe n'utilise PAS tkinter.dnd car il est trop basique.
-    Le glisser-déposer de fichiers externes nécessiterait tkinterdnd2.
-    Pour l'instant, on se concentre sur le drag-and-drop interne.
+    Le glisser-déposer externe utilise tkinterdnd2 si le widget est compatible.
     """
+    def __init__(
+        self,
+        widget,
+        on_drop_url_callback=None,
+        on_drop_file_callback=None,
+        on_drop_text_callback=None,
+        on_drag_over_callback=None,
+        **kwargs,
+    ):
+        super().__init__(
+            onDropFileCallback=on_drop_file_callback,
+            onDropUrlCallback=on_drop_url_callback or on_drop_text_callback,
+            onDragOverCallback=on_drag_over_callback,
+            **kwargs,
+        )
+        self.widget = widget
+        if not (on_drop_url_callback or on_drop_text_callback or on_drop_file_callback):
+            return
+        if not _TKDND_AVAILABLE:
+            log.warning(
+                "External calendar drops are disabled because tkinterdnd2 is unavailable."
+            )
+            return
+        try:
+            self.attach(widget)
+        except (RuntimeError, TypeError) as error:
+            log.warning("External calendar drops are unavailable: %s", error)
+
     # # def __init__(self, widget: tk.Widget,
     # #              on_drop_url_callback: Optional[Callable] = None,
     # #              on_drop_file_callback: Optional[Callable] = None):

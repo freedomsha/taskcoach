@@ -1918,13 +1918,17 @@ class CalendarViewer(
 
     def GetPrintout(self, settings):
         """
-        Retourne un objet imprimable basé sur le contenu affiché du calendrier.
+        Retourne le générateur de rapport du calendrier.
 
         :param settings: paramètres d'impression
-        :return: objet wx.Printout
+        :return: générateur PostScript ou None si le widget ne le supporte pas
         """
-        # return self.widget.GetPrintout(settings) # A adapter
-        pass
+        if not self._widget_is_available(self.widget):
+            return None
+        get_printout = getattr(self.widget, "GetPrintout", None)
+        if not callable(get_printout):
+            return None
+        return get_printout(settings)
 
 
 # ============================================================================
@@ -3653,4 +3657,3 @@ else:
 # ============================================================================
 # Code de démonstration
 # ============================================================================
-

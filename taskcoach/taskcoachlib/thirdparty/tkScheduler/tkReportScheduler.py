@@ -57,7 +57,17 @@ class tkReportScheduler:
     Elle prend en charge la configuration, le dessin sur un canevas temporaire
     et la génération d'un fichier PostScript.
     """
-    def __init__(self, format, style, drawerClass, day, weekstart, periodCount, schedules):
+    def __init__(
+        self,
+        format,
+        style,
+        drawerClass,
+        day,
+        weekstart,
+        periodCount,
+        schedules,
+        settings=None,
+    ):
         """
         Initialise le générateur de rapport avec la configuration du planning.
 
@@ -78,6 +88,7 @@ class tkReportScheduler:
         self._weekstart = weekstart
         self._periodCount = max(1, int(periodCount))
         self.page_count = self._periodCount
+        self._settings = settings
 
     def HasPage(self, page):
         """Indique si le numéro de page est valide."""
@@ -171,15 +182,19 @@ class tkReportScheduler:
         temp_root = tk.Toplevel()
         temp_root.withdraw()  # Cacher la fenêtre
 
-        # Dimensions A4 en points PostScript.
-        A4_WIDTH_POINTS = 595
-        A4_HEIGHT_POINTS = 842
+        page_width = 595
+        page_height = 842
+        if (
+            self._settings is not None
+            and self._settings.getint("printer", "orientation") == 2
+        ):
+            page_width, page_height = page_height, page_width
         pages = []
         try:
             page_canvas = tk.Canvas(
                 temp_root,
-                width=A4_WIDTH_POINTS,
-                height=A4_HEIGHT_POINTS,
+                width=page_width,
+                height=page_height,
                 bg="white",
             )
             page_canvas.pack()
@@ -199,16 +214,16 @@ class tkReportScheduler:
                             colormode="color",
                             x=0,
                             y=0,
-                            width=A4_WIDTH_POINTS,
-                            height=A4_HEIGHT_POINTS,
-                            pagewidth=f"{A4_WIDTH_POINTS}p",
-                            pageheight=f"{A4_HEIGHT_POINTS}p",
+                            width=page_width,
+                            height=page_height,
+                            pagewidth=f"{page_width}p",
+                            pageheight=f"{page_height}p",
                         )
                     )
 
             self.page_count = len(pages)
             postscript = self._combine_postscript_pages(
-                pages, A4_WIDTH_POINTS, A4_HEIGHT_POINTS
+                pages, page_width, page_height
             )
         finally:
             temp_root.destroy()

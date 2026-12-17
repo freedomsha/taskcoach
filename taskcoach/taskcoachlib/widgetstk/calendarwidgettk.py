@@ -177,6 +177,8 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
         :param cb: fonction de callback associée au type de drop
         """
         if cb is not None:
+            x = self.canvas.canvasx(x)
+            y = self.canvas.canvasy(y)
             found = self._findSchedule((x, y))
 
             if found is not None:
@@ -213,7 +215,8 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
             self.GetDate(),
             self.GetWeekStart(),
             self.GetPeriodCount(),
-            self.GetSchedules()
+            self.GetSchedules(),
+            settings=settings,
         )
 
     # Affichage conditionnel des tâches
