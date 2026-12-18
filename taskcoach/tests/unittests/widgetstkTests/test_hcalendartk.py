@@ -164,3 +164,166 @@ class HierarchicalCalendarTests(unittest.TestCase):
         self.assertEqual(self.calendar.ViewSpan()[0], datetime.datetime(2027, 1, 1))
         self.calendar.Prev()
         self.assertEqual(self.calendar.ViewSpan()[0], datetime.datetime(2026, 12, 1))
+
+class CalendarNativeDropTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            from tkinterdnd2 import TkinterDnD
+            self.root = TkinterDnD.Tk()
+        except (ImportError, tk.TclError, RuntimeError) as error:
+            self.skipTest(str(error))
+        self.addCleanup(self.root.destroy)
+        self.addCleanup(self.cancel_pending_callbacks)
+        if self.root.tk.call("tk", "windowingsystem") != "x11":
+            self.skipTest("Exerce la négociation des formats X11.")
+        self.root.geometry("680x280+132+104")
+        self.received = []
+        self.root.tk.eval("""
+            rename ::tkdnd::generic::GetDroppedData ::tkdnd::generic::originalGetDroppedData
+            proc ::tkdnd::generic::GetDroppedData {time} {return $::testDropData}
+        """)
+
+    def cancel_pending_callbacks(self):
+        for timer in self.root.tk.splitlist(self.root.tk.call("after", "info")):
+            self.root.tk.call("after", "cancel", timer)
+
+    def receiver(self, item, data, **kw):
+        self.received.append((item, data, kw))
+
+    def drop(self, canvas, x, y, source_type, target_type, data):
+        tcl = canvas.tk
+        values = {
+            "_drop_target": str(canvas), "_drag_source": ".",
+            "_types": target_type, "_typelist": source_type,
+            "_common_drag_source_types": source_type,
+            "_common_drop_target_types": target_type,
+            "_action": "copy", "_actionlist": "copy",
+            "_codelist": "",
+        }
+        for key, value in values.items():
+            tcl.call("set", "::tkdnd::generic::" + key, value)
+        tcl.call("set", "::testDropData", data)
+        return tcl.call("::tkdnd::generic::HandleDrop", str(canvas), ".", "",
+                        canvas.winfo_rootx() + int(x), canvas.winfo_rooty() + int(y), 0)
+
+    def check_drops(self, canvas, x, y, task):
+        self.assertEqual(self.drop(canvas, x, y, "text/uri-list", "DND_Files",
+                                   "{/tmp/Compte rendu.txt}"), "copy")
+        self.assertEqual(self.drop(canvas, x, y, "UTF8_STRING", "DND_Text",
+                                   "https://example.test/fiche"), "copy")
+        self.assertEqual(self.received, [
+            (task, ["/tmp/Compte rendu.txt"], {}),
+            (task, "https://example.test/fiche", {}),
+        ])
+        self.assertEqual(self.drop(canvas, -800, -400, "UTF8_STRING", "DND_Text",
+                                   "https://example.test/hors-zone"), "refuse_drop")
+        self.assertEqual(len(self.received), 2)
+
+    def test_position_and_generic_fallback_use_widget_coordinates(self):
+        from taskcoachlib.widgetstk.draganddroptk import FileUrlDropTarget
+        canvas = tk.Canvas(self.root)
+        canvas.pack(fill="both", expand=True)
+        self.root.update()
+        target = FileUrlDropTarget(
+            canvas,
+            on_drop_url_callback=lambda *args: self.received.append(args),
+            on_drop_file_callback=lambda *args: self.received.append(args),
+            on_drag_over_callback=lambda *args: self.received.append(args),
+        )
+        self.assertIsNotNone(target._receiver)
+        canvas.tk.call("bind", str(canvas), "<<Drop:DND_Text>>", "")
+        self.assertEqual(self.drop(canvas, 43, 61, "UTF8_STRING", "DND_Text",
+                                   "https://example.test/fiche"), "copy")
+        self.assertEqual(canvas.tk.call(
+            "::tkdnd::generic::HandlePosition", str(canvas), ".", "",
+            canvas.winfo_rootx() + 43, canvas.winfo_rooty() + 61, "copy", 0
+        ), "copy")
+        self.assertEqual(self.received, [(43, 61, "https://example.test/fiche"),
+                                         (43, 61, "copy")])
+
+    def test_scrolled_hierarchical_calendar(self):
+        today = datetime.datetime.now().date()
+        start = datetime.datetime.combine(today - datetime.timedelta(days=today.weekday())
+                                          + datetime.timedelta(days=2), datetime.time(9))
+        first = Task(start, start + datetime.timedelta(hours=3))
+        second = Task(start, start + datetime.timedelta(hours=3))
+        calendar = HierarchicalCalendar(
+            self.root, [first, second], lambda: None, lambda _: None,
+            lambda _: None, PopupMenu(), adapter=CalendarAdapter([first, second]),
+            onDropURL=self.receiver, onDropFiles=self.receiver,
+        )
+        calendar.pack(fill="both", expand=True)
+        self.root.update()
+        canvas = calendar.main_canvas
+        canvas.xview_moveto(.15)
+        self.root.update()
+        self.assertGreater(canvas.canvasx(0), 0)
+        x1, x2, _, _, row, _ = calendar._coords[second]
+        x = int((x1 + x2) * calendar._eventWidth / 2 - canvas.canvasx(0))
+        y = int((row + .5) * (calendar._eventHeight + calendar._margin))
+        self.assertIs(calendar.HitTest(x, y).event, second)
+        self.check_drops(canvas, x, y, second)
+
+        # The same day beneath both rows is a valid date, not a missing hit.
+        hit = calendar.HitTest(x, y + 100)
+        self.assertIsNone(hit.event)
+        self.assertEqual(self.drop(canvas, x, y + 100, "UTF8_STRING", "DND_Text",
+                                   "https://example.test/jour"), "copy")
+        item, _, dates = self.received[-1]
+        self.assertIsNone(item)
+        self.assertEqual(dates["plannedStartDateTime"].date(), hit.dateTime.date())
+        self.assertEqual(dates["dueDateTime"].date(), hit.dateTime.date())
+
+    def test_ordinary_calendar(self):
+        from taskcoachlib.domain import date, task
+        from taskcoachlib.config.settings import Settings
+        from unittest.mock import patch
+        settings = Settings(load=False, gui_used="tk")
+        self.enterContext(patch.object(task.Task, "settings", settings, create=True))
+        from taskcoachlib.widgetstk.calendarwidgettk import Calendar
+        start = date.Now().startOfDay() + datetime.timedelta(hours=10)
+        first = task.Task(subject="Première tâche", plannedStartDateTime=start,
+                          dueDateTime=start + datetime.timedelta(hours=1))
+        second = task.Task(subject="Deuxième tâche",
+                           plannedStartDateTime=start + datetime.timedelta(hours=2),
+                           dueDateTime=start + datetime.timedelta(hours=3))
+        from taskcoachlib.guitk.viewer.mixintk import AttachmentDropTargetMixin
+
+        class DropHandler(AttachmentDropTargetMixin):
+            def presentation(self):
+                return tasks
+
+            def _openItemEditorOnAttachmentsTab(self, *args):
+                pass  # The receiving command mutates only the temporary task model.
+
+        tasks = task.TaskList()
+        tasks.extend([first, second])
+        handler = DropHandler()
+        handler.settings = settings
+
+        def record(callback):
+            def receive(item, data, **kw):
+                self.receiver(item, data, **kw)
+                return callback(item, data, **kw)
+            return receive
+
+        calendar = Calendar(
+            self.root, [first, second], lambda *args: None,
+            lambda: None, lambda _: None, lambda _: None,
+            adapter=CalendarAdapter([first, second]),
+            onDropURL=record(handler.onDropURL), onDropFiles=record(handler.onDropFiles),
+        )
+        calendar.pack(fill="both", expand=True)
+        self.root.update()
+        content = calendar._content
+        canvas = content.canvas
+        target = next((pmin, pmax) for schedule, pmin, pmax in content._schedulesCoords
+                      if getattr(schedule.clientdata, "task", schedule.clientdata) is second
+                      or getattr(schedule, "task", None) is second)
+        (left, top), (right, bottom) = target
+        x = int((left + right) / 2 - canvas.canvasx(0))
+        y = int((top + bottom) / 2 - canvas.canvasy(0))
+        self.check_drops(canvas, x, y, second)
+        self.assertEqual(first.attachments(), [])
+        self.assertEqual([attachment.location() for attachment in second.attachments()],
+                         ["/tmp/Compte rendu.txt", "https://example.test/fiche"])

@@ -1,0 +1,519 @@
+diff --git a/taskcoach/taskcoachlib/widgetstk/calendarwidgettk.py b/taskcoach/taskcoachlib/widgetstk/calendarwidgettk.py
+index 1dffaeb4..29ec1a41 100644
+--- a/taskcoach/taskcoachlib/widgetstk/calendarwidgettk.py
++++ b/taskcoach/taskcoachlib/widgetstk/calendarwidgettk.py
+@@ -176,35 +176,28 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
+         :param droppedObject: objet déposé (str, list, etc.)
+         :param cb: fonction de callback associée au type de drop
+         """
+-        if cb is not None:
+-            x = self.canvas.canvasx(x)
+-            y = self.canvas.canvasy(y)
+-            found = self._findSchedule((x, y))
+-
+-            if found is not None:
+-                _, _, item = found
+-
+-                if isinstance(item, TaskSchedule):
+-                    cb(item.task, droppedObject)
+-                else:
+-                    # item est un datetime
+-                    datetime_obj = date.DateTime(item.year,
+-                                                 item.month,
+-                                                 item.day)
+-                    cb(None, droppedObject, plannedStartDateTime=datetime_obj,
+-                       dueDateTime=datetime_obj.endOfDay())
++        if cb is None:
++            return False
++        x = self.canvas.canvasx(x)
++        y = self.canvas.canvasy(y)
++        found = self._findSchedule((x, y))
++        if found is None:
++            return False
++        _, _, item = found
++        if isinstance(item, TaskSchedule):
++            return cb(item.task, droppedObject)
++        day = date.DateTime(item.year, item.month, item.day)
++        return cb(None, droppedObject, plannedStartDateTime=day,
++                  dueDateTime=day.endOfDay())
+ 
+     def OnDropURL(self, x, y, url):
+-        """Gère le drop d'une URL."""
+-        self._handleDrop(x, y, url, self.__onDropURLCallback)
++        return self._handleDrop(x, y, url, self.__onDropURLCallback)
+ 
+     def OnDropFiles(self, x, y, filenames):
+-        """Gère le drop de fichiers."""
+-        self._handleDrop(x, y, filenames, self.__onDropFilesCallback)
++        return self._handleDrop(x, y, filenames, self.__onDropFilesCallback)
+ 
+     def OnDropMail(self, x, y, mail):
+-        """Gère le drop de mails (via Drag & Drop)."""
+-        self._handleDrop(x, y, mail, self.__onDropMailCallback)
++        return self._handleDrop(x, y, mail, self.__onDropMailCallback)
+ 
+     def GetPrintout(self, settings):
+         """Génère un rapport imprimable du calendrier."""
+diff --git a/taskcoach/taskcoachlib/widgetstk/draganddroptk.py b/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
+index 5dd0cbdb..1bebcfec 100644
+--- a/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
++++ b/taskcoach/taskcoachlib/widgetstk/draganddroptk.py
+@@ -549,135 +549,53 @@ class TkDnDDropTarget:
+             types.append(DND_TEXT)
+         # if formats:
+         if types:
+-            # Enregistrement des types acceptés
+-            # widget.drop_target_register(DND_FILES, DND_TEXT)
+-            # widget.drop_target_register(*formats)
+             widget.drop_target_register(*types)
+-            # widget.dnd_bind("<<Drop:DND_Files>>", self._on_drop_files)
+-            # widget.dnd_bind("<<Drop:DND_Text>>", self._on_drop_text)
+-            # # Certaines versions de tkdnd envoient l'événement générique.
+-            # widget.dnd_bind("<<Drop>>", self._on_drop_generic)
+-            # widget.dnd_bind("<<DragOver>>", self._on_drag_over)
+-            # Liaison de l’événement de drop
++            if on_files is not None:
++                widget.dnd_bind("<<Drop:DND_Files>>",
++                                lambda event: self._on_drop(event, "dnd_files"))
++            if on_text is not None:
++                widget.dnd_bind("<<Drop:DND_Text>>",
++                                lambda event: self._on_drop(event, "dnd_text"))
+             widget.dnd_bind("<<Drop>>", self._on_drop)
+             if on_drag_over is not None:
+                 widget.dnd_bind("<<DropPosition>>", self._on_position)
+-    # def _on_drag_over(self, event: Any) -> str:
+-    #     result: Any = COPY
+-    #     if self.on_drag_over is not None:
+-    #         custom = self.on_drag_over(event.x, event.y, result)
+-    #         if custom is not None:
+-    #             result = custom
+-    #     return result
+-    #
+-    # def _parse_files(self, data: str) -> List[str]:
+-    #     """Décode une liste Tcl de chemins sans casser les espaces/accolades."""
+-    #     return list(self.widget.tk.splitlist(data))
+-    #
+-    # def _emit_files(self, event: Any) -> str:
+-    #     filenames = self._parse_files(str(event.data))
+-    #     if self.on_files is not None:
+-    #         self.on_files(event.x, event.y, filenames)
+-    #     return COPY
+-    #
+-    # def _emit_text(self, event: Any) -> str:
+-    #     text = str(event.data)
+-    #     if self.on_url is not None and self._looks_like_url(text):
+-    #         self.on_url(text.strip())
+-    #     elif self.on_text is not None:
+-    #         self.on_text(text)
+-    #     return COPY
+-    #
+-    # def _on_drop_files(self, event: Any) -> str:
+-    #     return self._emit_files(event)
+-    #
+-    # def _on_drop_text(self, event: Any) -> str:
+-    #     return self._emit_text(event)
+-    #
+-    # def _on_drop_generic(self, event: Any) -> str:
+-    #     # L'événement générique est utile avec d'anciennes versions de tkdnd,
+-    #     # mais on ne déduit le type fichier que si le split Tcl est concluant.
+-    #     data = str(event.data)
+-    #     try:
+-    #         values = self._parse_files(data)
+-    #     except tk.TclError:
+-    #         values = []
+-    #     if values and all("\n" not in value for value in values):
+-    #         if self.on_files is not None and any(value.startswith(("/", "~", "file:")) for value in values):
+-    #             if all(not urllib.parse.urlparse(value).scheme or value.startswith("file:") for value in values):
+-    #                 return self._emit_files(event)
+-    #     return self._emit_text(event)
+ 
+-    def _on_position(self, event):
+-        """Callback TkinterDnD (<<DropPosition>>) appelé lors du survol.
++    def _widget_position(self, event):
++        """Convertit les coordonnées écran TkDND en coordonnées du widget."""
++        x, y = getattr(event, "x_root", None), getattr(event, "y_root", None)
++        if not (isinstance(x, int) and isinstance(y, int)):
++            raise ValueError("Coordonnées de dépôt manquantes")
++        return x - self.widget.winfo_rootx(), y - self.widget.winfo_rooty()
+ 
+-        Interroge le callback `on_drag_over` avec les coordonnées actuelles
+-        pour déterminer si l'action de dépôt est acceptée ou refusée.
+-        """
++    def _on_position(self, event):
+         try:
+-            result = self.on_drag_over(getattr(event, "x", 0),
+-                                       getattr(event, "y", 0), COPY)
++            result = self.on_drag_over(*self._widget_position(event), COPY)
+             return COPY if result is None else result
+         except Exception:
+             log.exception("TkDnDDropTarget._on_position : Erreur dans le callback de survol !")
+             return REFUSE_DROP
+ 
+-    def _on_drop(self, event):
+-        """
+-        Callback appelé lors d'un drop externe.
+-        """
+-        # return self._on_drop_generic(event)
+-        # data = event.data                    # données brutes Tcl
++    def _on_drop(self, event, kind=None):
++        """Distribue le dépôt suivant le format négocié par TkDND."""
+         data = getattr(event, "data", "")
+-        # if not data:
+-        #     return
+-        # kind = str(getattr(event, "type", ""))
+-        kind = str(getattr(event, "type", "")).lower()
+-        # # tkinterdnd2 fournit généralement event.type = 'DND_Files'/'DND_Text'.
+-        # is_files = kind.lower() in ("dnd_files", "dnd-files", "files")
+-        # if not is_files and self.on_files and not self.on_text:
+-        #     is_files = True
+-        #
+-        # # # Cas du dépôt de fichiers
+-        # # # if event.action == 'copy' and data.startswith('{'):
+-        # # #     files = self._parse_files(data)
+-        # # #     if self.on_files:
+-        # # #         self.on_files(files)
+-        # # #     return
+-        # # if data.startswith("{") and self.on_files:
+-        # #     filenames = self._parse_filenames(data)
+-        # #     self.on_files(filenames)
+-        # #     return
+-        # if is_files and self.on_files:
+-        #     try:
+-        #         files = list(self.widget.tk.splitlist(data))
+-        #     except tk.TclError:
+-        #         log.warning("Liste Tcl de fichiers invalide : %r", data)
+-        #         return "refuse_drop"
+-        #     self.on_files([_file_url_to_path(path) for path in files], event)
+-        # # Cas du dépôt de texte ou d'URL
+-        # elif self.on_text:
+-        #     self.on_text(data, event)
+-        # else:
+-        #     return "refuse_drop"
+-        # return "copy"
++        if kind is None:
++            kind = str(getattr(event, "type", "")).lower()
+         try:
+-            if kind in ("dnd_files", "dnd-files", "files") or (
+-                self.on_files is not None and self.on_text is None
+-            ):
++            if kind in ("dnd_files", "dnd-files", "files", "text/uri-list"):
+                 if self.on_files is None:
+                     return REFUSE_DROP
+                 files = [_file_url_to_path(x) for x in self.widget.tk.splitlist(data)]
+-                result = self.on_files(files, event)
+-            elif kind in ("dnd_text", "dnd-text", "text") or (
+-                self.on_text is not None and self.on_files is None
+-            ):
++                result = self.on_files(files, event) if files else False
++            elif kind in ("dnd_text", "dnd-text", "text", "utf8_string", "text/plain"):
+                 if self.on_text is None:
+                     return REFUSE_DROP
+                 result = self.on_text(data, event)
++            elif self.on_files is not None and self.on_text is None:
++                files = [_file_url_to_path(x) for x in self.widget.tk.splitlist(data)]
++                result = self.on_files(files, event) if files else False
++            elif self.on_text is not None and self.on_files is None:
++                result = self.on_text(data, event)
+             else:
+-                # Les données seules ne permettent pas d'identifier sûrement
+-                # le format. Refuser plutôt que d'appeler le mauvais callback.
+                 log.warning("TkDnDDropTarget._on_drop : Format de dépôt ambigu : %r", kind)
+                 return REFUSE_DROP
+             return REFUSE_DROP if result is False else COPY
+@@ -688,23 +606,6 @@ class TkDnDDropTarget:
+             log.exception("TkDnDDropTarget._on_drop : Erreur pendant le dépôt externe !")
+             return REFUSE_DROP
+ 
+-    # @staticmethod
+-    # def _parse_files(data: str) -> List[str]:
+-    #     """
+-    #     Convertit la chaîne Tcl de fchiers en liste Python de chemins.
+-    #
+-    #     Args:
+-    #         data (str): données Tcl
+-    #
+-    #     Returns:
+-    #         list[str] : Liste de chemins de fichiers
+-    #     """
+-    #     # Suppression des accolades Tcl
+-    #     files = data.strip('{}')
+-    #
+-    #     # Séparation propre (chemins avec espaces)
+-    #     return files.split('} {')
+-
+ 
+ # --- Classes de glisser-déposer génériques (équivalent à wx.FileDropTarget, wx.TextDropTarget) ---
+ 
+@@ -941,28 +842,17 @@ class DropTarget:
+         """Compatibilité wx : Aucun objet de données wx à réinitialiser."""
+ 
+     def _files(self, files, event):
+-        """Transmet les fichiers déposés au callback onDropFileCallback."""
+-        if self.onDropFileCallback:
+-            # self.onDropFileCallback(getattr(event, "x", 0),
+-            #                         getattr(event, "y", 0), files)
+-            self.onDropFileCallback(getattr(event, "x", 0) - widget.winfo_rootx(),
+-                                    getattr(event, "y", 0) - widget.winfo_rooty(),
+-                                    files)
++        x, y = self._receiver._widget_position(event)
++        return self.onDropFileCallback(x, y, files)
+ 
+     def _text(self, value, event):
+-        """Transmet le texte ou l'URL déposé au callback onDropUrlCallback."""
+-        if self.onDropUrlCallback:
+-            # self.onDropUrlCallback(getattr(event, "x", 0),
+-            #                        getattr(event, "y", 0), value)
+-            self.onDropUrlCallback(getattr(event, "x", 0) - widget.winfo_rootx(),
+-                                   getattr(event, "y", 0) - widget.winfo_rooty(),
+-                                   value)
++        x, y = self._receiver._widget_position(event)
++        return self.onDropUrlCallback(x, y, value)
+ 
+     def OnDragOver(self, x, y, defaultResult):
+-        """Gère le survol pendant le glisser composite et renvoie l'action autorisée."""
++        """Transmet les coordonnées déjà relatives au widget."""
+         if self.onDragOverCallback:
+-            # return self.onDragOverCallback(x, y, defaultResult)
+-            return self.onDragOverCallback(x - widget.winfo_rootx(), y - widget.winfo_rooty(), defaultResult)
++            return self.onDragOverCallback(x, y, defaultResult)
+         return defaultResult
+ 
+ 
+@@ -1005,7 +895,7 @@ class FileUrlDropTarget(DropTarget):
+             return
+         try:
+             self.attach(widget)
+-        except (RuntimeError, TypeError) as error:
++        except (RuntimeError, TypeError, tk.TclError) as error:
+             log.warning("External calendar drops are unavailable: %s", error)
+ 
+     # # def __init__(self, widget: tk.Widget,
+diff --git a/taskcoach/taskcoachlib/widgetstk/hcalendartk.py b/taskcoach/taskcoachlib/widgetstk/hcalendartk.py
+index 1ad2d4af..aebf8e88 100644
+--- a/taskcoach/taskcoachlib/widgetstk/hcalendartk.py
++++ b/taskcoach/taskcoachlib/widgetstk/hcalendartk.py
+@@ -606,39 +606,27 @@ class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
+         return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+ 
+     # Drag and Drop Handlers
+-    # def OnDropURL(self, event, url):
+     def OnDropURL(self, x, y, url):
+-        """Gère le drop d'une URL."""
+-        if self.__onDropURLCallback:
+-            # self.__onDropURLCallback(x, y, url)
+-            # # self.__onDropURLCallback(event, url)
+-            self.__Drop(x, y, url, self.__onDropURLCallback)
++        return self.__Drop(x, y, url, self.__onDropURLCallback)
+ 
+-    # def OnDropFiles(self, event, filenames):
+     def OnDropFiles(self, x, y, filenames):
+-        """Gère le drop de fichiers."""
+-        if self.__onDropFilesCallback:
+-            # # self.__onDropFilesCallback(event, filenames)
+-            # self.__onDropFilesCallback(x, y, filenames)
+-            self.__Drop(x, y, filenames, self.__onDropFilesCallback)
++        return self.__Drop(x, y, filenames, self.__onDropFilesCallback)
+ 
+-    # def OnDropMail(self, event, mail):
+     def OnDropMail(self, x, y, mail):
+-        """Gère le drop d'un mail."""
+-        if self.__onDropMailCallback:
+-            # # self.__onDropMailCallback(event, mail)
+-            # self.__onDropMailCallback(x, y, mail)
+-            self.__Drop(x, y, mail, self.__onDropMailCallback)
++        return self.__Drop(x, y, mail, self.__onDropMailCallback)
+ 
+     def __Drop(self, x, y, objects, callback):
+-        if callback is not None:
+-            hit = self.HitTest(x, y)
+-            if hit and hit.event is not None:
+-                callback(hit.event, objects)
+-            else:
+-                callback(None, objects,
+-                         plannedStartDateTime=dateandtime.DateTime.fromDateTime(hit.dateTime).startOfDay(),
+-                         dueDateTime=dateandtime.DateTime.fromDateTime(hit.dateTime).endOfDay())
++        if callback is None:
++            return False
++        hit = self.HitTest(x, y)
++        if hit is None:
++            return False
++        if hit.event is not None:
++            return callback(hit.event, objects)
++        day = dateandtime.DateTime.fromDateTime(hit.dateTime)
++        return callback(None, objects,
++                        plannedStartDateTime=day.startOfDay(),
++                        dueDateTime=day.endOfDay())
+ 
+     # def HitTest(self, x, y):
+     #     """
+diff --git a/taskcoach/tests/unittests/widgetstkTests/test_hcalendartk.py b/taskcoach/tests/unittests/widgetstkTests/test_hcalendartk.py
+index 8b6bbced..73e3127c 100644
+--- a/taskcoach/tests/unittests/widgetstkTests/test_hcalendartk.py
++++ b/taskcoach/tests/unittests/widgetstkTests/test_hcalendartk.py
+@@ -164,3 +164,166 @@ class HierarchicalCalendarTests(unittest.TestCase):
+         self.assertEqual(self.calendar.ViewSpan()[0], datetime.datetime(2027, 1, 1))
+         self.calendar.Prev()
+         self.assertEqual(self.calendar.ViewSpan()[0], datetime.datetime(2026, 12, 1))
++
++class CalendarNativeDropTests(unittest.TestCase):
++    def setUp(self):
++        try:
++            from tkinterdnd2 import TkinterDnD
++            self.root = TkinterDnD.Tk()
++        except (ImportError, tk.TclError, RuntimeError) as error:
++            self.skipTest(str(error))
++        self.addCleanup(self.root.destroy)
++        self.addCleanup(self.cancel_pending_callbacks)
++        if self.root.tk.call("tk", "windowingsystem") != "x11":
++            self.skipTest("Exerce la négociation des formats X11.")
++        self.root.geometry("680x280+132+104")
++        self.received = []
++        self.root.tk.eval("""
++            rename ::tkdnd::generic::GetDroppedData ::tkdnd::generic::originalGetDroppedData
++            proc ::tkdnd::generic::GetDroppedData {time} {return $::testDropData}
++        """)
++
++    def cancel_pending_callbacks(self):
++        for timer in self.root.tk.splitlist(self.root.tk.call("after", "info")):
++            self.root.tk.call("after", "cancel", timer)
++
++    def receiver(self, item, data, **kw):
++        self.received.append((item, data, kw))
++
++    def drop(self, canvas, x, y, source_type, target_type, data):
++        tcl = canvas.tk
++        values = {
++            "_drop_target": str(canvas), "_drag_source": ".",
++            "_types": target_type, "_typelist": source_type,
++            "_common_drag_source_types": source_type,
++            "_common_drop_target_types": target_type,
++            "_action": "copy", "_actionlist": "copy",
++            "_codelist": "",
++        }
++        for key, value in values.items():
++            tcl.call("set", "::tkdnd::generic::" + key, value)
++        tcl.call("set", "::testDropData", data)
++        return tcl.call("::tkdnd::generic::HandleDrop", str(canvas), ".", "",
++                        canvas.winfo_rootx() + int(x), canvas.winfo_rooty() + int(y), 0)
++
++    def check_drops(self, canvas, x, y, task):
++        self.assertEqual(self.drop(canvas, x, y, "text/uri-list", "DND_Files",
++                                   "{/tmp/Compte rendu.txt}"), "copy")
++        self.assertEqual(self.drop(canvas, x, y, "UTF8_STRING", "DND_Text",
++                                   "https://example.test/fiche"), "copy")
++        self.assertEqual(self.received, [
++            (task, ["/tmp/Compte rendu.txt"], {}),
++            (task, "https://example.test/fiche", {}),
++        ])
++        self.assertEqual(self.drop(canvas, -800, -400, "UTF8_STRING", "DND_Text",
++                                   "https://example.test/hors-zone"), "refuse_drop")
++        self.assertEqual(len(self.received), 2)
++
++    def test_position_and_generic_fallback_use_widget_coordinates(self):
++        from taskcoachlib.widgetstk.draganddroptk import FileUrlDropTarget
++        canvas = tk.Canvas(self.root)
++        canvas.pack(fill="both", expand=True)
++        self.root.update()
++        target = FileUrlDropTarget(
++            canvas,
++            on_drop_url_callback=lambda *args: self.received.append(args),
++            on_drop_file_callback=lambda *args: self.received.append(args),
++            on_drag_over_callback=lambda *args: self.received.append(args),
++        )
++        self.assertIsNotNone(target._receiver)
++        canvas.tk.call("bind", str(canvas), "<<Drop:DND_Text>>", "")
++        self.assertEqual(self.drop(canvas, 43, 61, "UTF8_STRING", "DND_Text",
++                                   "https://example.test/fiche"), "copy")
++        self.assertEqual(canvas.tk.call(
++            "::tkdnd::generic::HandlePosition", str(canvas), ".", "",
++            canvas.winfo_rootx() + 43, canvas.winfo_rooty() + 61, "copy", 0
++        ), "copy")
++        self.assertEqual(self.received, [(43, 61, "https://example.test/fiche"),
++                                         (43, 61, "copy")])
++
++    def test_scrolled_hierarchical_calendar(self):
++        today = datetime.datetime.now().date()
++        start = datetime.datetime.combine(today - datetime.timedelta(days=today.weekday())
++                                          + datetime.timedelta(days=2), datetime.time(9))
++        first = Task(start, start + datetime.timedelta(hours=3))
++        second = Task(start, start + datetime.timedelta(hours=3))
++        calendar = HierarchicalCalendar(
++            self.root, [first, second], lambda: None, lambda _: None,
++            lambda _: None, PopupMenu(), adapter=CalendarAdapter([first, second]),
++            onDropURL=self.receiver, onDropFiles=self.receiver,
++        )
++        calendar.pack(fill="both", expand=True)
++        self.root.update()
++        canvas = calendar.main_canvas
++        canvas.xview_moveto(.15)
++        self.root.update()
++        self.assertGreater(canvas.canvasx(0), 0)
++        x1, x2, _, _, row, _ = calendar._coords[second]
++        x = int((x1 + x2) * calendar._eventWidth / 2 - canvas.canvasx(0))
++        y = int((row + .5) * (calendar._eventHeight + calendar._margin))
++        self.assertIs(calendar.HitTest(x, y).event, second)
++        self.check_drops(canvas, x, y, second)
++
++        # The same day beneath both rows is a valid date, not a missing hit.
++        hit = calendar.HitTest(x, y + 100)
++        self.assertIsNone(hit.event)
++        self.assertEqual(self.drop(canvas, x, y + 100, "UTF8_STRING", "DND_Text",
++                                   "https://example.test/jour"), "copy")
++        item, _, dates = self.received[-1]
++        self.assertIsNone(item)
++        self.assertEqual(dates["plannedStartDateTime"].date(), hit.dateTime.date())
++        self.assertEqual(dates["dueDateTime"].date(), hit.dateTime.date())
++
++    def test_ordinary_calendar(self):
++        from taskcoachlib.domain import date, task
++        from taskcoachlib.config.settings import Settings
++        from unittest.mock import patch
++        settings = Settings(load=False, gui_used="tk")
++        self.enterContext(patch.object(task.Task, "settings", settings, create=True))
++        from taskcoachlib.widgetstk.calendarwidgettk import Calendar
++        start = date.Now().startOfDay() + datetime.timedelta(hours=10)
++        first = task.Task(subject="Première tâche", plannedStartDateTime=start,
++                          dueDateTime=start + datetime.timedelta(hours=1))
++        second = task.Task(subject="Deuxième tâche",
++                           plannedStartDateTime=start + datetime.timedelta(hours=2),
++                           dueDateTime=start + datetime.timedelta(hours=3))
++        from taskcoachlib.guitk.viewer.mixintk import AttachmentDropTargetMixin
++
++        class DropHandler(AttachmentDropTargetMixin):
++            def presentation(self):
++                return tasks
++
++            def _openItemEditorOnAttachmentsTab(self, *args):
++                pass  # The receiving command mutates only the temporary task model.
++
++        tasks = task.TaskList()
++        tasks.extend([first, second])
++        handler = DropHandler()
++        handler.settings = settings
++
++        def record(callback):
++            def receive(item, data, **kw):
++                self.receiver(item, data, **kw)
++                return callback(item, data, **kw)
++            return receive
++
++        calendar = Calendar(
++            self.root, [first, second], lambda *args: None,
++            lambda: None, lambda _: None, lambda _: None,
++            adapter=CalendarAdapter([first, second]),
++            onDropURL=record(handler.onDropURL), onDropFiles=record(handler.onDropFiles),
++        )
++        calendar.pack(fill="both", expand=True)
++        self.root.update()
++        content = calendar._content
++        canvas = content.canvas
++        target = next((pmin, pmax) for schedule, pmin, pmax in content._schedulesCoords
++                      if getattr(schedule.clientdata, "task", schedule.clientdata) is second
++                      or getattr(schedule, "task", None) is second)
++        (left, top), (right, bottom) = target
++        x = int((left + right) / 2 - canvas.canvasx(0))
++        y = int((top + bottom) / 2 - canvas.canvasy(0))
++        self.check_drops(canvas, x, y, second)
++        self.assertEqual(first.attachments(), [])
++        self.assertEqual([attachment.location() for attachment in second.attachments()],
++                         ["/tmp/Compte rendu.txt", "https://example.test/fiche"])

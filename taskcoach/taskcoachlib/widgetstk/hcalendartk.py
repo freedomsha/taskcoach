@@ -606,39 +606,27 @@ class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
         return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
 
     # Drag and Drop Handlers
-    # def OnDropURL(self, event, url):
     def OnDropURL(self, x, y, url):
-        """Gère le drop d'une URL."""
-        if self.__onDropURLCallback:
-            # self.__onDropURLCallback(x, y, url)
-            # # self.__onDropURLCallback(event, url)
-            self.__Drop(x, y, url, self.__onDropURLCallback)
+        return self.__Drop(x, y, url, self.__onDropURLCallback)
 
-    # def OnDropFiles(self, event, filenames):
     def OnDropFiles(self, x, y, filenames):
-        """Gère le drop de fichiers."""
-        if self.__onDropFilesCallback:
-            # # self.__onDropFilesCallback(event, filenames)
-            # self.__onDropFilesCallback(x, y, filenames)
-            self.__Drop(x, y, filenames, self.__onDropFilesCallback)
+        return self.__Drop(x, y, filenames, self.__onDropFilesCallback)
 
-    # def OnDropMail(self, event, mail):
     def OnDropMail(self, x, y, mail):
-        """Gère le drop d'un mail."""
-        if self.__onDropMailCallback:
-            # # self.__onDropMailCallback(event, mail)
-            # self.__onDropMailCallback(x, y, mail)
-            self.__Drop(x, y, mail, self.__onDropMailCallback)
+        return self.__Drop(x, y, mail, self.__onDropMailCallback)
 
     def __Drop(self, x, y, objects, callback):
-        if callback is not None:
-            hit = self.HitTest(x, y)
-            if hit and hit.event is not None:
-                callback(hit.event, objects)
-            else:
-                callback(None, objects,
-                         plannedStartDateTime=dateandtime.DateTime.fromDateTime(hit.dateTime).startOfDay(),
-                         dueDateTime=dateandtime.DateTime.fromDateTime(hit.dateTime).endOfDay())
+        if callback is None:
+            return False
+        hit = self.HitTest(x, y)
+        if hit is None:
+            return False
+        if hit.event is not None:
+            return callback(hit.event, objects)
+        day = dateandtime.DateTime.fromDateTime(hit.dateTime)
+        return callback(None, objects,
+                        plannedStartDateTime=day.startOfDay(),
+                        dueDateTime=day.endOfDay())
 
     # def HitTest(self, x, y):
     #     """

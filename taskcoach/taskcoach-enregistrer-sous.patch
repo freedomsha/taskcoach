@@ -1,0 +1,490 @@
+diff --git a/taskcoach/taskcoachlib/gui/iocontroller.py b/taskcoach/taskcoachlib/gui/iocontroller.py
+index 56280c7e..b7cb5427 100644
+--- a/taskcoach/taskcoachlib/gui/iocontroller.py
++++ b/taskcoach/taskcoachlib/gui/iocontroller.py
+@@ -719,10 +719,7 @@ class IOController(object):
+             )
+             if not filename:
+                 return False  # User didn't enter a filename, cancel save
+-        if self._saveSave(self.__taskFile, showerror, filename):
+-            return True
+-        else:
+-            return self.saveas(showerror=showerror)  # Try again
++        return self._saveSave(self.__taskFile, showerror, filename)
+ 
+     # def saveselection(self, tasks, filename=None, showerror=wx.MessageBox,
+     def saveselection(
+diff --git a/taskcoach/taskcoachlib/guitk/iocontrollertk.py b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+index cd26c7d1..f2f4cc75 100644
+--- a/taskcoach/taskcoachlib/guitk/iocontrollertk.py
++++ b/taskcoach/taskcoachlib/guitk/iocontrollertk.py
+@@ -525,10 +525,7 @@ class IOController(object):
+             )
+             if not filename:
+                 return False  # User didn't enter a filename, cancel save
+-        if self._saveSave(self.__taskFile, showerror, filename):
+-            return True
+-        else:
+-            return self.saveas(showerror=showerror)
++        return self._saveSave(self.__taskFile, showerror, filename)
+ 
+     def saveselection(
+         self,
+@@ -1132,11 +1129,11 @@ class IOController(object):
+         if flag == "open":
+             filename = filedialog.askopenfilename(**options)
+         elif flag == "save":
+-            filename = filedialog.asksaveasfilename(**options)
+-            if filename:
+-                extension = fileDialogOpts["defaultextension"]
+-                if not filename.endswith(extension):
+-                    filename += extension
++            # Let Tk add the extension before its overwrite confirmation.
++            # Do not silently change the confirmed path afterwards.
++            filename = filedialog.asksaveasfilename(
++                **options, defaultextension=fileDialogOpts["defaultextension"]
++            )
+         return filename
+ 
+     def __askUserForOverwriteConfirmation(
+diff --git a/taskcoach/taskcoachlib/persistence/taskfile.py b/taskcoach/taskcoachlib/persistence/taskfile.py
+index a0771d32..4eb27bca 100644
+--- a/taskcoach/taskcoachlib/persistence/taskfile.py
++++ b/taskcoach/taskcoachlib/persistence/taskfile.py
+@@ -79,6 +79,7 @@ except (
+ ):  # pragma: no cover - fallback if dependency not installed in test env
+     fasteners = None
+     # logging not yet configured; we'll still define log below. Avoid raising to keep tests runnable.
++from contextlib import contextmanager
+ import lockfile
+ import logging
+ import os
+@@ -2141,23 +2142,126 @@ class TaskFile(patterns.Observer):
+             self.__loading = was_loading
+ 
+     def saveas(self, filename):
++        """Write a copy without merging the destination or changing the source.
++
++        Publish the new active filename only after both files are in place.
++        Selecting the exact active path behaves like Save; other aliases of it
++        are rejected to avoid replacing a link or touching unrelated metadata.
+         """
+-        Enregistrer le fichier de tâche sous un nouveau nom de fichier.
++        filename = os.fspath(filename)
++        if not filename or self.isEmpty():
++            raise OSError("Cannot save an empty task file or an empty filename")
++        if self.__loading or self.__saving:
++            raise OSError("Cannot save while another file operation is running")
++
++        source = self.filename()
++        if os.path.islink(filename) or os.path.islink(filename + ".delta"):
++            raise OSError("Cannot use a symbolic link as the Save As destination")
++        if source:
++            if os.path.normcase(os.path.abspath(source)) == os.path.normcase(
++                os.path.abspath(filename)
++            ):
++                return self.save()
++            try:
++                same_file = os.path.samefile(source, filename)
++            except FileNotFoundError:
++                same_file = False
++            if same_file:
++                raise OSError("The destination is another name for the active file")
+ 
+-        Args :
+-            filename (str) : Le nouveau nom de fichier sous lequel enregistrer.
+-        """
+-        if os.path.exists(filename):
+-            os.remove(filename)
+-        # if os.path.exists(filename + ".delta"):
+-        if os.path.exists(f"{filename}.delta"):
+-            # os.remove(filename + ".delta")
+-            os.remove(f"{filename}.delta")
+-        # Après le changement de nom :
+-        self.__lastFilename = filename
+-        self.setFilename(filename)
+-        self.save()
+-        self.markClean()
++        with self._lockSaveAs(filename):
++            self.__saving = True
++            try:
++                # This is a snapshot, not an ordinary save. The latter's
++                # aboutToSave handlers import/export against the active path.
++                self._writeSaveAsCopy(filename)
++
++                # The destination was committed. Release any source lock before
++                # publishing the new filename, while the destination is locked.
++                self._releaseSaveAsSourceLock()
++                self.__monitor.resetAllChanges()
++                self.__changes = {self.__monitor.guid(): self.__monitor}
++                self.__changedOnDisk = False
++                try:
++                    self.setFilename(filename)
++                    self.__notifier.saved()
++                except Exception:
++                    log.exception("Could not notify listeners after Save As")
++                self.markClean()
++            finally:
++                self.__saving = False
++
++    @contextmanager
++    def _lockSaveAs(self, filename):
++        """Own the destination lock independently of the active file's lock."""
++        lock = fasteners.InterProcessLock(filename + ".lock")
++        try:
++            if not lock.acquire(timeout=0.5):
++                raise LockTimeout(f"File is locked: {filename}")
++        except OSError as error:
++            raise LockFailed(str(error)) from error
++        try:
++            yield
++        finally:
++            try:
++                lock.release()
++            except Exception:
++                log.exception("Could not release the Save As destination lock")
++
++    def _releaseSaveAsSourceLock(self):
++        """Hook for LockedTaskFile to release the now-inactive source lock."""
++
++    def _writeSaveAsCopy(self, filename):
++        """Stage both outputs; restore the destination delta if XML commit fails."""
++        delta_name = filename + ".delta"
++        rollback_path = None
++        delta_committed = False
++        keep_rollback = False
++        try:
++            if os.path.exists(delta_name):
++                handle, rollback_path = tempfile.mkstemp(
++                    dir=os.path.dirname(os.path.abspath(filename)),
++                    prefix=".taskcoach-saveas-",
++                    suffix=".delta",
++                )
++                os.close(handle)
++                shutil.copy2(delta_name, rollback_path)
++
++            with SafeWriteFile(filename) as fd:
++                xml.XMLWriter(fd).write(
++                    self.tasks(), self.categories(), self.notes(),
++                    self.syncMLConfig(), self.guid(),
++                )
++                fd.flush()
++                with SafeWriteFile(delta_name) as fd_delta:
++                    # Do not carry the unrelated destination's sync metadata
++                    # or the source's other registered clients into this copy.
++                    baseline = ChangeMonitor(self.__monitor.guid())
++                    xml.ChangesXMLWriter(fd_delta).write({baseline.guid(): baseline})
++                delta_committed = True
++        except BaseException:
++            if delta_committed:
++                try:
++                    if rollback_path is not None:
++                        os.replace(rollback_path, delta_name)
++                    else:
++                        os.unlink(delta_name)
++                except OSError as error:
++                    keep_rollback = True
++                    log.exception("Could not restore the Save As delta")
++                    message = f"Could not restore {delta_name} after Save As failed"
++                    if rollback_path is not None:
++                        message += f"; original changes are in {rollback_path}"
++                    raise OSError(message) from error
++            raise
++        finally:
++            if rollback_path is not None and not keep_rollback:
++                try:
++                    os.unlink(rollback_path)
++                except FileNotFoundError:
++                    pass
++                except OSError:
++                    log.warning("Could not remove the Save As recovery file", exc_info=True)
+ 
+     def merge(self, filename):
+         """
+@@ -2367,13 +2471,13 @@ class TaskFile(patterns.Observer):
+         self.markDirty()
+ 
+ 
+-class LockTimeout(Exception):
++class LockTimeout(lockfile.LockTimeout):
+     """Raised when file lock cannot be acquired (another process has it)."""
+ 
+     pass
+ 
+ 
+-class LockFailed(Exception):
++class LockFailed(lockfile.LockFailed):
+     """Raised when file locking fails for other reasons."""
+ 
+     pass
+@@ -2913,6 +3017,9 @@ class LockedTaskFile(TaskFile):
+         # return super().save(**kwargs)
+         # # Ne pas relâcher le verrou - il doit rester pendant la session
+ 
++    def _releaseSaveAsSourceLock(self):
++        self.release_lock()
++
+     def mergeDiskChanges(self):
+         """Release only a lock acquired by this merge, not by an outer save."""
+         acquired_here = bool(self.filename()) and not self.is_locked_by_me()
+diff --git a/taskcoach/tests/unittests/persistenceTests/test_save_retry_tk.py b/taskcoach/tests/unittests/persistenceTests/test_save_retry_tk.py
+index da5c2156..1d8ac1a1 100644
+--- a/taskcoach/tests/unittests/persistenceTests/test_save_retry_tk.py
++++ b/taskcoach/tests/unittests/persistenceTests/test_save_retry_tk.py
+@@ -265,3 +265,256 @@ def test_tk_save_reports_failure_then_saves_on_retry(document, monkeypatch):
+     assert controller.save(showerror=capture_error)
+     assert messages and len(errors) == 1
+     assert_reopened(document, first.subject())
++
++
++def _existing_destination(document):
++    """Prepare a separate, valid file with an unrelated task and delta."""
++    from taskcoachlib.domain.task import Task
++
++    task_file, source, _, _ = document
++    other = type(task_file)()
++    destination = source.with_name("destination.tsk")
++    try:
++        other.setFilename(str(destination))
++        other.tasks().append(Task(subject="Contenu précédent de la destination"))
++        other.save()
++    finally:
++        other.close()
++        other.stop()
++    return destination
++
++
++def test_save_as_overwrites_without_merging_or_changing_source(document):
++    from pubsub import pub
++
++    task_file, source, first, second = document
++    destination = _existing_destination(document)
++    task_file.save()
++    source_delta = source.with_suffix(".tsk.delta")
++    original, original_delta = source.read_bytes(), source_delta.read_bytes()
++    first.setSubject("Copie révisée")
++    changed = []
++
++    def filename_changed(filename):
++        if filename == str(destination):
++            changed.append((destination.is_file(), task_file.filename()))
++
++    pub.subscribe(filename_changed, "taskfile.filenameChanged")
++    try:
++        task_file.saveas(destination)
++    finally:
++        pub.unsubscribe(filename_changed, "taskfile.filenameChanged")
++
++    assert changed == [(True, str(destination))]
++    assert source.read_bytes() == original
++    assert source_delta.read_bytes() == original_delta
++    assert not task_file.needSave()
++    from xml.etree import ElementTree
++
++    assert {
++        item.get("subject") for item in ElementTree.parse(destination).findall("task")
++    } == {"Copie révisée", "Prérequis"}
++    assert_reopened((task_file, destination, first, second), "Copie révisée")
++    first.setDescription("Deuxième enregistrement")
++    task_file.save()
++    assert_reopened(
++        (task_file, destination, first, second), "Copie révisée", "Deuxième enregistrement"
++    )
++
++
++@pytest.mark.parametrize("failure", ["xml", "main_replace", "delta_replace"])
++def test_failed_save_as_preserves_both_files_and_editor(document, monkeypatch, failure):
++    from taskcoachlib.persistence.xml.writer import XMLWriter
++
++    task_file, source, first, second = document
++    destination = _existing_destination(document)
++    task_file.save()
++    sidecar = destination.with_suffix(".tsk.delta")
++    before = destination.read_bytes(), sidecar.read_bytes(), source.read_bytes()
++    first.setSubject("Modifications non enregistrées")
++    pending = set(task_file.monitor().getChanges(first))
++
++    with monkeypatch.context() as patch:
++        if failure == "xml":
++            patch.setattr(XMLWriter, "write", _fail_write)
++        else:
++            replace = os.replace
++            broken = destination if failure == "main_replace" else sidecar
++
++            def fail_replacement(staging, target):
++                if Path(target) == broken:
++                    raise PermissionError("injected I/O error")
++                return replace(staging, target)
++
++            patch.setattr(os, "replace", fail_replacement)
++
++        with pytest.raises(OSError, match="injected I/O error"):
++            task_file.saveas(destination)
++
++    assert (destination.read_bytes(), sidecar.read_bytes(), source.read_bytes()) == before
++    assert task_file.filename() == task_file.lastFilename() == str(source)
++    assert task_file.needSave()
++    assert task_file.monitor().getChanges(first) == pending
++    assert not list(source.parent.glob(".taskcoach-*"))
++    assert not task_file.is_locked()
++
++    task_file.saveas(destination)
++    assert_reopened(
++        (task_file, destination, first, second), "Modifications non enregistrées"
++    )
++
++
++def test_save_as_refuses_empty_source_through_tk_controller(document):
++    from taskcoachlib.guitk.iocontrollertk import IOController
++
++    task_file, source, first, _ = document
++    destination = _existing_destination(document)
++    sidecar = destination.with_suffix(".tsk.delta")
++    before = destination.read_bytes(), sidecar.read_bytes()
++    empty = type(task_file)()
++    empty.setFilename(str(source))
++    messages, errors = [], []
++    settings = first.settings
++    recents = settings.get("file", "recentfiles")
++    controller = IOController(tk._default_root, empty, messages.append, settings)
++    try:
++        assert not controller.saveas(
++            str(destination), showerror=lambda *args: errors.append(args)
++        )
++        assert len(errors) == 1 and "empty task file" in errors[0][1]
++        assert not messages and settings.get("file", "recentfiles") == recents
++        assert (destination.read_bytes(), sidecar.read_bytes()) == before
++        assert empty.filename() == str(source)
++    finally:
++        empty.close()
++        empty.stop()
++
++
++def test_save_as_checks_destination_lock_even_with_source_lock(document):
++    import lockfile
++    from taskcoachlib.guitk.iocontrollertk import IOController
++
++    task_file, source, first, _ = document
++    destination = _existing_destination(document)
++    sidecar = destination.with_suffix(".tsk.delta")
++    before = destination.read_bytes(), sidecar.read_bytes()
++    first.setSubject("Saisie conservée")
++    task_file.acquire_lock(str(source))
++
++    # Acquire the real interprocess lock before calling Save As.
++    with subprocess.Popen(
++        [
++            sys.executable,
++            "-S",
++            "-c",
++            "import sys; sys.path[:0] = " + repr(sys.path)
++            + "; import fasteners; lock = fasteners.InterProcessLock(sys.argv[1]); "
++            "assert lock.acquire(timeout=1); print('locked', flush=True); "
++            "sys.stdin.read(); lock.release()",
++            str(destination) + ".lock",
++        ],
++        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
++    ) as peer:
++        try:
++            assert peer.stdout.readline().strip() == "locked"
++            with pytest.raises(lockfile.LockTimeout):
++                task_file.saveas(destination)
++            messages, errors = [], []
++            controller = IOController(tk._default_root, task_file, messages.append, first.settings)
++            assert not controller.saveas(
++                str(destination), showerror=lambda *args: errors.append(args)
++            )
++            assert len(errors) == 1 and "locked by another instance" in errors[0][1]
++            assert not messages
++            assert task_file.is_locked_by_me()
++            assert task_file.filename() == str(source)
++            assert task_file.needSave()
++            assert (destination.read_bytes(), sidecar.read_bytes()) == before
++        finally:
++            peer.communicate(timeout=10)
++            task_file.release_lock()
++    task_file.saveas(destination)
++    assert not task_file.is_locked()
++    assert task_file.filename() == str(destination)
++
++
++def test_save_as_to_active_path_saves_but_does_not_replace_alias(document):
++    task_file, source, first, _ = document
++    task_file.save()
++    first.setSubject("Même fichier")
++    task_file.saveas(source)
++    assert_reopened(document, "Même fichier")
++
++    before = source.read_bytes()
++    alias = source.with_name("alias.tsk")
++    os.link(source, alias)
++    first.setSubject("Reste en mémoire")
++    with pytest.raises(OSError, match="another name for the active file"):
++        task_file.saveas(alias)
++    assert (source.read_bytes(), alias.read_bytes()) == (before, before)
++    assert task_file.filename() == str(source) and task_file.needSave()
++
++
++def test_failed_save_as_to_new_path_leaves_no_document_or_delta(document, monkeypatch):
++    task_file, source, first, second = document
++    destination = source.with_name("new.tsk")
++    replace = os.replace
++
++    def fail_replacement(staging, target):
++        if Path(target) == destination:
++            raise OSError("injected I/O error")
++        return replace(staging, target)
++
++    with monkeypatch.context() as patch:
++        patch.setattr(os, "replace", fail_replacement)
++        with pytest.raises(OSError, match="injected I/O error"):
++            task_file.saveas(destination)
++    assert not destination.exists()
++    assert not destination.with_suffix(".tsk.delta").exists()
++    assert task_file.filename() == str(source) and task_file.needSave()
++    task_file.saveas(destination)
++    assert_reopened((task_file, destination, first, second), "Initial")
++
++
++def test_tk_dialog_saves_exactly_the_confirmed_filename(document, monkeypatch):
++    from taskcoachlib.guitk import iocontrollertk
++
++    task_file, source, first, _ = document
++    # An explicit suffix can be selected in the native chooser. Whatever the
++    # dialog returns is what the user confirmed, without a second suffix.
++    chosen = str(source.with_name("copy.custom"))
++    calls = []
++
++    def choose(**options):
++        calls.append(options)
++        return chosen
++
++    monkeypatch.setattr(iocontrollertk.filedialog, "asksaveasfilename", choose)
++    controller = iocontrollertk.IOController(
++        tk._default_root, task_file, lambda message: None, first.settings
++    )
++    assert controller.saveas()
++    assert len(calls) == 1 and calls[0]["defaultextension"] == ".tsk"
++    assert Path(chosen).is_file()
++    assert not Path(chosen + ".tsk").exists()
++    assert task_file.filename() == chosen
++
++
++def test_save_as_does_not_run_ordinary_save_hooks_on_source(document):
++    from pubsub import pub
++
++    task_file, source, _, _ = document
++    destination = source.with_name("copy.tsk")
++    calls = []
++
++    def about_to_save(taskFile):
++        calls.append(taskFile.filename())
++
++    pub.subscribe(about_to_save, "taskfile.aboutToSave")
++    try:
++        task_file.saveas(destination)
++        assert not calls
++        task_file.save()
++        assert calls == [str(destination)]
++    finally:
++        pub.unsubscribe(about_to_save, "taskfile.aboutToSave")

@@ -115,11 +115,7 @@ def viewerTypes() -> List[str]:
         "hierarchicalcalendarviewer",
         "effortviewerforselectedtasks",
     ]
-    try:
-        import igraph
-    except ImportError:
-        pass
-    else:
+    if getattr(tasktk, "TaskInterdepsViewer", None) is not None:
         types.append("taskinterdepsviewer")
     return tuple(types)
 
@@ -130,7 +126,7 @@ def supportedViewerClasses():
     Cette liste évolue progressivement pendant la conversion
     des visualiseurs depuis wxPython.
     """
-    return (
+    classes = [
         tasktk.Taskviewer,
         efforttk.Effortviewer,
         efforttk.EffortViewerForSelectedTasks,
@@ -143,8 +139,11 @@ def supportedViewerClasses():
         tasktk.TimelineViewer,
         tasktk.CalendarViewer,
         tasktk.HierarchicalCalendarViewer,
-        tasktk.TaskInterdepsViewer,
-    )
+    ]
+    graph_viewer = getattr(tasktk, "TaskInterdepsViewer", None)
+    if graph_viewer is not None:
+        classes.append(graph_viewer)
+    return tuple(classes)
 
 
 # --- CLASSE CONVERTIE ---

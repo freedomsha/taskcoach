@@ -1,0 +1,60 @@
+diff --git a/taskcoach/taskcoach.py b/taskcoach/taskcoach.py
+index 9f17c2eb..9b2383ea 100644
+--- a/taskcoach/taskcoach.py
++++ b/taskcoach/taskcoach.py
+@@ -52,15 +52,6 @@ from datetime import datetime
+ # Créer un enregistreur de niveau module
+ log = logging.getLogger(__name__)
+ 
+-import faulthandler
+-
+-faulthandler.enable()
+-faulthandler.dump_traceback_later(
+-    10,
+-    repeat=True,
+-    file=open("/tmp/taskcoach-stacks.log", "w", buffering=1),
+-)
+-
+ 
+ class StepFormatter(logging.Formatter):
+     """Horodatage wx à la milliseconde avec source pour les diagnostics."""
+diff --git a/taskcoach/taskcoachlib/guitk/viewer/factorytk.py b/taskcoach/taskcoachlib/guitk/viewer/factorytk.py
+index c1700093..227b6224 100644
+--- a/taskcoach/taskcoachlib/guitk/viewer/factorytk.py
++++ b/taskcoach/taskcoachlib/guitk/viewer/factorytk.py
+@@ -115,11 +115,7 @@ def viewerTypes() -> List[str]:
+         "hierarchicalcalendarviewer",
+         "effortviewerforselectedtasks",
+     ]
+-    try:
+-        import igraph
+-    except ImportError:
+-        pass
+-    else:
++    if getattr(tasktk, "TaskInterdepsViewer", None) is not None:
+         types.append("taskinterdepsviewer")
+     return tuple(types)
+ 
+@@ -130,7 +126,7 @@ def supportedViewerClasses():
+     Cette liste évolue progressivement pendant la conversion
+     des visualiseurs depuis wxPython.
+     """
+-    return (
++    classes = [
+         tasktk.Taskviewer,
+         efforttk.Effortviewer,
+         efforttk.EffortViewerForSelectedTasks,
+@@ -143,8 +139,11 @@ def supportedViewerClasses():
+         tasktk.TimelineViewer,
+         tasktk.CalendarViewer,
+         # tasktk.HierarchicalCalendarViewer,
+-        tasktk.TaskInterdepsViewer,
+-    )
++    ]
++    graph_viewer = getattr(tasktk, "TaskInterdepsViewer", None)
++    if graph_viewer is not None:
++        classes.append(graph_viewer)
++    return tuple(classes)
+ 
+ 
+ # --- CLASSE CONVERTIE ---

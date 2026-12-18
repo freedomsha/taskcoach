@@ -176,35 +176,28 @@ class _CalendarContent(tooltip.ToolTipMixin, tkScheduler):
         :param droppedObject: objet déposé (str, list, etc.)
         :param cb: fonction de callback associée au type de drop
         """
-        if cb is not None:
-            x = self.canvas.canvasx(x)
-            y = self.canvas.canvasy(y)
-            found = self._findSchedule((x, y))
-
-            if found is not None:
-                _, _, item = found
-
-                if isinstance(item, TaskSchedule):
-                    cb(item.task, droppedObject)
-                else:
-                    # item est un datetime
-                    datetime_obj = date.DateTime(item.year,
-                                                 item.month,
-                                                 item.day)
-                    cb(None, droppedObject, plannedStartDateTime=datetime_obj,
-                       dueDateTime=datetime_obj.endOfDay())
+        if cb is None:
+            return False
+        x = self.canvas.canvasx(x)
+        y = self.canvas.canvasy(y)
+        found = self._findSchedule((x, y))
+        if found is None:
+            return False
+        _, _, item = found
+        if isinstance(item, TaskSchedule):
+            return cb(item.task, droppedObject)
+        day = date.DateTime(item.year, item.month, item.day)
+        return cb(None, droppedObject, plannedStartDateTime=day,
+                  dueDateTime=day.endOfDay())
 
     def OnDropURL(self, x, y, url):
-        """Gère le drop d'une URL."""
-        self._handleDrop(x, y, url, self.__onDropURLCallback)
+        return self._handleDrop(x, y, url, self.__onDropURLCallback)
 
     def OnDropFiles(self, x, y, filenames):
-        """Gère le drop de fichiers."""
-        self._handleDrop(x, y, filenames, self.__onDropFilesCallback)
+        return self._handleDrop(x, y, filenames, self.__onDropFilesCallback)
 
     def OnDropMail(self, x, y, mail):
-        """Gère le drop de mails (via Drag & Drop)."""
-        self._handleDrop(x, y, mail, self.__onDropMailCallback)
+        return self._handleDrop(x, y, mail, self.__onDropMailCallback)
 
     def GetPrintout(self, settings):
         """Génère un rapport imprimable du calendrier."""
