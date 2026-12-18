@@ -46,7 +46,8 @@ Homepage = "https://github.com/freedomsha/taskcoach"
 Repository = "https://github.com/freedomsha/taskcoach"
 
 [project.gui-scripts]
-taskcoach = "taskcoachlib.__main__:main"
+#taskcoach = "taskcoachlib.__main__:main"
+taskcoach = "taskcoach:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -54,6 +55,7 @@ include = ["taskcoachlib*"]
 
 [tool.setuptools]
 include-package-data = true
+py-modules = ["taskcoach"]
 
 [tool.black]
 line-length = 79

@@ -176,7 +176,8 @@ class HierarchicalCalendarConfigDialog(tk.Toplevel):
         header_frame = ttk.LabelFrame(main_frame, text="En-tête")
         header_frame.pack(fill=tk.X, pady=(0, 10))
         header_format = self._settings.getint(
-            self._settings_section, "headerformat", fallback=2
+            # self._settings_section, "headerformat", fallback=2
+            self._settings_section, "headerformat", fallback=1  # 1 est la valeur par défaut dans config/defaults.
         )
         self.show_week_number_var = tk.BooleanVar(
             self, value=bool(header_format & 1)
