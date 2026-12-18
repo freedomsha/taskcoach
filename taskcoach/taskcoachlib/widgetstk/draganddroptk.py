@@ -943,19 +943,26 @@ class DropTarget:
     def _files(self, files, event):
         """Transmet les fichiers déposés au callback onDropFileCallback."""
         if self.onDropFileCallback:
-            self.onDropFileCallback(getattr(event, "x", 0),
-                                    getattr(event, "y", 0), files)
+            # self.onDropFileCallback(getattr(event, "x", 0),
+            #                         getattr(event, "y", 0), files)
+            self.onDropFileCallback(getattr(event, "x", 0) - widget.winfo_rootx(),
+                                    getattr(event, "y", 0) - widget.winfo_rooty(),
+                                    files)
 
     def _text(self, value, event):
         """Transmet le texte ou l'URL déposé au callback onDropUrlCallback."""
         if self.onDropUrlCallback:
-            self.onDropUrlCallback(getattr(event, "x", 0),
-                                   getattr(event, "y", 0), value)
+            # self.onDropUrlCallback(getattr(event, "x", 0),
+            #                        getattr(event, "y", 0), value)
+            self.onDropUrlCallback(getattr(event, "x", 0) - widget.winfo_rootx(),
+                                   getattr(event, "y", 0) - widget.winfo_rooty(),
+                                   value)
 
     def OnDragOver(self, x, y, defaultResult):
         """Gère le survol pendant le glisser composite et renvoie l'action autorisée."""
         if self.onDragOverCallback:
-            return self.onDragOverCallback(x, y, defaultResult)
+            # return self.onDragOverCallback(x, y, defaultResult)
+            return self.onDragOverCallback(x - widget.winfo_rootx(), y - widget.winfo_rooty(), defaultResult)
         return defaultResult
 
 

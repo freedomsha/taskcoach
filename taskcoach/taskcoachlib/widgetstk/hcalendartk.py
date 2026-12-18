@@ -633,7 +633,7 @@ class HierarchicalCalendar(CalendarCanvas, tooltiptk.ToolTipMixin):
     def __Drop(self, x, y, objects, callback):
         if callback is not None:
             hit = self.HitTest(x, y)
-            if hit.event is not None:
+            if hit and hit.event is not None:
                 callback(hit.event, objects)
             else:
                 callback(None, objects,
