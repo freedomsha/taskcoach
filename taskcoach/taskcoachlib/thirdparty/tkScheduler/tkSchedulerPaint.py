@@ -388,46 +388,151 @@ class tkSchedulerPaint(object):
 
     def _computeCoords(self, point, dx, dy):
         """
-        Calcule les coordonnées et l'heure correspondante dans le planificateur.
+        Calculer les coordonnées et l'heure correspondante dans le planificateur.
+
+        Quelques corrections. Calcule les coordonnées et l'heure correspondant
+        à un point du canevas.
+
+        Le point est d'abord déplacé du décalage demandé, puis ramené dans
+        la cellule horaire la plus proche si le curseur se trouve hors de la grille.
 
         Args:
             point (tuple): Position (x, y) de base.
-            dx (int): Décalage en X.
-            dy (int): Décalage en Y.
+            dx (int | float): Décalage horizontal en X.
+            dy (int | float): Décalage vertical en Y.
 
         Returns:
             tuple: ((x, y), datetime) - Coordonnées et heure correspondante.
         """
+        # Applique le déplacement demandé au point d'origine.
         px, py = point
+        # Conserve le point déplacé sous forme de coordonnées flottantes.
         pp = (px + dx, py + dy)
 
+        # Refuse le calcul si aucune cellule horaire n'a été dessinée.
+        if not self._datetimeCoords:
+            raise ValueError("Aucune coordonnée horaire disponible.")
+
+        # Prépare la recherche de la cellule contenant le point.
+        selected_cell = None
+
+        # Mémorise la distance minimale pour les points hors de la grille.
+        min_distance = float("inf")
+
         # Cherche la case horaire correspondante
-        for dt, pointMin, pointMax in self._datetimeCoords:
-            minX, minY = pointMin
-            maxX, maxY = pointMax
-            if minY <= pp[1] <= maxY and minX <= pp[0] <= maxX:
-                theTime = Utils.copyDateTime(dt)
-                if (
-                    self._viewType == SCHEDULER_MONTHLY
-                    and self._style == SCHEDULER_VERTICAL
-                ):
-                    return pp, theTime
-                if self._style == SCHEDULER_VERTICAL:
-                    # Interpolation du temps en fonction de la position Y
-                    ratio = (pp[1] - minY) / (maxY - minY)
-                    theTime += timedelta(minutes=30 * ratio)
-                else:
-                    # Interpolation du temps en fonction de la position X
-                    ratio = (pp[0] - minX) / (maxX - minX)
-                    theTime += timedelta(minutes=30 * ratio)
-                return pp, theTime
+        for dt, point_min, point_max in self._datetimeCoords:
+            # Décompose les coordonnées du coin supérieur gauche.
+            min_x, min_y = point_min
+            # Décompose les coordonnées du coin inférieur droit.
+            max_x, max_y = point_max
+            # Vérifie si le point se trouve dans cette cellule.
+            if min_y <= pp[1] <= max_y and min_x <= pp[0] <= max_x:
+                # Conserve directement la cellule contenant le point.
+                selected_cell = (dt, point_min, point_max, pp)
 
-        # Si aucune case n'est trouvée (rare), retourner la dernière coordonnée
-        if self._datetimeCoords:
-            dt, _, _ = self._datetimeCoords[-1]
-            return pp, Utils.copyDateTime(dt)
+                # Interrompt la recherche : la cellule est trouvée.
+                break
+                # theTime = Utils.copyDateTime(dt)
+                # if (
+                #     self._viewType == SCHEDULER_MONTHLY
+                #     and self._style == SCHEDULER_VERTICAL
+                # ):
+                #     return pp, theTime
+                # if self._style == SCHEDULER_VERTICAL:
+                #     # Interpolation du temps en fonction de la position Y
+                #     ratio = (pp[1] - min_y) / (max_y - min_y)
+                #     theTime += timedelta(minutes=30 * ratio)
+                # else:
+                #     # Interpolation du temps en fonction de la position X
+                #     ratio = (pp[0] - min_x) / (max_x - min_x)
+                #     theTime += timedelta(minutes=30 * ratio)
+                # return pp, theTime
 
-        raise ValueError(f"Coordonnées non trouvées : {pp}")
+            # Ramène horizontalement le point dans les limites de la cellule.
+            clamped_x = min(max(pp[0], min_x), max_x)
+
+            # Ramène verticalement le point dans les limites de la cellule.
+            clamped_y = min(max(pp[1], min_y), max_y)
+
+            # Calcule la distance au carré entre le point et la cellule.
+            distance = (pp[0] - clamped_x) ** 2 + (pp[1] - clamped_y) ** 2
+
+            # Vérifie si cette cellule est la plus proche rencontrée.
+            if distance < min_distance:
+                # Mémorise la nouvelle distance minimale.
+                min_distance = distance
+
+                # Mémorise la cellule et le point corrigé correspondant.
+                selected_cell = (
+                    dt,
+                    point_min,
+                    point_max,
+                    (clamped_x, clamped_y),
+                )
+
+        # Récupère les informations de la cellule retenue.
+        dt, point_min, point_max, corrected_point = selected_cell
+
+        # Décompose les coordonnées corrigées.
+        corrected_x, corrected_y = corrected_point
+
+        # Décompose les limites de la cellule retenue.
+        min_x, min_y = point_min
+        max_x, max_y = point_max
+
+        # Applique le comportement de maintien sur l'axe horaire si Shift est actif.
+        if self._scheduleDraggingStick:
+            # En vue verticale, le déplacement reste aligné sur le début de la cellule.
+            if self._style == SCHEDULER_VERTICAL:
+                # Replace le point sur le bord supérieur de la cellule.
+                corrected_y = min_y
+
+            # En vue horizontale, le déplacement reste aligné sur le bord gauche.
+            else:
+                # Replace le point sur le bord gauche de la cellule.
+                corrected_x = min_x
+
+        # Construit le point final corrigé.
+        corrected_point = (corrected_x, corrected_y)
+
+        # Copie la date de la cellule pour ne pas modifier l'objet d'origine.
+        the_time = Utils.copyDateTime(dt)
+
+        # En vue mensuelle verticale, chaque cellule représente une date entière.
+        if (
+            self._viewType == SCHEDULER_MONTHLY
+            and self._style == SCHEDULER_VERTICAL
+        ):
+            # Retourne la date sans interpolation horaire.
+            return corrected_point, the_time
+
+        # Calcule l'heure en fonction de la position verticale.
+        if self._style == SCHEDULER_VERTICAL:
+            # Calcule la hauteur réelle de la cellule.
+            cell_height = max_y - min_y
+
+            # Évite une division par zéro si la cellule n'a aucune hauteur.
+            ratio = (corrected_y - min_y) / cell_height if cell_height else 0.0
+
+        # Calcule l'heure en fonction de la position horizontale.
+        else:
+            # Calcule la largeur réelle de la cellule.
+            cell_width = max_x - min_x
+
+            # Évite une division par zéro si la cellule n'a aucune largeur.
+            ratio = (corrected_x - min_x) / cell_width if cell_width else 0.0
+
+        # Convertit la position relative en minutes dans la tranche de 30 minutes.
+        the_time += timedelta(minutes=30 * ratio)
+
+        # # Si aucune case n'est trouvée (rare), retourner la dernière coordonnée
+        # if self._datetimeCoords:
+        #     dt, _, _ = self._datetimeCoords[-1]
+        #     return pp, Utils.copyDateTime(dt)
+
+        # raise ValueError(f"Coordonnées non trouvées : {pp}")
+        # Retourne les coordonnées corrigées et l'heure calculée.
+        return corrected_point, the_time
 
     # Manque _computeAllCoords, _computeStartCoords et _computeEndCoords
     # et _drawDraggind
@@ -514,59 +619,99 @@ class tkSchedulerPaint(object):
 
     def _computeEndCoords(self, point):
         """
-        Calcule les coordonnées lors du redimensionnement de la fin d'un planning (droite/bas).
+        Calcule les coordonnées lors du redimensionnement de la fin
+        d'un planning (droite/bas).
+
         Args:
-            point: Position de la souris
+            point (tuple): Position courante de la souris sur le canevas.
+
         Returns:
-            Tuple (r_min, r_max, end_time)
+            Tuple (r_min, r_max, end_time), avec les coordonnées et la fin calculée.
+
+        Raises:
+            ValueError: Si le calcul des coordonnées horaires échoue.
         """
+        # Trace le début du calcul pour faciliter le diagnostic.
         log.debug(
-            f"tkSchedulerPaint._computeEndCoords : Lancé par self={self} avec point({point[0]}, {point[1]})."
+            "tkSchedulerPaint._computeEndCoords : Lancé par self=%s avec point=(%s, %s).",
+            self,
+            point[0],
+            point[1],
         )
+        # Récupère les coordonnées initiales du planning et l'objet concerné.
         # pMin, pMax, sch = self._scheduleDragged
         p_min, p_max, schedule = self._scheduleDragged
 
+        # Récupère le point où le redimensionnement a commencé.
         origin_point = self._scheduleDraggingOrigin[0]
+        # Calcule le déplacement horizontal depuis le début du redimensionnement.
         # dx = point.x - self._scheduleDraggingOrigin[0].x
         dx = point[0] - origin_point[0]
+        # Calcule le déplacement vertical depuis le début du redimensionnement.
         # dy = point.y - self._scheduleDraggingOrigin[0].y
         dy = point[1] - origin_point[1]
 
+        # Conserve le début du planning à sa position initiale.
         # rMin = pMin
         r_min = p_min
+        # Calcule la nouvelle position de la fin du planning.
         # rMax, theTime = self._computeCoords(pMax, dx, dy)
         r_max, end_time = self._computeCoords(p_max, dx, dy)
 
+        # En mode vertical, la largeur du planning doit rester inchangée.
         if self._style == SCHEDULER_VERTICAL:
+            # Conserve la coordonnée horizontale de la limite initiale.
             r_max = (p_max[0], r_max[1])
+        # En mode horizontal, la hauteur du planning doit rester inchangée.
         else:
+            # Conserve la coordonnée verticale de la limite initiale.
             r_max = (r_max[0], p_max[1])
         # TODO : Vérifier le type et la logique de _lstDisplayedHours
         #  avant d'utiliser les lignes suivantes.
         #  Il doit certainement s'agir de _last_event_point.
-        # firstTime = self._lstDisplayedHours[0]
-        # lastTime = self._lstDisplayedHours[-1]
-        #
-        # if (
-        #     # theTime.GetHour() == firstTime.GetHour()
-        #     end_time.hour() == firstTime.hour()
-        #     # and theTime.GetMinute() == firstTime.GetMinute()
-        #     and end_time.minute() == firstTime.minute()
-        # ):
-        #     # theTime.SubtractTS(wx.TimeSpan.Days(1))
-        #     # theTime -= wx.TimeSpan.Days(1)
-        #     end_time -= timedelta(days=1)
-        #     # # theTime.SetHour(lastTime.GetHour() + 1)
-        #     # theTime = theTime.replace(hour=lastTime.GetHour() + 1)
-        #     end_time = end_time.replace(hour=lastTime.hour() + 1)
-        #     # Sinon essayer ceci :
-        #     # theTime.hour(lastTime.hours()+ 1)
-        #     # theTime.SetMinute(0)
-        #     end_time = end_time.replace(minute=0)
+        # Vérifie que des heures sont disponibles pour calculer la fin de journée.
+        if self._lstDisplayedHours:
+            # Récupère la première heure affichée.
+            first_time = self._lstDisplayedHours[0]
 
+            # Récupère la dernière heure affichée.
+            last_time = self._lstDisplayedHours[-1]
+
+            # Vérifie si la fin est positionnée au début de la première tranche.
+            if (
+                # theTime.GetHour() == firstTime.GetHour()
+                end_time.hour == first_time.hour
+                # and theTime.GetMinute() == firstTime.GetMinute()
+                and end_time.minute == first_time.minute
+            ):
+                # Repositionne la date sur la veille.
+                previous_day = end_time - timedelta(days=1)
+                # Positionne l'heure sur la fin de la dernière tranche affichée.
+                # # theTime.SubtractTS(wx.TimeSpan.Days(1))
+                # # theTime -= wx.TimeSpan.Days(1)
+                # end_time -= timedelta(days=1)
+                # # # theTime.SetHour(lastTime.GetHour() + 1)
+                # # theTime = theTime.replace(hour=lastTime.GetHour() + 1)
+                # end_time = end_time.replace(hour=lastTime.hour() + 1)
+                # # Sinon essayer ceci :
+                # # theTime.hour(lastTime.hours()+ 1)
+                # # theTime.SetMinute(0)
+                # end_time = end_time.replace(minute=0)
+                end_time = previous_day.replace(
+                    hour=last_time.hour,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                ) + timedelta(hours=1)
+
+        # Trace les valeurs calculées pour faciliter le diagnostic.
         log.debug(
-            f"tkSchedulerPaint._computeEndCoords : Retourne rMin={r_min}, rMax={r_max}, theTime={end_time}."
+            "tkSchedulerPaint._computeEndCoords : Retourne r_min=%s, r_max=%s, end_time=%s.",
+            r_min,
+            r_max,
+            end_time,
         )
+        # Retourne les coordonnées et la nouvelle heure de fin.
         # return rMin, rMax, theTime
         return r_min, r_max, end_time
 
@@ -643,18 +788,18 @@ class tkSchedulerPaint(object):
         #     rMin, rMax, _ = coords(point)
         r_min, r_max, _ = coords(point)
 
-            # TODO : A VERIFIER !
-            # dc = wx.ClientDC(self)
-            # # dc = wx.PaintDC(self)  # A la place ?
-            # self.PrepareDC(
-            #     dc
-            # )  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
-            # # self.DoPrepareDC(dc)  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
-            # dc.SetBrush(wx.Brush(self._scheduleDragged[2].GetColor()))
-            # dc.SetPen(wx.BLACK_PEN)
-            # dc.DrawRoundedRectangle(
-            #     rMin.x, rMin.y, rMax.x - rMin.x, rMax.y - rMin.y, 5
-            # )
+        # TODO : A VERIFIER !
+        # dc = wx.ClientDC(self)
+        # # dc = wx.PaintDC(self)  # A la place ?
+        # self.PrepareDC(
+        #     dc
+        # )  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+        # # self.DoPrepareDC(dc)  # Plus besoin de preparer avec DC ? Si, Soit de ScrolledWindowBase, soit deScrolledCanvas, dePropertyGrid ou de Scrolled ?
+        # dc.SetBrush(wx.Brush(self._scheduleDragged[2].GetColor()))
+        # dc.SetPen(wx.BLACK_PEN)
+        # dc.DrawRoundedRectangle(
+        #     rMin.x, rMin.y, rMax.x - rMin.x, rMax.y - rMin.y, 5
+        # )
         schedule = self._scheduleDragged[2]
 
         color = getattr(schedule, "color", None)
@@ -1322,7 +1467,6 @@ class tkSchedulerPaint(object):
                         drawer.DrawNowVertical(marker_x, y, height)
 
         return width, height
-
 
     # --- Méthodes utilitaires ---
 
