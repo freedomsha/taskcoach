@@ -228,54 +228,131 @@ class tkSchedulerPaint(object):
                 self._processEvt("<<ScheduleActivated>>", point)
 
     def _doEndClickControl(self, point):
-        """Gère la fin du clic (relâchement souris)."""
+        """Gère la fin du clic (relâchement souris).
+
+        Gère la fin du clic et finalise le déplacement ou le redimensionnement.
+
+        La remise à zéro des états d'interaction est garantie, même si le calcul
+        des coordonnées ou la modification du planning déclenche une exception.
+
+        Args:
+            point (tuple): Coordonnées du relâchement de la souris sur le Canvas.
+        """
+        # Récupère l'identifiant du rectangle de prévisualisation.
         preview_id = self._dragging_preview_id
-        if preview_id is not None:
-            self.canvas.delete(preview_id)
+        try:
+            # Supprime le rectangle de prévisualisation s'il existe.
+            if preview_id is not None:
+                # Efface le rectangle du Canvas.
+                self.canvas.delete(preview_id)
+                # Indique que le rectangle n'existe plus.
+                self._dragging_preview_id = None
+
+            # Traite le simple clic sans déplacement.
+            if self._scheduleDraggingState == STATE_CLICKED:
+                # Déclenche l'événement d'activation du planning.
+                self._processEvt("<<ScheduleActivated>>", point)
+
+            # Traite le déplacement complet d'un planning.
+            elif self._scheduleDraggingState == STATE_DRAGGING:
+                # Calcule la nouvelle date correspondant au relâchement.
+                _, date_time = self._computeCoords(point, 0, 0)
+                # Récupère le planning sélectionné.
+                schedule = self._scheduleDragged[2]
+                # self._drawDragging(None, self._computeAllCoords) # Le redessin est géré par Refresh
+                # Récupère la date initiale du déplacement.
+                origin_dt = self._scheduleDraggingOrigin[1]
+                # Calcule le décalage temporel à appliquer.
+                offset = date_time - origin_dt
+                # Déplace le planning sans modifier directement ses dates.
+                schedule.Offset(offset)
+                # if preview_id is not None:
+                #     self.canvas.delete(preview_id)
+                #     self._dragging_preview_id = None
+                # Rafraîchit l'affichage après la modification.
+                self.Refresh()
+
+            # Traite le redimensionnement du début ou de la fin.
+            elif self._scheduleDraggingState in [STATE_DRAGGING_RESIZE_START, STATE_DRAGGING_RESIZE_END]:
+                # Sélectionne la méthode de calcul adaptée au redimensionnement.
+                coords_func = {
+                    STATE_DRAGGING_RESIZE_START: self._computeStartCoords,
+                    STATE_DRAGGING_RESIZE_END: self._computeEndCoords
+                }[self._scheduleDraggingState]
+                # Calcule la nouvelle date de début ou de fin.
+                _, _, date_time = coords_func(point)
+
+                # Récupère le planning sélectionné.
+                schedule = self._scheduleDragged[2]
+                # Vérifie si le début du planning doit être modifié.
+                if self._scheduleDraggingState == STATE_DRAGGING_RESIZE_START:
+                    # Modifie le début via l'API du planning.
+                    # schedule.SetStart(dateTime)
+                    schedule.SetStart(Utils.copyDateTime(date_time))
+                    # schedule.
+                # Traite le redimensionnement de la fin.
+                else:
+                    # Modifie la fin via l'API du planning.
+                    # schedule.SetEnd(dateTime)
+                    schedule.SetEnd(Utils.copyDateTime(date_time))
+
+                self.canvas.config(cursor="")
+                # if preview_id is not None:
+                #     self.canvas.delete(preview_id)
+                #     self._dragging_preview_id = None
+                # Rafraîchit l'affichage après la modification.
+                self.Refresh()
+
+        finally:
+            # if preview_id is not None:
+            #     self.canvas.delete(preview_id)
+            #     self._dragging_preview_id = None
+            # Réinitialise l'identifiant du rectangle de prévisualisation.
             self._dragging_preview_id = None
 
-        if self._scheduleDraggingState == STATE_CLICKED:
-            self._processEvt("<<ScheduleActivated>>", point)
+            # Réinitialise l'état d'interaction du planificateur.
+            self._scheduleDraggingState = STATE_NONE
 
-        elif self._scheduleDraggingState == STATE_DRAGGING:
-            _, date_time = self._computeCoords(point, 0, 0)
-            schedule = self._scheduleDragged[2]
-            # self._drawDragging(None, self._computeAllCoords) # Le redessin est géré par Refresh
-            origin_dt = self._scheduleDraggingOrigin[1]
-            offset = date_time - origin_dt
-            schedule.Offset(offset)
-            # if preview_id is not None:
-            #     self.canvas.delete(preview_id)
-            #     self._dragging_preview_id = None
-            self.Refresh()
+            # Libère la référence au planning sélectionné.
+            self._scheduleDragged = None
 
-        elif self._scheduleDraggingState in [STATE_DRAGGING_RESIZE_START, STATE_DRAGGING_RESIZE_END]:
-            coords_func = {
-                STATE_DRAGGING_RESIZE_START: self._computeStartCoords,
-                STATE_DRAGGING_RESIZE_END: self._computeEndCoords
-            }[self._scheduleDraggingState]
-            _, _, dateTime = coords_func(point)
+            # Libère les coordonnées de départ du déplacement.
+            self._scheduleDraggingOrigin = None
 
-            schedule = self._scheduleDragged[2]
-            if self._scheduleDraggingState == STATE_DRAGGING_RESIZE_START:
-                schedule.SetStart(dateTime)
-                # schedule.
-            else:
-                schedule.SetEnd(dateTime)
+            # Libère les coordonnées précédentes du déplacement.
+            self._scheduleDraggingPrevious = None
 
-            self.canvas.config(cursor="")
-            # if preview_id is not None:
-            #     self.canvas.delete(preview_id)
-            #     self._dragging_preview_id = None
-            self.Refresh()
+            # Désactive le maintien de l'alignement horaire.
+            self._scheduleDraggingStick = False
 
-        # if preview_id is not None:
-        #     self.canvas.delete(preview_id)
-        #     self._dragging_preview_id = None
-        self._scheduleDraggingState = STATE_NONE
-        self._scheduleDragged = None
-        self._scheduleDraggingOrigin = None
-        self._scheduleDraggingPrevious = None
+            # Restaure le curseur standard si le Canvas existe toujours.
+            try:
+                # Réinitialise le curseur du Canvas.
+                self.canvas.config(cursor="")
+
+            # Ignore uniquement une erreur Tkinter liée à la destruction du widget.
+            except tk.TclError:
+                # Le widget n'existe probablement plus : aucun nettoyage graphique possible.
+                pass
+
+            # Supprime une éventuelle prévisualisation encore présente.
+            if preview_id is not None:
+                # Tente de supprimer le rectangle une seconde fois si nécessaire.
+                try:
+                    # Efface le rectangle du Canvas.
+                    self.canvas.delete(preview_id)
+
+                # Ignore une erreur si le Canvas a été détruit entre-temps.
+                except tk.TclError:
+                    # Le nettoyage graphique n'est plus possible.
+                    pass
+        # Pourquoi deux tentatives de suppression du rectangle ?
+        # La première intervient avant la modification du planning,
+        # pour conserver le comportement actuel.
+        # La seconde, dans le finally, sert de sécurité
+        # si la première suppression a échoué.
+        # Si le Canvas est détruit, l'erreur Tkinter est ignorée
+        # uniquement pour le nettoyage graphique.
 
     def _doRightClickControl(self, point):
         """

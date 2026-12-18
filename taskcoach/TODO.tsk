@@ -29,7 +29,7 @@ Excel can't read microseconds with 6 digits behind the comma.
 </description>
 <effort id="79480048:1274037225.04" status="1" start="2007-03-29 20:00:00" stop="2007-03-29 21:40:00" />
 </task>
-<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-17 19:47:43.723040" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" actualstartdate="2026-12-13 05:41:00">
+<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-17 19:47:43.723040" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" prerequisites="33262800:1175421305.81">
 <effort id="581100ae-fa4a-11f1-a258-a4f933b218b7" status="1" start="2026-12-17 19:47:43" stop="2026-12-17 19:48:07" />
 <effort id="79413392:1274037225.03" status="1" start="2008-06-12 13:32:12" stop="2008-06-12 13:32:13" />
 </task>
