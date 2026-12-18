@@ -240,6 +240,7 @@ class tkDrawer(object):
         if schedule.icons:
             for icon in schedule.icons:
                 if h is not None and icon is not None and hasattr(icon, "tk"):
+                    # Cela signifie que seules les images Tkinter déjà créées sont dessinées.
                     self.canvas.create_image(
                         int(x + offsetX),
                         int(y + offsetY),
