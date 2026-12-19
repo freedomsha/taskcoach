@@ -433,6 +433,12 @@ class ViewerContainer(ttk.LabelFrame):
             .DefaultPane()
             .Movable(True)
             .Floatable(True)
+            .CloseButton(True)
+            .MaximizeButton(True)
+            .MinimizeButton(False)
+            .PinButton(False)
+            .CaptionVisible(True)
+            .DestroyOnClose(True)
         )
 
         # # Le premier viewer occupe le centre ; les suivants sont dockés à droite.
@@ -487,7 +493,11 @@ class ViewerContainer(ttk.LabelFrame):
             pane_info.Float()
 
         pane = self.manager.AddPane(viewer, pane_info)
-        viewer.installPaneHandle(self.manager, pane)
+        viewer.installPaneHandle(
+            self.manager,
+            pane,
+            on_close=lambda v=viewer: self.closeViewer(v),
+        )
         self._pane_by_viewer[viewer] = pane
 
         # Créez le visualiseur avec le nouveau cadre comme parent
@@ -564,9 +574,12 @@ class ViewerContainer(ttk.LabelFrame):
         self.viewer_count = len(self.viewers)
 
         if self._active_viewer is viewer:
-            self._active_viewer = self.viewers[0] if self.viewers else None
-            if self._active_viewer is not None:
-                self.activateViewer(self._active_viewer)
+            self._active_viewer = None
+            for candidate in self.viewers:
+                pane = self.manager.GetPane(candidate)
+                if pane.IsOk() and pane.IsShown():
+                    self.activateViewer(candidate)
+                    break
 
     def showViewer(self, viewer, show=True):
         """Affiche ou masque un visualiseur sans le détruire.
@@ -714,20 +727,6 @@ class ViewerContainer(ttk.LabelFrame):
         # # if self.viewers:
         # #     self.activateViewer(self.viewers[0])  # Activer un autre viewer si possible
         self.removeViewer(viewer)
-        if viewer in self.viewers:
-            # self.paned_window.remove(viewer)
-            self.viewers.remove(viewer)
-            viewer.destroy()  # Important pour libérer les ressources
-
-            if self._active_viewer == viewer:
-                self._active_viewer = None
-                if self.viewers:
-                    log.debug(
-                        f"ViewerContainer.closeViewer : active {self.viewers[0]} !"
-                    )
-                    self.activateViewer(
-                        self.viewers[0]
-                    )  # Activer une autre visionneuse si possible
         viewer.destroy()
 
     def activateViewer(self, viewer_to_activate):

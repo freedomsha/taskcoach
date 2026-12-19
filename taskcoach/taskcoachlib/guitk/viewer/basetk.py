@@ -37,7 +37,11 @@ from taskcoachlib.widgetstk import itemctrltk
 log = logging.getLogger(__name__)
 
 
-class Viewer(tk.Frame, patterns.Observer):
+# class PreViewer(type(tk.Frame), patterns.NumberedInstances):
+#     pass
+
+
+class Viewer(tk.Frame, patterns.Observer):  # Il manque metaclass=PreViewer
     """Classe de base pour les visionneuses dans Task Coach (Tkinter).
     
     Une visionneuse affiche les objets du domaine
@@ -131,10 +135,41 @@ class Viewer(tk.Frame, patterns.Observer):
         if taskFile is self.taskFile:
             self._end_model_operation('io', full_refresh=True)
 
+
+    def onBeginBulkOperation(self):
+        """Suspend l'affichage pendant une modification groupée."""
+        self._begin_model_operation('bulk')
+
+    def onEndBulkOperation(self):
+        """Applique les mises à jour différées après une modification groupée."""
+        self._end_model_operation('bulk')
+
     def activate(self):
         """Active le contrôle sans déplacer ni recréer le panneau."""
         if not self._detached:
             self.focus_set()
+
+    # def _bindActivationEvents(self, window):
+    #     """Bind click events to activate this viewer's pane.
+    #
+    #     This ensures clicking anywhere on the viewer (toolbar, title bar area,
+    #     empty space) will activate the pane. We skip text controls to avoid
+    #     interfering with text input focus.
+    #     """
+    #     # Skip text input controls - they handle their own focus
+    #     if isinstance(window, (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox)):
+    #         return
+    #     window.Bind(wx.EVT_LEFT_DOWN, self._onViewerClick)
+    #     # Recursively bind to children, but skip the main widget (tree/list)
+    #     for child in window.GetChildren():
+    #         if child != self.widget:
+    #             self._bindActivationEvents(child)
+
+    # def _onViewerClick(self, event):
+    #     """Handle clicks on the viewer to activate its pane."""
+    #     wx.PostEvent(self, wx.ChildFocusEvent(self))
+    #     self.SetFocus()  # Clear focus from other controls (e.g., search box)
+    #     event.Skip()
 
     def domainObjectsToView(self):
         """Retourne les objets du domaine que cette visionneuse doit afficher.
@@ -219,6 +254,8 @@ class Viewer(tk.Frame, patterns.Observer):
         if callable(tip_detach):
             tip_detach()
 
+        # TODO? : Il manque les pub.unsubscribe().
+
     def viewerStatusEventType(self):
         """Retourne le type d'événement à utiliser pour les mises à jour de statut."""
         return f'viewer{id(self)}.status'
@@ -246,7 +283,7 @@ class Viewer(tk.Frame, patterns.Observer):
         return self.settings.get(self.settingsSection(), 'title') or self.defaultTitle
 
     def setTitle(self, the_title):
-        """Enregistre le titre du panneau, sans renommer la fenêtre principale."""
+        """Modifie et enregistre le titre du panneau, sans renommer la fenêtre principale."""
         self.settings.set(self.settingsSection(), 'title', '' if the_title == self.defaultTitle else the_title)
         self.currentTitle = the_title
         pane = getattr(self, '_viewer_pane', None)
@@ -262,7 +299,7 @@ class Viewer(tk.Frame, patterns.Observer):
         if manager is not None and callable(getattr(manager, 'Update', None)):
             manager.Update()
 
-    def installPaneHandle(self, manager, pane):
+    def installPaneHandle(self, manager, pane, on_close=None):
         """Réserve le bandeau aux gestes AUI et laisse l'arbre gérer ses objets.
 
             Installe le bandeau de déplacement du visualiseur.
@@ -272,16 +309,79 @@ class Viewer(tk.Frame, patterns.Observer):
             """
         self._viewer_pane_manager = manager
         self._viewer_pane = pane
-        old_handle = getattr(self, '_pane_handle', None)
-        if old_handle is not None and old_handle.winfo_exists():
-            old_handle.destroy()
+        old_header = getattr(self, '_pane_header', None)
+        if old_header is not None and old_header.winfo_exists():
+            old_header.destroy()
         self._sizer.grid_configure(row=1)
         self.rowconfigure(0, weight=0)
         self.rowconfigure(1, weight=1)
         self.columnconfigure(0, weight=1)
-        handle = ttk.Label(self, text=pane.caption, padding=(6, 3), relief='raised', cursor='fleur')
+        header = ttk.Frame(self, relief='raised')
+        header.grid(row=0, column=0, sticky='ew')
+        header.columnconfigure(0, weight=1)
+        handle = ttk.Label(header, text=pane.caption, padding=(6, 3), cursor='fleur')
         handle.grid(row=0, column=0, sticky='ew')
+        self._pane_header = header
         self._pane_handle = handle
+        self._pane_minimized = False
+
+        def toggle_minimize():
+            """Réduit le panneau à son bandeau ou restaure son contenu."""
+            self._pane_minimized = not self._pane_minimized
+            if self._pane_minimized:
+                self._sizer.grid_remove()
+                minimize_button.configure(text='+')
+            else:
+                self._sizer.grid()
+                minimize_button.configure(text='-')
+            manager.Update()
+
+        def update_float_button():
+            float_button.configure(
+                text=_('Dock') if pane.IsFloating() else _('Float')
+            )
+
+        def toggle_floating():
+            """Détache le panneau dans une fenêtre ou le réintègre."""
+            if pane.IsFloating():
+                manager.DockPane(pane)
+            elif pane.IsFloatable():
+                manager.FloatPane(pane)
+            update_float_button()
+
+        # Je te conseille de le remplacer progressivement par un système
+        # de boutons piloté par AuiPaneInfo, avec des icônes plutôt que du texte.
+        close_button = ttk.Button(
+            header, text='x', width=2,
+            command=on_close or (lambda: manager.ClosePane(pane)),
+        )
+        minimize_button = ttk.Button(
+            header, text='-', width=2, command=toggle_minimize,
+        )
+        float_button = ttk.Button(
+            header,
+            text=_('Dock') if pane.IsFloating() else _('Float'),
+            command=toggle_floating,
+        )
+        float_button.grid(row=0, column=1, padx=(0, 2), pady=2)
+        minimize_button.grid(row=0, column=2, padx=(0, 2), pady=2)
+        close_button.grid(row=0, column=3, padx=(0, 2), pady=2)
+        self._pane_close_button = close_button
+        self._pane_minimize_button = minimize_button
+        self._pane_float_button = float_button
+        # L'objectif serait de retrouver le comportement de la version wxPython,
+        # tout en conservant les améliorations propres à Tkinter :
+        # - Fermer une vue sans effacer ses tâches ni ses données.
+        # - Maximiser/restaurer un panneau, plutôt que simplement masquer son contenu.
+        # - Réduire/restaurer un panneau comme fonctionnalité supplémentaire facultative.
+        # - Détacher/réintégrer par bouton, double-clic ou glisser-déposer.
+        # - Utiliser des icônes compactes et des infobulles traduites.
+        # - Respecter les options de chaque AuiPaneInfo.
+        # Point de vigilance : le gestionnaire AUI Tkinter possède déjà
+        # ClosePane(), FloatPane() et DockPane(), mais je n'y ai pas trouvé
+        # de méthodes publiques équivalentes pour maximiser et restaurer.
+        # C'est la principale fonctionnalité manquante
+        # pour retrouver le comportement historique.
         start = None
         dragging = False
         drag_threshold = 5
@@ -294,8 +394,9 @@ class Viewer(tk.Frame, patterns.Observer):
             manager.hide_docking_guides()
 
         def press(event):
-            """ Gère et mémorise le début du glisser-déposer
-                pour déplacer la visionneuse."""
+            """Gère et mémorise le début du glisser-déposer
+            pour déplacer la visionneuse.
+            """
             nonlocal start
             self._onViewerClick(event)
             cancel()
@@ -317,10 +418,11 @@ class Viewer(tk.Frame, patterns.Observer):
                 dragging = True
             manager.show_docking_guides(pane, event.x_root, event.y_root)
 
-        def release(event):
-            """ Gère la fin du glisser-déposer pour déplacer la visionneuse.
+        def release(event):  # Méthode AUI ! TODO?
+            """Gère la fin du glisser-déposer pour déplacer la visionneuse.
 
-                Applique la destination d'ancrage sélectionnée."""
+            Applique la destination d'ancrage sélectionnée.
+            """
             nonlocal start, dragging
             was_dragging = dragging
             start = None
@@ -328,24 +430,27 @@ class Viewer(tk.Frame, patterns.Observer):
             try:
                 if was_dragging:
                     manager.drop_viewer(pane, event.x_root, event.y_root)
+                    update_float_button()
             finally:
                 manager.hide_docking_guides()
 
         def toggle(event):
             """Alterne entre panneau flottant et ancré.
 
-                Gère le double-clic pour basculer entre l'état flottant
-                et ancré de la visionneuse."""
+            Gère le double-clic pour basculer entre l'état flottant
+            et ancré de la visionneuse.
+            """
             cancel()
             if pane.IsFloating():
                 manager.DockPane(pane)
             elif pane.IsFloatable():
                 manager.FloatPane(pane)
+            update_float_button()
             return 'break'
 
         def destroy(event):
             """Nettoie les guides si le bandeau disparaît."""
-            if event.widget is handle:
+            if event.widget is header:
                 cancel()
         handle.bind('<ButtonPress-1>', press)
         handle.bind('<B1-Motion>', motion)
@@ -367,6 +472,7 @@ class Viewer(tk.Frame, patterns.Observer):
         self._sizer.columnconfigure(0, weight=1)
         self.widget = self.createWidget(parent=self._sizer)
         self.widget.grid(row=1, column=0, sticky='nsew')
+
         self.toolbar = toolbarttk.ToolBar(self._sizer, self, self.settings, (16, 16))
         self.toolbar.grid(row=0, column=0, columnspan=2, sticky='ew')
         self._subscribe(self.showToolBar, 'settings.view.viewertoolbars')
@@ -437,18 +543,20 @@ class Viewer(tk.Frame, patterns.Observer):
         if self._widget_is_available(getattr(self, 'widget', None)):
             return self.widget.focus_set(*args, **kwargs)
         return tk.Frame.focus_set(self, *args, **kwargs)
+    # SetFocus = focus_set
 
     def createSorter(self, collection):
         """Crée un trieur pour organiser la présentation.
 
-            Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
-            """
+        Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
+        """
         return collection
 
     def createFilter(self, collection):
         """Crée un filtre pour organiser la présentation.
-            Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
-            """
+
+        Cette méthode peut être remplacée pour décorer la présentation avec un trieur.
+        """
         return collection
 
     def onAttributeChanged(self, newValue, sender):
@@ -574,7 +682,11 @@ class Viewer(tk.Frame, patterns.Observer):
             self.refresh()
 
     def select(self, items):
-        """Sélectionne les objets disponibles et synchronise la sélection réelle."""
+        """Sélectionne les objets disponibles et synchronise la sélection réelle.
+
+        Args :
+            items (list) : Liste des objets à sélectionner.
+        """
         if not self._widget_is_available(self.widget):
             return
         selector = getattr(self.widget, 'select', None)
@@ -719,7 +831,10 @@ class Viewer(tk.Frame, patterns.Observer):
         return [self.widget.popupColumn()]
 
     def bitmap(self):
-        """Retourne le bitmap qui représente cette visionneuse."""
+        """Retourne le bitmap qui représente cette visionneuse.
+
+        Utilisé pour l'objet du menu contextuel 'Viewer->New viewer', par exemple.
+        """
         return self.defaultBitmap
 
     def settingsSection(self):
@@ -728,14 +843,20 @@ class Viewer(tk.Frame, patterns.Observer):
         if self.__use_separate_settings_section and self.__instanceNumber > 0:
             section += str(self.__instanceNumber)
             if not self.settings.has_section(section):
-                self.settings.add_section(section, copyFromSection=self.previousSettingsSection())
+                self.settings.add_section(
+                    section, copyFromSection=self.previousSettingsSection()
+                )
         return section
 
     def previousSettingsSection(self):
-        """Retourne la section de paramètres de la visionneuse précédente de cette classe."""
+        """Retourne la section de paramètres de la visionneuse précédente
+        de cette classe.
+        """
         previousSectionNumber = self.__instanceNumber - 1
         while previousSectionNumber > 0:
-            previousSection = self.__settingsSection + str(previousSectionNumber)
+            previousSection = self.__settingsSection + str(
+                previousSectionNumber
+            )
             if self.settings.has_section(previousSection):
                 return previousSection
             previousSectionNumber -= 1
@@ -787,6 +908,16 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def createToolBarUICommands(self):
         """Assemble les groupes de commandes non vides et leurs séparateurs."""
+        # table = wx.AcceleratorTable(
+        #     [
+        #         (wx.ACCEL_CMD, ord("X"), wx.ID_CUT),
+        #         (wx.ACCEL_CMD, ord("C"), wx.ID_COPY),
+        #         (wx.ACCEL_CMD, ord("V"), wx.ID_PASTE),
+        #         (wx.ACCEL_NORMAL, wx.WXK_RETURN, wx.ID_EDIT),
+        #         (wx.ACCEL_CTRL, wx.WXK_DELETE, wx.ID_DELETE),
+        #     ]
+        # )
+        # self.SetAcceleratorTable(table)
         commands = []
         for factory in (self.createClipboardToolBarUICommands,
                         self.createCreationToolBarUICommands,
@@ -800,16 +931,61 @@ class Viewer(tk.Frame, patterns.Observer):
                 commands.extend(group)
         return tuple(commands)
 
+    # def separator(uiCommands, *otherUICommands):
+    #     """Retourne un ensemble d'uiCommands."""
+    #     return (None,) if (uiCommands and any(otherUICommands)) else ()
+    #
+    # clipboardSeparator = separator(
+    #     clipboardToolBarUICommands,
+    #     creationToolBarUICommands,
+    #     editToolBarUICommands,
+    #     actionToolBarUICommands,
+    #     modeToolBarUICommands,
+    # )
+    # creationSeparator = separator(
+    #     creationToolBarUICommands,
+    #     editToolBarUICommands,
+    #     actionToolBarUICommands,
+    #     modeToolBarUICommands,
+    # )
+    # editSeparator = separator(
+    #     editToolBarUICommands,
+    #     actionToolBarUICommands,
+    #     modeToolBarUICommands,
+    # )
+    # actionSeparator = separator(actionToolBarUICommands, modeToolBarUICommands)
+    #
+    # return (
+    #     clipboardToolBarUICommands
+    #     + clipboardSeparator
+    #     + creationToolBarUICommands
+    #     + creationSeparator
+    #     + editToolBarUICommands
+    #     + editSeparator
+    #     + actionToolBarUICommands
+    #     + actionSeparator
+    #     + modeToolBarUICommands
+    # )
+
     def getToolBarPerspective(self):
         """Lit la configuration persistante de la barre d’outils."""
         return self.settings.get(self.settingsSection(), 'toolbarperspective')
 
     def saveToolBarPerspective(self, perspective):
         """Enregistre la configuration de la barre d’outils."""
-        self.settings.set(self.settingsSection(), 'toolbarperspective', perspective)
+        self.settings.set(
+            self.settingsSection(), 'toolbarperspective', perspective
+        )
 
-    def createClipboardToolBarUICommands(self):
+    def createClipboardToolBarUICommands(self):  # TODO? : Manque les bindings !
         """Construit les commandes de presse-papiers de la barre d'outils."""
+        # cutCommand = uicommand.EditCut(viewer=self)
+        # copyCommand = uicommand.EditCopy(viewer=self)
+        # pasteCommand = uicommand.EditPaste(viewer=self)
+        # cutCommand.bind(self, wx.ID_CUT)
+        # copyCommand.bind(self, wx.ID_COPY)
+        # pasteCommand.bind(self, wx.ID_PASTE)
+        # return cutCommand, copyCommand, pasteCommand
         return (uicommand.EditCut(viewer=self), uicommand.EditCopy(viewer=self),
                 uicommand.EditPaste())
 
@@ -817,7 +993,7 @@ class Viewer(tk.Frame, patterns.Observer):
         """UI commands for creating new items."""
         return ()
 
-    def createEditToolBarUICommands(self):
+    def createEditToolBarUICommands(self):  # TODO? : Manque les bindings !
         """Construit les commandes d'édition et de suppression."""
         self.deleteUICommand = uicommand.Delete(viewer=self)
         return (uicommand.Edit(viewer=self), self.deleteUICommand)
@@ -835,7 +1011,9 @@ class Viewer(tk.Frame, patterns.Observer):
         bitmap = kwargs.pop('bitmap')
         newItemCommand = self.newItemCommand(*args, **kwargs)
         newItemCommand.do()
-        return self.editItemDialog(newItemCommand.items, bitmap, items_are_new=True)
+        return self.editItemDialog(
+            newItemCommand.items, bitmap, items_are_new=True
+        )
 
     def newSubItemDialog(self, bitmap):
         """Ouvre une fenêtre de dialogue pour créer un sous-item."""
@@ -871,7 +1049,9 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def newSubItemCommand(self):
         """Construit une commande de création sous les objets sélectionnés."""
-        return self.newSubItemCommandClass()(self.presentation(), self.curselection())
+        return self.newSubItemCommandClass()(
+            self.presentation(), self.curselection()
+        )
 
     def newSubItemCommandClass(self):
         """Retourne la classe de création des sous-objets."""
@@ -879,7 +1059,9 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def deleteItemCommand(self):
         """Construit la commande de suppression de la sélection."""
-        return self.deleteItemCommandClass()(self.presentation(), self.curselection())
+        return self.deleteItemCommandClass()(
+            self.presentation(), self.curselection()
+        )
 
     def deleteItemCommandClass(self):
         """Retourne la classe de suppression métier."""
@@ -887,11 +1069,25 @@ class Viewer(tk.Frame, patterns.Observer):
 
     def cutItemCommand(self):
         """Construit la commande de coupe de la sélection."""
-        return self.cutItemCommandClass()(self.presentation(), self.curselection())
+        return self.cutItemCommandClass()(
+            self.presentation(), self.curselection()
+        )
 
     def cutItemCommandClass(self):
         """Retourne la classe de coupe métier."""
         return command.CutCommand
+
+    def pasteItemCommand(self):
+        """Construit une commande de collage vers la présentation courante."""
+        return self.pasteItemCommandClass()(self.presentation())
+
+    def pasteItemCommandClass(self):
+        """Retourne la classe de commande de collage par défaut."""
+        return command.PasteCommand
+
+    def getSupportedPasteTypes(self):
+        """Retourne les types acceptés ; None conserve le contrat historique."""
+        return None
 
     def onEditSubject(self, item, newValue):
         """Applique une modification de sujet avec une commande annulable."""
@@ -910,6 +1106,7 @@ class Viewer(tk.Frame, patterns.Observer):
             return []
         return [(None, str(description).splitlines())]
 
+    # Nouvelles méthodes
     def _widget_is_available(self, widget):
         """Teste l'existence Tcl sans supposer que le widget est encore vivant."""
         if getattr(self, '_detached', False) or widget is None:
@@ -972,14 +1169,6 @@ class Viewer(tk.Frame, patterns.Observer):
         finally:
             self.__freezeCount -= 1
         self._flush_refresh()
-
-    def onBeginBulkOperation(self):
-        """Suspend l'affichage pendant une modification groupée."""
-        self._begin_model_operation('bulk')
-
-    def onEndBulkOperation(self):
-        """Applique les mises à jour différées après une modification groupée."""
-        self._end_model_operation('bulk')
 
     def _flush_refresh(self):
         """Exécute le rafraîchissement différé et publie le statut une fois dégelé."""
@@ -1045,25 +1234,18 @@ class Viewer(tk.Frame, patterns.Observer):
         if not self._detached:
             self.updateSelection()
 
-    def pasteItemCommand(self):
-        """Construit une commande de collage vers la présentation courante."""
-        return self.pasteItemCommandClass()(self.presentation())
-
-    def pasteItemCommandClass(self):
-        """Retourne la classe de commande de collage par défaut."""
-        return command.PasteCommand
-
-    def getSupportedPasteTypes(self):
-        """Retourne les types acceptés ; None conserve le contrat historique."""
-        return None
-
 
 class CategorizableViewerMixin(object):
     """Mixin class for categorizable viewers."""
 
     def getItemTooltipData(self, item):
         """Ajoute les catégories associées au contenu de l’info-bulle."""
-        return [('folder_blue_arrow_icon', [', '.join(sorted([cat.subject() for cat in item.categories()]))] if item.categories() else [])] + super().getItemTooltipData(item)
+        return [
+            ('folder_blue_arrow_icon',
+             [', '.join(sorted([cat.subject() for cat in item.categories()]))
+              ] if item.categories() else []
+             )
+        ] + super().getItemTooltipData(item)
 
 
 class WithAttachmentsViewerMixin(object):
@@ -1071,7 +1253,11 @@ class WithAttachmentsViewerMixin(object):
 
     def getItemTooltipData(self, item):
         """Retourne les données de l'info-bulle pour un élément."""
-        return [('paperclip_icon', sorted([str(attachment) for attachment in item.attachments()]))] + super().getItemTooltipData(item)
+        return [
+            ('paperclip_icon',
+             sorted([str(attachment) for attachment in item.attachments()]),
+             )
+        ] + super().getItemTooltipData(item)
 
 
 class ListViewer(Viewer):
@@ -1079,46 +1265,56 @@ class ListViewer(Viewer):
     
     Interface logique attendue par VirtualListCtrl.
     Hérite de Viewer.
-    
+
     Cette classe est utilisée pour afficher des objets dans une vue en liste,
     contrairement à une vue arborescente.
-    Elle implémente des méthodes spécifiques pour gérer les objets sous forme de liste."""
+    Elle implémente des méthodes spécifiques pour gérer les objets sous forme de liste.
+
+    Explication des méthodes :
+
+    isTreeViewer : Retourne False car cette classe ne représente pas une vue arborescente, mais une vue en liste.
+    visibleItems : Cette méthode génère tous les éléments visibles dans la présentation en les itérant.
+    getItemWithIndex : Récupère un élément particulier dans la liste en fonction de son index.
+    getIndexOfItem : Donne l'index d'un élément particulier dans la présentation.
+    selectNextItemsAfterRemoval : Cette méthode est utilisée pour sélectionner les éléments après la suppression.
+     Dans ce cas, elle ne fait rien, car les contrôles de liste gèrent cette sélection automatiquement.
+    """
 
     def isTreeViewer(self):
         """
-            Indique si la vue est une vue arborescente.
+        Indique si la vue est une vue arborescente.
 
-            Returns :
-                (bool) : False, car cette vue est une vue en liste et non en arbre.
-            """
+        Returns :
+            (bool) : False, car cette vue est une vue en liste et non en arbre.
+        """
         return False
 
     def visibleItems(self):
         """
-            Itère sur les éléments visibles dans la présentation.
+        Itère sur les éléments visibles dans la présentation.
 
-            Yields :
-                Chaque objet visible dans la présentation.
-            """
+        Yields :
+            Chaque objet visible dans la présentation.
+        """
         for item in self.presentation():
             yield item
 
     def getItemCount(self):
         """
-            Retourne le nombre total d’éléments à afficher.
-            """
+        Retourne le nombre total d’éléments à afficher.
+        """
         return len(self.presentation())
 
     def getItemWithIndex(self, index):
         """
-            Récupère un élément spécifique dans la présentation en fonction de son index.
+        Récupère un élément spécifique dans la présentation en fonction de son index.
 
-            Args :
-                index (int) : L'index de l'élément à récupérer.
+        Args :
+            index (int) : L'index de l'élément à récupérer.
 
-            Returns :
-                L'objet à l'index spécifié.
-            """
+        Returns :
+            L'objet à l'index spécifié.
+        """
         return self.presentation()[index]
 
     def getItemText(self, domain_object, column_name=None):
@@ -1172,7 +1368,26 @@ class ListViewer(Viewer):
 class TreeViewer(Viewer):
     """Classe de base pour les visualiseurs en arborescence.
     
-    Hérite de Viewer."""
+    Hérite de Viewer.
+
+    **Explication des méthodes** :
+
+    onItemExpanded et onItemCollapsed : Gèrent les événements d'expansion
+     ou de réduction des nœuds d'un arbre.
+
+    expandAll et collapseAll : Permettent d'expander ou de réduire tous
+     les éléments de manière récursive.
+
+    select et selectNextItemsAfterRemoval : Sélectionnent des éléments,
+     en expandeant leurs parents si nécessaire,
+     et sélectionnent des éléments après suppression.
+
+    visibleItems : Itère sur les éléments visibles dans l'arbre,
+     y compris leurs enfants.
+
+    getRootItems, getItemParent, et children : Gèrent la relation parent-enfant
+     dans l'arbre.
+    """
 
     def __init__(self, *args, **kwargs):
         """Mémorise la position de sélection avant la construction du viewer."""
@@ -1188,6 +1403,15 @@ class TreeViewer(Viewer):
     def onItemCollapsed(self, event=None):
         """Adapte un événement explicite de fermeture au setter métier."""
         self.__handleExpandedOrCollapsedItem(event, False)
+
+    # def __handleExpandedOrCollapsedItem(self, event, expanded):
+    #     """
+    #     Gère les changements d'état d'expansion ou de collapse d'un élément.
+    #
+    #     Args :
+    #         event : (wx.Event) L'événement lié à l'expansion ou au collapse.
+    #         expanded (bool) : Indique si l'élément doit être expansé ou réduit.
+    #     """
 
     def setItemExpanded(self, item, expanded):
         """Persiste l'expansion sans reconstruire l'arbre pendant TreeviewOpen."""
@@ -1208,7 +1432,9 @@ class TreeViewer(Viewer):
         self.refresh()
 
     def collapseAll(self):
-        """Modifie toutes les branches du modèle et rafraîchit une seule fois."""
+        """Modifie pour réduire toutes les branches du modèle
+        et rafraîchit une seule fois.
+        """
         for item in self.visibleItems():
             item.expand(False, context=self.settingsSection(), notify=False)
         self.refresh()
@@ -1236,7 +1462,13 @@ class TreeViewer(Viewer):
         return True
 
     def select(self, items):
-        """Ouvre les ancêtres nécessaires, puis sélectionne les objets métier."""
+        """Ouvre les ancêtres nécessaires, puis sélectionne les objets métier.
+
+        Sélectionne les éléments spécifiés et expande leurs parents de manière récursive.
+
+        Args :
+            items (list) : La liste des éléments à sélectionner.
+        """
         items = list(items)
         changed = False
         if self.isTreeViewer():
@@ -1259,11 +1491,22 @@ class TreeViewer(Viewer):
         return changed
 
     def selectNextItemsAfterRemoval(self, removedItems):
-        """Sélectionne un frère proche, le parent, ou une racine restante."""
+        """Sélectionne un frère proche, le parent, ou une racine restante.
+
+        Sélectionne les éléments suivants après la suppression de certains éléments.
+
+        Args :
+            removedItems : Liste des éléments supprimés.
+        """
         parents = [self.getItemParent(item) for item in removedItems]
-        parent = next((p for p in parents if p is not None and p in self.presentation()), None)
+        parent = next(
+            (p for p in parents if p is not None and p in self.presentation()),
+            None
+        )
         siblings = list(self.get_tree_children(parent))
-        selected = siblings[min(len(siblings)-1, self.__selectionIndex)] if siblings else parent
+        selected = siblings[
+            min(len(siblings)-1, self.__selectionIndex)
+        ] if siblings else parent
         self.select([selected] if selected is not None else [])
 
     def updateSelection(self, *args, **kwargs):
@@ -1310,6 +1553,7 @@ class TreeViewer(Viewer):
         """Vérifie si un élément est expansé dans la vue actuelle."""
         return item.isExpanded(context=self.settingsSection())
 
+    # Remplaçant de children() car tkinter a déjà ce nom de méthode.
     def get_tree_children(self, parent=None):
         """Retourne les descendants directs filtrés dans l'ordre métier."""
         if parent is None:
@@ -1321,6 +1565,7 @@ class TreeViewer(Viewer):
         """Retourne le texte (sujet) associé à un élément."""
         return item.subject()
 
+    # Nouvelle méthode pour tkinter
     def __handleExpandedOrCollapsedItem(self, event, expanded):
         """Résout le focus en objet métier ; TreeListCtrl appelle déjà le setter."""
         if not self._widget_is_available(self.widget):
@@ -1343,14 +1588,19 @@ class ViewerWithColumns(Viewer):
 
     def __init__(self, *args, **kwargs):
         """Prépare les colonnes avant la construction coopérative du viewer."""
+        # Indique si l'initialisation est terminée.
         self.__initDone = False
+        # Liste des colonnes disponibles.
         self._columns = []
+        # Liste des colonnes actuellement visibles.
         self.__visibleColumns = []
+        # Liste des commandes de l'interface utilisateur liées aux colonnes.
         self.__columnUICommands = []
         self._observed_column_events = set()
         super().__init__(*args, **kwargs)
         self.initColumns()
         self.__initDone = True
+        # refresh permet d'afficher les listes des tâches et catégories dans les colonnes.
         self.refresh()
 
     def hasHideableColumns(self):
@@ -1522,18 +1772,34 @@ class ViewerWithColumns(Viewer):
             column: La colonne redimensionnée.
             width (int): La nouvelle largeur de la colonne.
         """
-        columnWidths = self.settings.getdict(self.settingsSection(), 'columnwidths')
+        columnWidths = self.settings.getdict(
+            self.settingsSection(), 'columnwidths'
+        )
         columnWidths[column.name()] = width
-        self.settings.setdict(self.settingsSection(), 'columnwidths', columnWidths)
+        self.settings.setdict(
+            self.settingsSection(), 'columnwidths', columnWidths
+        )
 
     def validateDrag(self, dropItem, dragItems, columnIndex):
         """Valide le réordonnancement manuel, limité aux frères en mode arbre.
 
         None signifie que la colonne n'est pas celle de l'ordre manuel et
         laisse la validation des autres types de déplacement au contrôleur.
+
+        Args :
+            dropItem : L'élément où l'élément est déposé.
+            dragItems : Les éléments en cours de déplacement.
+            columnIndex (int) : L'index de la colonne affectée.
+
+        Returns :
+            (bool | None) : True si le déplacement est valide, sinon False.
         """
         columns = self.visibleColumns()
-        if not isinstance(columnIndex, int) or not 0 <= columnIndex < len(columns) or columns[columnIndex].name() != 'ordering':
+        if (
+                not isinstance(columnIndex, int) or
+                not 0 <= columnIndex < len(columns) or
+                columns[columnIndex].name() != 'ordering'
+        ):
             return None
         dragItems = list(dragItems)
         if not dragItems or dropItem in dragItems:
@@ -1542,19 +1808,38 @@ class ViewerWithColumns(Viewer):
             return True
         parent = self.getItemParent(dragItems[0])
         if any(self.getItemParent(item) != parent for item in dragItems):
-            self._show_balloon('treemanualordering', self.widget, _('Reordering in tree mode'),
-                               _('When in tree mode, manual ordering is only possible when all selected items are siblings.'))
+            self._show_balloon(
+                'treemanualordering',
+                self.widget,
+                _('Reordering in tree mode'),
+                _('When in tree mode, manual ordering is only possible when all selected items are siblings.')
+            )
             return False
         if parent != self.getItemParent(dropItem):
-            self._show_balloon('treechildrenmanualordering', self.widget, _('Reordering in tree mode'),
-                               _('When in tree mode, you can only put objects at the same level (parent).'))
+            self._show_balloon(
+                'treechildrenmanualordering',
+                self.widget,
+                _('Reordering in tree mode'),
+                _('When in tree mode, you can only put objects at the same level (parent).')
+            )
             return False
         return True
 
     def getItemText(self, item, column=None):
-        """Rend la colonne logique par index, nom ou objet Column."""
+        """Rend la colonne logique par index, nom ou objet Column.
+
+        Args :
+            item : L'élément dont on veut obtenir le texte.
+            column : La colonne à utiliser pour récupérer le texte.
+
+        Returns :
+            (str) : Le texte de l'élément pour la colonne spécifiée.
+        """
         if column is None:
-            column = next((c for c in self.columns() if c.name() == 'subject'), None)
+            column = next(
+                (c for c in self.columns() if c.name() == 'subject'),
+                None,
+            )
             if column is None:
                 column = 0
         return self._resolve_column(column).render(item)
@@ -1591,7 +1876,9 @@ class ViewerWithColumns(Viewer):
             if eventType.startswith('pubsub'):
                 self._unsubscribe(self.onAttributeChanged, eventType)
             else:
-                patterns.Publisher().removeObserver(self.onAttributeChanged_Deprecated, eventType=eventType)
+                patterns.Publisher().removeObserver(
+                    self.onAttributeChanged_Deprecated, eventType=eventType
+                )
             self._observed_column_events.remove(eventType)
 
     def renderCategories(self, item):
@@ -1623,7 +1910,11 @@ class ViewerWithColumns(Viewer):
             subjects.append(self.renderSubjects(ownItems))
         isListViewer = not self.isTreeViewer()
         if isListViewer or self.isItemCollapsed(item):
-            childItems = [theItem for theItem in getItems(recursive=True, upwards=isListViewer) if theItem not in ownItems]
+            childItems = [
+                theItem
+                for theItem in getItems(recursive=True, upwards=isListViewer)
+                if theItem not in ownItems
+            ]
             if childItems:
                 subjects.append(f'({self.renderSubjects(childItems)})')
         return ' '.join(subjects)
@@ -1668,7 +1959,9 @@ class ViewerWithColumns(Viewer):
             Returns :
                 (str) : La date et l'heure de modification de l'élément.
             """
-        return render.dateTime(item.modificationDateTime(), humanReadable=humanReadable)
+        return render.dateTime(
+            item.modificationDateTime(), humanReadable=humanReadable
+        )
 
     def isItemCollapsed(self, item):
         """
@@ -1704,7 +1997,35 @@ class ViewerWithColumns(Viewer):
 
 
 class SortableViewerWithColumns(mixintk.SortableViewerMixin, ViewerWithColumns):
-    """Classe SortableViewerWithColumns, héritant de ViewerWithColumns et du mixin SortableViewerMixin."""
+    """Classe SortableViewerWithColumns, héritant de ViewerWithColumns
+    et du mixin SortableViewerMixin.
+
+    Hérite de :
+        ViewerWithColumns : Gestion des colonnes dans la visionneuse.
+        SortableViewerMixin : Ajoute la capacité de tri des éléments dans la visionneuse.
+
+    Explication des méthodes :
+
+    initColumn : Initialise une colonne et vérifie si cette colonne est celle utilisée
+                 pour le tri. Si c'est le cas, elle affiche l'icône de tri dans la colonne
+                 et montre l'ordre de tri (croissant ou décroissant).
+    setSortOrderAscending : Définit l'ordre de tri en croissant et met à jour
+                            l'affichage de l'icône de tri pour refléter cette direction.
+    sortBy : Trie les éléments par une colonne donnée. Une fois le tri effectué,
+             la colonne utilisée pour le tri et la direction du tri sont affichées dans la vue.
+    showSortColumn : Affiche l'icône de tri dans la colonne actuellement utilisée pour le tri.
+    showSortOrder : Affiche une icône indiquant la direction du tri (une flèche
+                    vers le haut pour un tri ascendant, une flèche vers le bas pour un tri descendant).
+    getSortOrderImage : Retourne le nom de l'icône correspondant à la direction
+                        du tri (flèche vers le haut pour le tri ascendant et
+                        flèche vers le bas pour le tri descendant).
+
+    Cette classe utilise les fonctionnalités du mixin.SortableViewerMixin pour
+    ajouter des capacités de tri à la visionneuse avec colonnes.
+
+    Les méthodes gèrent aussi bien l'initialisation des colonnes que la gestion
+    du tri avec des indicateurs visuels (icônes).
+    """
 
     def initColumn(self, column):
         """Initialise la colonne ; le tri est appliqué après toutes les colonnes."""
@@ -1757,4 +2078,3 @@ class SortableViewerWithColumns(mixintk.SortableViewerMixin, ViewerWithColumns):
         """Initialise les colonnes, puis synchronise le marqueur de tri."""
         super().initColumns()
         self.showSortOrder()
-

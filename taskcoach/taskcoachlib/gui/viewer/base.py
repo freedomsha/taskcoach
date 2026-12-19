@@ -632,7 +632,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
                 imageList.Add(bitmap)
                 # print(f"Viewer.createImageList : ImageList: {imageList}")
             except Exception:
-                log.debug(
+                log.exception(
                     f"Viewer.createImageList : Erreur lors du chargement de l'image '{image}'"
                 )
                 raise
@@ -1067,6 +1067,7 @@ class Viewer(wx.Panel, patterns.Observer, metaclass=PreViewer):
     def visibleColumns(self):
         """Retourne la liste des colonnes visibles."""
         return [widgets.Column("subject", _("Subject"))]
+        # return [self.widget.popupColumn()]
 
     def bitmap(self):
         """Return the bitmap that represents this viewer. Used for the

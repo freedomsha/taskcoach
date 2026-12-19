@@ -65,11 +65,12 @@ import weakref
 class NumberedInstances(type):
     """ Une métaclasse qui numérote les instances de classe.
 
-    À utiliser en définissant la métaclasse d'une classe NumberedInstances, par exemple :
-        class Numbered (metaclass=NumberedInstances) :
-            # ...
-        Chaque instance de la classe Numbered aura un attribut instanceNumber unique.
-        """
+    À utiliser en définissant la métaclasse d'une classe NumberedInstances,
+    par exemple :
+    class Numbered(metaclass=NumberedInstances):
+        # ...
+    Chaque instance de la classe Numbered aura un attribut instanceNumber unique.
+    """
 
     # Attribut de classe count est un dictionnaire
     count = dict()
