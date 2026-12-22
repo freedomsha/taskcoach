@@ -1,0 +1,11 @@
+{
+  "id" : "7b7ba2f0-8e51-459a-b5bc-0405ac3bf028",
+  "title" : "Es-tu prêt à me répondre ? Je souhaite régler PyCharm pour u...",
+  "createdAt" : 1797613686805,
+  "updatedAt" : 1797613918493,
+  "messages" : [ {
+    "role" : "USER",
+    "content" : "Es-tu prêt à me répondre ? Je souhaite régler PyCharm pour utiliser CodeGPT, Antigravity CLI, GitHub Copilot Chat, CCGUI, Antigravity Artifacts, DeepSeek Coder, Cascade et OllamAssist. Peux-tu m'aider à régler tout cela ?",
+    "timestamp" : 1797613918493
+  } ]
+}

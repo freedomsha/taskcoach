@@ -802,6 +802,7 @@ class AuiDefaultDockArt(object):
         :param `rect`: the pane caption rectangle;
         :param `pane`: the pane for which the button is drawn.
         """
+        # TODO: A utiliser pour les bandeaux !
         # if not pane:
         #     return
         #

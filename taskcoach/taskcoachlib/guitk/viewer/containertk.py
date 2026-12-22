@@ -705,10 +705,23 @@ class ViewerContainer(ttk.LabelFrame):
 
     def closeViewer(self, viewer):
         """Ferme la visionneuse spécifiée."""
+        # Pour éviter deux chemins de fermeture susceptibles de diverger,
+        # je recommande de garder une seule méthode de fermeture
+        # dans ViewerContainer, chargée de coordonner :
+        # 1. L'activation éventuelle d'une autre vue visible.
+        # 2. Le retrait du panneau dans AUI.
+        # 3. La désinscription des événements PubSub.
+        # 4. La destruction du widget.
+        # 5. La mise à jour des menus « Panneaux visibles ».
+        # 6. La sauvegarde cohérente de la disposition.
+        # Attention également à Viewer.detach() : cette méthode libère
+        # les abonnements et la présentation métier. Elle ne doit pas être
+        # appelée pour simplement détacher le panneau graphiquement
+        # dans une fenêtre flottante.
         if viewer not in self.viewers:
             return
-        # # if viewer == self.activeViewer():
-        # #     self.advanceSelection(False)
+        # if viewer == self.activeViewer():
+        #     self.advanceSelection(False)
         # #
         # #     # Trouver l'onglet correspondant au viewer
         # # for i, v in enumerate(self.viewers):
@@ -726,8 +739,10 @@ class ViewerContainer(ttk.LabelFrame):
             viewer.detach()
         # # if self.viewers:
         # #     self.activateViewer(self.viewers[0])  # Activer un autre viewer si possible
-        self.removeViewer(viewer)
-        viewer.destroy()
+        # self.removeViewer(viewer)
+        # viewer.destroy()
+        pane = self.manager.GetPane(viewer)
+        self.manager.ClosePane(pane)
 
     def activateViewer(self, viewer_to_activate):
         """Active la visionneuse spécifiée et informe AUI."""

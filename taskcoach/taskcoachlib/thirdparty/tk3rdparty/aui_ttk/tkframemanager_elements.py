@@ -1290,7 +1290,6 @@ class AuiPaneInfo:
         """
         return self.SetFlag(self.optionBottomDockable, b)
 
-
     def LeftDockable(self, b=True):
         """
         Autorise ou interdit le docking sur la gauche.
@@ -1557,10 +1556,23 @@ class AuiPaneInfo:
         Returns:
             self: pour le chaînage.
         """
+        # if option:
+        #     self.state |= flag
+        # else:
+        #     self.state &= ~flag
+        # return self
+        state = self.state
+
         if option:
-            self.state |= flag
+            state |= flag
         else:
-            self.state &= ~flag
+            state &= ~flag
+
+        self.state = state
+
+        if flag in [self.buttonClose, self.buttonMaximize, self.buttonMinimize, self.buttonPin]:
+            self.ResetButtons()
+
         return self
 
     def HasFlag(self, flag):
@@ -1582,6 +1594,26 @@ class AuiPaneInfo:
         Returns:
             self: pour le chaînage.
         """
+        # floating = self.HasFlag(self.optionFloating)
+        # self.buttons = []
+        #
+        # if not floating and self.HasMinimizeButton():
+        #     button = AuiPaneButton(AUI_BUTTON_MINIMIZE)
+        #     self.buttons.append(button)
+        #
+        # if not floating and self.HasMaximizeButton():
+        #     button = AuiPaneButton(AUI_BUTTON_MAXIMIZE_RESTORE)
+        #     self.buttons.append(button)
+        #
+        # if not floating and self.HasPinButton():
+        #     button = AuiPaneButton(AUI_BUTTON_PIN)
+        #     self.buttons.append(button)
+        #
+        # if self.HasCloseButton():
+        #     button = AuiPaneButton(AUI_BUTTON_CLOSE)
+        #     self.buttons.append(button)
+
+        # Intégration différente de la version wxPython !
         mask = (
                 self.buttonClose
                 | self.buttonMaximize

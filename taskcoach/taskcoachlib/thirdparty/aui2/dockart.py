@@ -701,7 +701,6 @@ class AuiDefaultDockArt(object):
                 if x > rect.GetWidth() - 4:
                     break
 
-
     def DrawPaneButton(self, dc, window, button, button_state, _rect, pane):
         """
         Draws a pane button in the pane caption area.

@@ -1012,17 +1012,17 @@ class AuiManager:
     def SetManagedWindow(self, managed_window):
         """Associe la fenêtre gérée et initialise le système de disposition.
 
-            Les événements de redimensionnement et de destruction sont observés
-            afin de recalculer la disposition et de libérer les ressources.
+        Les événements de redimensionnement et de destruction sont observés
+        afin de recalculer la disposition et de libérer les ressources.
 
-            Args:
-                managed_window (tk.Misc): Widget racine des panneaux.
+        Args:
+            managed_window (tk.Misc): Widget racine des panneaux.
 
-            Returns:
-                bool: True lorsque l'association a été effectuée.
+        Returns:
+            bool: True lorsque l'association a été effectuée.
 
-            Raises:
-                ValueError: Si managed_window vaut None.
+        Raises:
+            ValueError: Si managed_window vaut None.
         """
         if managed_window is None:
             raise ValueError("managed_window ne peut pas être None")
@@ -1300,11 +1300,11 @@ class AuiManager:
     def ClosePane(self, pane):
         """Ferme et retire un panneau, en appliquant sa politique de destruction.
 
-            La fenêtre flottante est détruite si elle existe. Le widget contenu
-            n'est détruit que si IsDestroyOnClose() l'indique.
+        La fenêtre flottante est détruite si elle existe. Le widget contenu
+        n'est détruit que si IsDestroyOnClose() l'indique.
 
-            Args:
-                pane (AuiPaneInfo): Panneau à fermer.
+        Args:
+            pane (AuiPaneInfo): Panneau à fermer.
         """
         self._release_floating_frame(pane, preserve=not pane.IsDestroyOnClose())
         self._undock_pane(pane)
@@ -1333,20 +1333,20 @@ class AuiManager:
     def ActivatePane(self, pane):
         """Mémorise le panneau actuellement actif.
 
-            Args:
-                pane (AuiPaneInfo): Panneau à considérer comme actif.
+        Args:
+            pane (AuiPaneInfo): Panneau à considérer comme actif.
         """
         self._active_pane = pane
 
     def CreateNotebook(self, parent=None):
         """Crée un notebook AUI Tkinter et l'enregistre auprès du gestionnaire.
 
-            Args:
-                parent (tk.Misc, optional): Parent du notebook. La fenêtre gérée
+        Args:
+            parent (tk.Misc, optional): Parent du notebook. La fenêtre gérée
                     est utilisée par défaut.
 
-            Returns:
-                AuiNotebook: Notebook nouvellement créé.
+        Returns:
+            AuiNotebook: Notebook nouvellement créé.
         """
         notebook = AuiNotebook(parent or self._frame)
         self._notebooks.append(notebook)
@@ -2498,6 +2498,7 @@ class AuiManager:
     def LayoutAll(self):
         """Reconstruit ou actualise la disposition de tous les panneaux.
         """
+        # TODO: La version wxpython reconstruit réellement les éléments du bandeaux!
         self.Update()
 
     def OnSize(self, event=None):
