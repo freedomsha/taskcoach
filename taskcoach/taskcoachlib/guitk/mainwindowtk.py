@@ -540,8 +540,24 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
     def onIconify(self, event=None):
         """Garde la fenêtre accessible en l'absence d'icône de notification."""
-        if event is None or event.widget is self.parent:
-            log.debug("État de la fenêtre %s", self.parent.state())
+        # if event is None or event.widget is self.parent:
+        #     log.debug("État de la fenêtre %s", self.parent.state())
+        if event is not None and event.widget is not self.parent:
+            return
+    
+        if (
+            self.parent.state() == "iconic"
+            and self.settings.getboolean("window", "hidewheniconized")
+        ):
+            self.parent.withdraw()
+            self._is_hidden_when_iconified = True
+        else:
+            self._is_hidden_when_iconified = False
+        # La méthode restore réaffichera la fenêtre avec deiconify() via show().
+
+    def restore(self,event=None):
+        """Méthode pour réafficher la fenêtre"""
+        self.show()
 
     def onResize(self, event=None):
         """Mémorise la dernière taille utile, sans programmer de rappel Tk."""
