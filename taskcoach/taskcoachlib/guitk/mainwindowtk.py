@@ -27,6 +27,7 @@ from taskcoachlib import meta
 from taskcoachlib.config.settings import Settings
 from taskcoachlib.guitk import (
     artprovidertk,
+    idlecontrollertk,
     remindercontrollertk,
     statustk,
     toolbarttk,
@@ -116,6 +117,16 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         self.parent.protocol("WM_DELETE_WINDOW", self.onClose)
         self.parent.bind("<Configure>", self.onResize, add="+")
         self.parent.bind("<Unmap>", self.onIconify, add="+")
+        # Initialise le contrôleur de suivi de l'inactivité.
+        log.debug(
+            "MainWindow: Initialise le contrôleur d'inactivité "
+            "pour le suivi des efforts"
+        )
+        self._idleController = idlecontrollertk.IdleController(
+            self,
+            self.settings,
+            self.taskFile.efforts(),
+        )
 
     def _create_window_components(self) -> None:
         """Crée les vues avant les menus puis initialise la disposition AUI."""
@@ -343,6 +354,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         self._subscriptions = ()
         if getattr(self.parent, "_taskcoach_mainwindow", None) is self:
             del self.parent._taskcoach_mainwindow
+        if self._idleController is not None:
+            self._idleController.stop()
+            self._idleController = None
 
     def __onFilenameChanged(self, filename):
         """Gère les changements de nom de fichier.
