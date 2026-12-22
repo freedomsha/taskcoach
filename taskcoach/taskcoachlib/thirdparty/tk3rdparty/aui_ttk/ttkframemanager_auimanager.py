@@ -27,6 +27,7 @@ from .ttkframemanager_layouttree import (
 )
 from .ttkauibook import AuiNotebook
 from .aui_tk_constants import *
+from .tkdockart import AuiDefaultDockArt
 
 log = logging.getLogger(__name__)
 
@@ -948,6 +949,14 @@ class AuiManager:
         self._layout = None
         self._pane_parent = None
         self._docking_guides = None
+        self._pane_button_canvases = {}
+        self._pane_button_parts = {}
+        self._pane_button_callbacks = {}
+        self._hovered_button = None
+        self._pressed_button = None
+        self._maximized_pane = None
+        self._maximized_visibility = None
+        self._art = AuiDefaultDockArt()
         if managed_window is not None:
             self.SetManagedWindow(managed_window)
 
@@ -965,7 +974,255 @@ class AuiManager:
             Args:
                 art: Fournisseur d'apparence à conserver.
         """
+        if art is None:
+            raise ValueError("art ne peut pas être None")
         self._art = art
+        self.LayoutAll()
+
+    def AttachPaneButtonCanvas(
+        self, pane, canvas, on_close=None, on_minimize=None
+    ):
+        """Relie un Canvas d'en-tête au rendu et aux actions AUI."""
+        self._pane_button_canvases[pane] = canvas
+        self._pane_button_callbacks[pane] = {
+            AUI_BUTTON_CLOSE: on_close,
+            AUI_BUTTON_MINIMIZE: on_minimize,
+        }
+        canvas.bind(
+            "<Configure>",
+            lambda event, item=pane: self._onPaneButtonCanvasConfigure(
+                item, event
+            ),
+            add="+",
+        )
+        canvas.bind(
+            "<Motion>",
+            lambda event, item=pane: self._onPaneButtonMotion(item, event),
+            add="+",
+        )
+        canvas.bind(
+            "<Leave>",
+            lambda _event, item=pane: self._onPaneButtonLeave(item),
+            add="+",
+        )
+        canvas.bind(
+            "<ButtonPress-1>",
+            lambda event, item=pane: self._onPaneButtonPress(item, event),
+            add="+",
+        )
+        canvas.bind(
+            "<ButtonRelease-1>",
+            lambda event, item=pane: self._onPaneButtonRelease(item, event),
+            add="+",
+        )
+        canvas.bind(
+            "<Destroy>",
+            lambda event, item=pane: self._onPaneButtonCanvasDestroy(
+                item, event
+            ),
+            add="+",
+        )
+        self.LayoutPaneButtons()
+        self.Render()
+
+    def _onPaneButtonCanvasConfigure(self, pane, _event):
+        self.LayoutPaneButtons(pane)
+        self.Render(pane)
+
+    def _onPaneButtonCanvasDestroy(self, pane, event):
+        if event.widget is not self._pane_button_canvases.get(pane):
+            return
+        self._pane_button_canvases.pop(pane, None)
+        parts = self._pane_button_parts.pop(pane, ())
+        if self._hovered_button in parts:
+            self._hovered_button = None
+        if self._pressed_button in parts:
+            self._pressed_button = None
+        self._pane_button_callbacks.pop(pane, None)
+        self._uiparts = [
+            part
+            for existing in self._pane_button_parts.values()
+            for part in existing
+        ]
+
+    def LayoutPaneButtons(self, pane=None):
+        """Calcule les rectangles des boutons dans leurs Canvas d'en-tête."""
+        panes = (
+            (pane,)
+            if pane is not None
+            else tuple(self._pane_button_canvases)
+        )
+        visible_pane_count = sum(
+            item.IsShown() for item in self._pane_button_canvases
+        )
+        button_size = max(
+            1, self._art.GetMetric(AUI_DOCKART_PANE_BUTTON_SIZE)
+        )
+        for item in panes:
+            canvas = self._pane_button_canvases.get(item)
+            if canvas is None or not canvas.winfo_exists():
+                continue
+            if visible_pane_count > 1 and item.IsShown():
+                canvas.grid()
+                buttons = item.buttons
+            else:
+                canvas.grid_remove()
+                buttons = ()
+            width = max(1, len(buttons) * button_size + 4)
+            height = button_size + 4
+            if (
+                int(canvas.cget("width")) != width
+                or int(canvas.cget("height")) != height
+            ):
+                canvas.configure(width=width, height=height)
+            parts = []
+            for index, button in enumerate(buttons):
+                rect = (2 + index * button_size, 2, button_size, button_size)
+                button.rect = rect
+                part = AuiDockUIPart()
+                part.type = AuiDockUIPart.typePaneButton
+                part.pane = item
+                part.button = button
+                part.rect = rect
+                parts.append(part)
+            self._pane_button_parts[item] = parts
+        self._uiparts = [
+            part
+            for parts in self._pane_button_parts.values()
+            for part in parts
+        ]
+
+    def _renderPaneButtons(self, pane=None):
+        """Dessine les boutons AUI via l'art provider sur chaque Canvas."""
+        panes = (
+            (pane,)
+            if pane is not None
+            else tuple(self._pane_button_canvases)
+        )
+        for item in panes:
+            canvas = self._pane_button_canvases.get(item)
+            if canvas is None or not canvas.winfo_exists():
+                continue
+            width = max(1, canvas.winfo_width(), int(canvas.cget("width")))
+            height = max(1, canvas.winfo_height(), int(canvas.cget("height")))
+            canvas.delete("all")
+            self._art.DrawCaptionBackground(
+                canvas, (0, 0, width, height), item
+            )
+            for part in self._pane_button_parts.get(item, ()):
+                self.DrawPaneButton(canvas, part)
+
+    def DrawPaneButton(self, canvas, part):
+        """Dessine un bouton et applique son état de survol ou d'appui."""
+        state = AUI_BUTTON_STATE_NORMAL
+        if part is self._pressed_button:
+            state = AUI_BUTTON_STATE_PRESSED
+        elif part is self._hovered_button:
+            state = AUI_BUTTON_STATE_HOVER
+        part.button.state = state
+        self._art.DrawPaneButton(
+            canvas,
+            canvas,
+            part.button.button_id,
+            state,
+            part.rect,
+            part.pane,
+        )
+
+    def HitTestPaneButton(self, pane, x, y):
+        """Retourne l'élément de bouton situé sous les coordonnées du Canvas."""
+        for part in self._pane_button_parts.get(pane, ()):
+            left, top, width, height = part.rect
+            if left <= x < left + width and top <= y < top + height:
+                return part
+        return None
+
+    def RefreshButton(self, part):
+        """Redessine le Canvas de l'en-tête contenant le bouton."""
+        self.Render(part.pane)
+
+    def _onPaneButtonMotion(self, pane, event):
+        part = self.HitTestPaneButton(pane, event.x, event.y)
+        if part is not self._hovered_button:
+            self._hovered_button = part
+            self.RefreshButton(part) if part is not None else self.Render(pane)
+
+    def _onPaneButtonLeave(self, pane):
+        if self._hovered_button in self._pane_button_parts.get(pane, ()):
+            self._hovered_button = None
+            self.Render(pane)
+
+    def _onPaneButtonPress(self, pane, event):
+        self._pressed_button = self.HitTestPaneButton(pane, event.x, event.y)
+        if self._pressed_button is not None:
+            self.RefreshButton(self._pressed_button)
+            return "break"
+
+    def _onPaneButtonRelease(self, pane, event):
+        pressed = self._pressed_button
+        released = self.HitTestPaneButton(pane, event.x, event.y)
+        self._pressed_button = None
+        self._hovered_button = released
+        self.Render(pane)
+        if pressed is not None and pressed is released:
+            self.OnPaneButton(pane, pressed.button.button_id)
+            return "break"
+
+    def OnPaneButton(self, pane, button):
+        """Exécute l'action associée à un bouton de panneau AUI."""
+        if button == AUI_BUTTON_CLOSE:
+            callback = self._pane_button_callbacks.get(pane, {}).get(button)
+            if callable(callback):
+                callback()
+            else:
+                self.ClosePane(pane)
+        elif button == AUI_BUTTON_MINIMIZE:
+            pane.SetFlag(pane.optionMinimized, not pane.IsMinimized())
+            callback = self._pane_button_callbacks.get(pane, {}).get(button)
+            if callable(callback):
+                callback()
+            self.Update()
+        elif button == AUI_BUTTON_MAXIMIZE_RESTORE:
+            if pane.IsMaximized():
+                self.RestorePane(pane)
+            else:
+                self.MaximizePane(pane)
+        elif button == AUI_BUTTON_PIN and pane.IsFloatable():
+            self.FloatPane(pane)
+        self.Render()
+
+    def MaximizePane(self, pane):
+        """Maximise un panneau en masquant temporairement ses voisins."""
+        if not pane.IsOk() or pane.IsFloating():
+            return False
+        if self._maximized_pane is pane:
+            return self.RestorePane(pane)
+        if self._maximized_pane is not None:
+            self.RestorePane(self._maximized_pane)
+        self._maximized_visibility = {
+            item: item.IsShown() for item in self._panes
+        }
+        self._maximized_pane = pane
+        for item in self._panes:
+            item.Show(item is pane)
+        pane.Maximize()
+        self.Update()
+        return True
+
+    def RestorePane(self, pane):
+        """Restaure la visibilité des panneaux après une maximisation."""
+        if pane is not self._maximized_pane:
+            pane.Restore()
+            self.Update()
+            return False
+        visibility = self._maximized_visibility or {}
+        pane.Restore()
+        for item in self._panes:
+            item.Show(visibility.get(item, item.IsShown()))
+        self._maximized_pane = None
+        self._maximized_visibility = None
+        self.Update()
+        return True
 
     def GetAGWFlags(self):
         """Retourne les drapeaux de configuration AUI actifs.
@@ -1291,6 +1548,8 @@ class AuiManager:
         """
         pane = self.GetPane(window)
         if pane.IsOk():
+            if pane is self._maximized_pane:
+                self.RestorePane(pane)
             self._release_floating_frame(pane)
             self._undock_pane(pane)
             self._panes.remove(pane)
@@ -1306,6 +1565,8 @@ class AuiManager:
         Args:
             pane (AuiPaneInfo): Panneau à fermer.
         """
+        if pane is self._maximized_pane:
+            self.RestorePane(pane)
         self._release_floating_frame(pane, preserve=not pane.IsDestroyOnClose())
         self._undock_pane(pane)
         # if pane.frame is not None:
@@ -1327,7 +1588,14 @@ class AuiManager:
         """
         pane = self.GetPane(window)
         if pane.IsOk():
-            pane.Show(show)
+            if self._maximized_pane is pane and not show:
+                self.RestorePane(pane)
+                pane.Hide()
+            elif self._maximized_pane is not None and pane is not self._maximized_pane:
+                self._maximized_visibility[pane] = bool(show)
+                pane.Hide()
+            else:
+                pane.Show(show)
             self.Update()
 
     def ActivatePane(self, pane):
@@ -1336,7 +1604,13 @@ class AuiManager:
         Args:
             pane (AuiPaneInfo): Panneau à considérer comme actif.
         """
+        previous = self._active_pane
+        if previous is not None and previous is not pane:
+            previous.SetFlag(AuiPaneInfo.optionActive, False)
         self._active_pane = pane
+        if pane is not None:
+            pane.SetFlag(AuiPaneInfo.optionActive, True)
+        self.Render()
 
     def CreateNotebook(self, parent=None):
         """Crée un notebook AUI Tkinter et l'enregistre auprès du gestionnaire.
@@ -1606,6 +1880,7 @@ class AuiManager:
             pane.notebook_id = data.get("notebookid", pane.notebook_id)
             pane.transparent = data.get("transparent", pane.transparent)
 
+            pane.ResetButtons()
             # Retourne le panneau après restauration de l'ancien format.
             return pane
 
@@ -1684,6 +1959,7 @@ class AuiManager:
             except (TypeError, ValueError):
                 pass
 
+        pane.ResetButtons()
         # Restaure le nom et la légende du panneau.
         pane.name = properties.get("name", pane.name)
         pane.caption = properties.get("caption", pane.caption)
@@ -2491,6 +2767,8 @@ class AuiManager:
             # de position, de ligne et de couche.
             if self._layout is not None:
                 self._layout.rebuild()
+            self.LayoutPaneButtons()
+            self.Render()
 
         finally:
             self._updating = False
@@ -2498,8 +2776,9 @@ class AuiManager:
     def LayoutAll(self):
         """Reconstruit ou actualise la disposition de tous les panneaux.
         """
-        # TODO: La version wxpython reconstruit réellement les éléments du bandeaux!
         self.Update()
+        self.LayoutPaneButtons()
+        self.Render()
 
     def OnSize(self, event=None):
         """Rafraîchit la disposition lorsque la fenêtre gérée est redimensionnée.
@@ -2520,10 +2799,13 @@ class AuiManager:
         """
         return None
 
-    def Render(self):
-        """Point de compatibilité AUI ; le rendu est assuré par les widgets ttk.
-        """
-        return None
+    def Render(self, pane=None):
+        """Redessine les boutons des panneaux avec le fournisseur d'art."""
+        self._renderPaneButtons(pane)
+
+    def OnRender(self, _event=None):
+        """Point d'entrée Tkinter équivalent à l'événement EVT_AUI_RENDER."""
+        self.Render()
 
     def FloatPane(self, pane):
         """Détache le contenu du panneau et l'affiche dans un Toplevel."""
@@ -2589,6 +2871,10 @@ class AuiManager:
             self._layout = None
             self._pane_parent = None
         self._dock_hosts = {}
+        self._pane_button_canvases.clear()
+        self._pane_button_parts.clear()
+        self._pane_button_callbacks.clear()
+        self._uiparts.clear()
 
     def OnDestroy(self):
         """Désinitialise le gestionnaire lors de la destruction de son environnement.

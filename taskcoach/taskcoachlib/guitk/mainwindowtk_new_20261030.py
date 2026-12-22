@@ -334,16 +334,16 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             except Exception as e:
                 log.warning(f"Erreur Wayland : {e}")
 
-        # S'assurer que tous les panneaux sont visibles
+        # Conserver la visibilité de chaque viewer restaurée depuis la perspective.
         try:
             for pane in self.manager.GetAllPanes():
-                if not pane.IsShown():
-                    pane.Show()
                 if hasattr(pane.window, "title"):
                     pane.Caption(pane.window.title())
                 if pane.name == "toolbar":
                     best_size = pane.window.winfo_height()
                     pane.MinSize((-1, best_size))
+
+            self.viewer_container.ensurePaneButtons()
         except Exception as e:
             log.warning(f"Erreur lors de la mise à jour des panneaux : {e}")
 
@@ -463,12 +463,11 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info("MainWindow.onClose : Fermeture de la fenêtre")
 
         try:
+            self.saveSettings()
             app_instance = application.tkapplication.TkinterApplication.getInstance()
             should_quit = app_instance.quitApplication(force=True)
             should_hide = self.settings.getboolean("window", "hidewhenclosed")
 
-            self.__save_perspective()
-            self.__save_position()
             self.closeEditors()
 
             if should_quit or self.__shutdown:
@@ -481,9 +480,6 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
                 self.parent.withdraw()
             else:
                 log.debug("MainWindow.onClose: Fermeture par défaut")
-                self.__save_perspective()
-                self.__save_position()
-                self.saveSettings()
                 self.taskFile.stop()
                 self._idleController.stop()
                 self.parent.destroy()

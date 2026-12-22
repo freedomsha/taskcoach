@@ -315,9 +315,35 @@ class TestPaneInfo(unittest.TestCase):
         p = AuiPaneInfo().CloseButton().MaximizeButton().MinimizeButton().PinButton()
         self.assertTrue(p.HasCloseButton())
         self.assertEqual(p.CountButtons(), 4)
+        self.assertEqual(
+            [button.button_id for button in p.buttons],
+            [
+                cst.AUI_BUTTON_MINIMIZE,
+                cst.AUI_BUTTON_MAXIMIZE_RESTORE,
+                cst.AUI_BUTTON_PIN,
+                cst.AUI_BUTTON_CLOSE,
+            ],
+        )
         p.ResetButtons()
-        self.assertFalse(p.HasCloseButton())
-        self.assertEqual(p.CountButtons(), 0)
+        self.assertTrue(p.HasCloseButton())
+        self.assertEqual(p.CountButtons(), 4)
+        p.Float()
+        self.assertEqual(
+            [button.button_id for button in p.buttons],
+            [cst.AUI_BUTTON_CLOSE],
+        )
+        p.Dock()
+        p.MinimizeButton(False)
+        self.assertEqual(p.CountButtons(), 3)
+
+    def test_boutons_reconstruits_apres_chargement_perspective(self):
+        state = AuiPaneInfo.buttonClose | AuiPaneInfo.buttonMinimize
+        pane = AuiPaneInfo()
+        fm.AuiManager().LoadPaneInfo(f"state={state};", pane)
+        self.assertEqual(
+            [button.button_id for button in pane.buttons],
+            [cst.AUI_BUTTON_MINIMIZE, cst.AUI_BUTTON_CLOSE],
+        )
 
     def test_set_flag(self):
         p = AuiPaneInfo()

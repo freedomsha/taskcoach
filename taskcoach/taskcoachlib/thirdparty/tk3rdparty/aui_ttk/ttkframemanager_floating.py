@@ -7,6 +7,7 @@ Le widget original est conservé comme référence de comportement. Cette
 version détache réellement le contenu du panneau de son parent, le place dans
 un Toplevel et le réintègre dans le gestionnaire lors du réamarrage.
 """
+import re
 import tkinter as tk
 
 
@@ -19,6 +20,7 @@ class ManagedFrame(tk.Wm):
 
     def __init__(self, widget, manager, pane):
         self.widget = widget
+        self.pane = pane
         self.tk = widget.tk
         self._w = widget._w
         self.wm_manage(widget)
@@ -27,6 +29,11 @@ class ManagedFrame(tk.Wm):
 
         def remember_geometry(event):
             if event.widget is widget and pane.frame is self:
+                if (
+                    manager._frame is not None
+                    and not manager._frame.winfo_viewable()
+                ):
+                    return
                 pane.floating_size = (event.width, event.height)
                 pane.floating_pos = (widget.winfo_x(), widget.winfo_y())
                 self.last_geometry = (pane.floating_size, pane.floating_pos)
@@ -38,6 +45,25 @@ class ManagedFrame(tk.Wm):
 
     def __getattr__(self, name):
         return getattr(self.widget, name)
+
+    def wm_geometry(self, new_geometry=None):
+        if new_geometry is None:
+            return tk.Wm.wm_geometry(self)
+
+        result = tk.Wm.wm_geometry(self, new_geometry)
+        match = re.match(r"^(\d+)x(\d+)([+-]\d+)?([+-]\d+)?$", new_geometry)
+        if match:
+            self.pane.floating_size = (int(match.group(1)), int(match.group(2)))
+            if match.group(3) is not None and match.group(4) is not None:
+                self.pane.floating_pos = (
+                    int(match.group(3)),
+                    int(match.group(4)),
+                )
+            self.last_geometry = (
+                self.pane.floating_size,
+                self.pane.floating_pos,
+            )
+        return result
 
     def dock(self):
         """Rend le cadre à son parent de grille et libère les rappels Tk."""

@@ -288,15 +288,26 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         self._default_layout = self.manager.SavePerspective()
         layout = self.settings.get("view", "perspective").strip()
         if not layout or layout == "layout2|":
+            self._ensureViewerPaneButtons()
+            self.manager.Update()
             return
         try:
             if self.manager.LoadPerspective(layout, update=False, restorecaption=True):
+                self._ensureViewerPaneButtons()
                 self.manager.Update()
                 return
         except (ValueError, TypeError, KeyError, OverflowError, tk.TclError):
             log.warning("Disposition AUI invalide", exc_info=True)
         log.warning("Retour à la disposition initiale")
         self._load_default_layout()
+        self._ensureViewerPaneButtons()
+        self.manager.Update()
+
+    def _ensureViewerPaneButtons(self):
+        """Réactive les boutons d'en-tête après la restauration."""
+        ensure_buttons = getattr(self.viewer_container, "ensurePaneButtons", None)
+        if callable(ensure_buttons):
+            ensure_buttons()
 
     def _load_default_layout(self):
         """Restaure les panneaux existants en conservant leurs titres."""

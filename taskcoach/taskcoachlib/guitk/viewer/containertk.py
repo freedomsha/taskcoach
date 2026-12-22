@@ -435,8 +435,8 @@ class ViewerContainer(ttk.LabelFrame):
             .Floatable(True)
             .CloseButton(True)
             .MaximizeButton(True)
-            .MinimizeButton(False)
-            .PinButton(False)
+            .MinimizeButton(True)
+            .PinButton(True)
             .CaptionVisible(True)
             .DestroyOnClose(True)
         )
@@ -549,6 +549,20 @@ class ViewerContainer(ttk.LabelFrame):
             # f"ViewerContainer.addViewer : Le visualiseur {viewer.title()} a été ajouté au conteneur. Total = {self.viewer_count} visionneuses."
             f"ViewerContainer.addViewer : Le visualiseur {viewer.title()} a été ajouté au conteneur. Total = {self.__len__()} visionneuses."
         )
+
+    def ensurePaneButtons(self):
+        """Réactive les boutons d'en-tête après la restauration d'une perspective."""
+        for viewer in self.viewers:
+            pane = self.manager.GetPane(viewer)
+            if not pane.IsOk():
+                continue
+            (
+                pane.CaptionVisible()
+                .CloseButton()
+                .MaximizeButton()
+                .MinimizeButton()
+                .PinButton()
+            )
 
     def removeViewer(self, viewer):
         """Retire un visualiseur du conteneur."""
@@ -737,12 +751,22 @@ class ViewerContainer(ttk.LabelFrame):
         # # viewer.detach()
         if hasattr(viewer, "detach"):
             viewer.detach()
-        # # if self.viewers:
-        # #     self.activateViewer(self.viewers[0])  # Activer un autre viewer si possible
-        # self.removeViewer(viewer)
-        # viewer.destroy()
         pane = self.manager.GetPane(viewer)
-        self.manager.ClosePane(pane)
+        if pane.IsOk():
+            self.manager.ClosePane(pane)
+        elif viewer.winfo_exists():
+            viewer.destroy()
+        self._pane_by_viewer.pop(viewer, None)
+        self.viewers.remove(viewer)
+        self.viewer_count = len(self.viewers)
+
+        if self._active_viewer is viewer:
+            self._active_viewer = None
+            for candidate in self.viewers:
+                candidate_pane = self.manager.GetPane(candidate)
+                if candidate_pane.IsOk() and candidate_pane.IsShown():
+                    self.activateViewer(candidate)
+                    break
 
     def activateViewer(self, viewer_to_activate):
         """Active la visionneuse spécifiée et informe AUI."""

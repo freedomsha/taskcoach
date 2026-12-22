@@ -302,11 +302,11 @@ class Viewer(tk.Frame, patterns.Observer):  # Il manque metaclass=PreViewer
     def installPaneHandle(self, manager, pane, on_close=None):
         """Réserve le bandeau aux gestes AUI et laisse l'arbre gérer ses objets.
 
-            Installe le bandeau de déplacement du visualiseur.
+        Installe le bandeau de déplacement du visualiseur.
 
-            Le bandeau gère les opérations d'ancrage et de
-            détachement indépendamment des événements du Treeview.
-            """
+        Le bandeau gère les opérations d'ancrage et de
+        détachement indépendamment des événements du Treeview.
+        """
         self._viewer_pane_manager = manager
         self._viewer_pane = pane
         old_header = getattr(self, '_pane_header', None)
@@ -327,61 +327,27 @@ class Viewer(tk.Frame, patterns.Observer):  # Il manque metaclass=PreViewer
 
         def toggle_minimize():
             """Réduit le panneau à son bandeau ou restaure son contenu."""
-            self._pane_minimized = not self._pane_minimized
+            self._pane_minimized = pane.IsMinimized()
             if self._pane_minimized:
                 self._sizer.grid_remove()
-                minimize_button.configure(text='+')
             else:
                 self._sizer.grid()
-                minimize_button.configure(text='-')
-            manager.Update()
-
-        def update_float_button():
-            float_button.configure(
-                text=_('Dock') if pane.IsFloating() else _('Float')
-            )
-
-        def toggle_floating():
-            """Détache le panneau dans une fenêtre ou le réintègre."""
-            if pane.IsFloating():
-                manager.DockPane(pane)
-            elif pane.IsFloatable():
-                manager.FloatPane(pane)
-            update_float_button()
-
-        # Je te conseille de le remplacer progressivement par un système
-        # de boutons piloté par AuiPaneInfo, avec des icônes plutôt que du texte.
-        close_button = ttk.Button(
-            header, text='x', width=2,
-            command=on_close or (lambda: manager.ClosePane(pane)),
-        )
-        minimize_button = ttk.Button(
-            header, text='-', width=2, command=toggle_minimize,
-        )
-        float_button = ttk.Button(
+        button_canvas = tk.Canvas(
             header,
-            text=_('Dock') if pane.IsFloating() else _('Float'),
-            command=toggle_floating,
+            width=max(1, pane.CountButtons() * 18 + 4),
+            height=22,
+            highlightthickness=0,
+            borderwidth=0,
+            takefocus=False,
         )
-        float_button.grid(row=0, column=1, padx=(0, 2), pady=2)
-        minimize_button.grid(row=0, column=2, padx=(0, 2), pady=2)
-        close_button.grid(row=0, column=3, padx=(0, 2), pady=2)
-        self._pane_close_button = close_button
-        self._pane_minimize_button = minimize_button
-        self._pane_float_button = float_button
-        # L'objectif serait de retrouver le comportement de la version wxPython,
-        # tout en conservant les améliorations propres à Tkinter :
-        # - Fermer une vue sans effacer ses tâches ni ses données.
-        # - Maximiser/restaurer un panneau, plutôt que simplement masquer son contenu.
-        # - Réduire/restaurer un panneau comme fonctionnalité supplémentaire facultative.
-        # - Détacher/réintégrer par bouton, double-clic ou glisser-déposer.
-        # - Utiliser des icônes compactes et des infobulles traduites.
-        # - Respecter les options de chaque AuiPaneInfo.
-        # Point de vigilance : le gestionnaire AUI Tkinter possède déjà
-        # ClosePane(), FloatPane() et DockPane(), mais je n'y ai pas trouvé
-        # de méthodes publiques équivalentes pour maximiser et restaurer.
-        # C'est la principale fonctionnalité manquante
-        # pour retrouver le comportement historique.
+        button_canvas.grid(row=0, column=1, sticky='e')
+        self._pane_button_canvas = button_canvas
+        manager.AttachPaneButtonCanvas(
+            pane,
+            button_canvas,
+            on_close=on_close,
+            on_minimize=toggle_minimize,
+        )
         start = None
         dragging = False
         drag_threshold = 5

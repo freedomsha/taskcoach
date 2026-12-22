@@ -137,12 +137,16 @@ class AuiDockUIPart:
         self.orientation = "vertical"
         self.type = 0
         self.rect = (0, 0, 0, 0)
+        self.pane = None
+        self.button = None
 
 
 class AuiPaneButton:
     """Classe pour stocker les informations sur un bouton de panneau"""
     def __init__(self, button_id):
         self.button_id = button_id
+        self.rect = (0, 0, 0, 0)
+        self.state = AUI_BUTTON_STATE_NORMAL
 
 
 class AuiManagerEvent:
@@ -1570,7 +1574,16 @@ class AuiPaneInfo:
 
         self.state = state
 
-        if flag in [self.buttonClose, self.buttonMaximize, self.buttonMinimize, self.buttonPin]:
+        if flag in (
+            self.optionFloating,
+            self.buttonClose,
+            self.buttonMaximize,
+            self.buttonMinimize,
+            self.buttonPin,
+            self.buttonCustom1,
+            self.buttonCustom2,
+            self.buttonCustom3,
+        ):
             self.ResetButtons()
 
         return self
@@ -1594,36 +1607,21 @@ class AuiPaneInfo:
         Returns:
             self: pour le chaînage.
         """
-        # floating = self.HasFlag(self.optionFloating)
-        # self.buttons = []
-        #
-        # if not floating and self.HasMinimizeButton():
-        #     button = AuiPaneButton(AUI_BUTTON_MINIMIZE)
-        #     self.buttons.append(button)
-        #
-        # if not floating and self.HasMaximizeButton():
-        #     button = AuiPaneButton(AUI_BUTTON_MAXIMIZE_RESTORE)
-        #     self.buttons.append(button)
-        #
-        # if not floating and self.HasPinButton():
-        #     button = AuiPaneButton(AUI_BUTTON_PIN)
-        #     self.buttons.append(button)
-        #
-        # if self.HasCloseButton():
-        #     button = AuiPaneButton(AUI_BUTTON_CLOSE)
-        #     self.buttons.append(button)
+        self.buttons = []
+        if not self.IsFloating():
+            for flag, button_id in (
+                (self.buttonMinimize, AUI_BUTTON_MINIMIZE),
+                (self.buttonMaximize, AUI_BUTTON_MAXIMIZE_RESTORE),
+                (self.buttonPin, AUI_BUTTON_PIN),
+                (self.buttonCustom1, AUI_BUTTON_CUSTOM1),
+                (self.buttonCustom2, AUI_BUTTON_CUSTOM2),
+                (self.buttonCustom3, AUI_BUTTON_CUSTOM3),
+            ):
+                if self.HasFlag(flag):
+                    self.buttons.append(AuiPaneButton(button_id))
 
-        # Intégration différente de la version wxPython !
-        mask = (
-                self.buttonClose
-                | self.buttonMaximize
-                | self.buttonMinimize
-                | self.buttonPin
-                | self.buttonCustom1
-                | self.buttonCustom2
-                | self.buttonCustom3
-        )
-        self.state &= ~mask
+        if self.HasCloseButton():
+            self.buttons.append(AuiPaneButton(AUI_BUTTON_CLOSE))
         return self
 
     def CountButtons(self):
@@ -1633,18 +1631,7 @@ class AuiPaneInfo:
         Returns:
             Nombre de boutons activés.
         """
-        return sum(
-            self.HasFlag(f)
-            for f in (
-                self.buttonClose,
-                self.buttonMaximize,
-                self.buttonMinimize,
-                self.buttonPin,
-                self.buttonCustom1,
-                self.buttonCustom2,
-                self.buttonCustom3,
-            )
-        )
+        return len(self.buttons)
 
     def IsHorizontal(self):
         """
