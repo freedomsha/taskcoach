@@ -177,10 +177,10 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
             quit_application=self._finish_quit)
         self._release(self.mainwindow.reminderController.shutdown)
         self.root._taskcoach_application = self
-        self.idle_controller = guitk.idlecontrollertk.IdleController(
-            mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
-        self._release(self._stop_idle)
-        log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
+        # self.idle_controller = guitk.idlecontrollertk.IdleController(
+        #     mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
+        # self._release(self._stop_idle)
+        # log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
         self._close_splash()
         if not settings.getboolean("file", "inifileloaded"):
             messagebox.showerror(meta.name, _("Could not load settings.\n%s") %
