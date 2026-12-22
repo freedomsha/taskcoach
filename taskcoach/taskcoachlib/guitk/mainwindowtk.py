@@ -357,6 +357,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         if self._idleController is not None:
             self._idleController.stop()
             self._idleController = None
+        # Attention : ne pas arrêter le contrôleur lors d'une simple
+        # réduction ou d'un masquage de la fenêtre.
+        # Il doit continuer à surveiller les efforts.
 
     def __onFilenameChanged(self, filename):
         """Gère les changements de nom de fichier.
@@ -503,6 +506,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
 
     def onClose(self, explicit_quit=False, event=None, *, force=False):
         """Ferme après validation. Seule la croix peut réduire la fenêtre."""
+        # Attention : ne pas arrêter le contrôleur self._idleController
+        # lors d'une simple réduction ou d'un masquage de la fenêtre.
+        # Il doit continuer à surveiller les efforts.
         if self._closing:
             return False
         self._closing = True
