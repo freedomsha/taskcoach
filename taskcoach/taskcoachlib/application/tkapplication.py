@@ -179,6 +179,7 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         self.root._taskcoach_application = self
         # self.idle_controller = guitk.idlecontrollertk.IdleController(
         #     mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
+        self._release(self.mainwindow._idleController.stop)
         # self._release(self._stop_idle)
         # log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
         self._close_splash()

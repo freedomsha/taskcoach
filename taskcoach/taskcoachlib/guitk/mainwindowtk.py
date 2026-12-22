@@ -124,6 +124,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         )
         self._idleController = idlecontrollertk.IdleController(
             self,
+            self.root,
             self.settings,
             self.taskFile.efforts(),
         )

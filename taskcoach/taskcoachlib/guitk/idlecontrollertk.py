@@ -179,8 +179,10 @@ class IdleController(Observer):
     Contrôleur pour l'inactivité du système.
     """
 
-    def __init__(self, mainWindow, settings, effortList):
+    # def __init__(self, mainWindow, settings, effortList):
+    def __init__(self, mainWindow, tk_root, settings, effortList):
         self._mainWindow = mainWindow
+        self._tk_root = tk_root
         self._settings = settings
         self._effortList = effortList
         self._displayed = set()
@@ -193,8 +195,9 @@ class IdleController(Observer):
         # min_idle_time = settings.getint("feature", "minidletime") * 60
         # IdleNotifier.__init__(self, root=mainWindow, min_idle_time=min_idle_time)
         self._idle_notifier = idletk.IdleNotifier(
-            # root=mainWindow, min_idle_time=min_idle_time
-            mainWindow, self.getMinIdleTime(), on_wake=self.wake
+            # # root=mainWindow, min_idle_time=min_idle_time
+            # mainWindow, self.getMinIdleTime(), on_wake=self.wake
+            tk_root, self.getMinIdleTime(), on_wake=self.wake
         )
         # # Observer.__init__(self)
         # super().__init__()
@@ -238,7 +241,8 @@ class IdleController(Observer):
                 # Remplace le cadre de notification wxPython par Tkinter
                 # frm = WakeFromIdleFrame(
                 WakeFromIdleFrame(
-                    parent=self._mainWindow,
+                    # parent=self._mainWindow,
+                    parent=self._tk_root,
                     idleTime=date.DateTime.fromtimestamp(self._lastActivity),
                     effort=effort,
                     displayedEfforts=self._displayed,
