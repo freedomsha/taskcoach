@@ -73,6 +73,59 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 # et convertis en widgets ttk.Label qui sont ensuite emballés (packed)
 # dans l'interface, plutôt que d'être laissés sous forme de chaînes de caractères.
 
+# Oui. J’ai repris depuis le dépôt GitHub et vérifié que les répertoires widgetstk et widgets existent bien.
+# Pour cette comparaison, j’ai choisi taskcoachlib/widgetstk/balloontiptk.py et son homologue taskcoachlib/widgets/balloontip.py.
+
+# Ce que fait la version wxPython
+# balloontip.py crée une fenêtre flottante sans bordure,
+# contenant une icône facultative, un titre et un message.
+# Elle positionne la bulle par rapport au widget cible,
+# dessine une flèche et la repositionne quand la fenêtre parente est déplacée ou redimensionnée.
+# Le fichier comprend aussi BalloonTipManager, qui met les bulles en file
+# et appelle des hooks à leur ouverture et fermeture.
+
+# Écarts constatés dans la version Tkinter
+# La version Tkinter reprend une partie importante de ces fonctions :
+# fenêtre Toplevel, contenu dessiné sur un canevas, flèche,
+# positionnement par rapport à la cible, réaction aux événements <Configure>
+# et gestionnaire de file d’attente.
+
+# Mais elle n’est pas encore équivalente :
+
+# - Dépendance à Pillow : balloontiptk.py importe PIL directement
+#  et s’en sert pour dessiner le texte et les images.
+# Si l’objectif est de supprimer uniquement wxPython,
+# cette dépendance additionnelle est assumée car indispensable tant que Canvas ne prendra pas en compte le format bmp ; ce n’est pas du Tkinter seul.
+# - Affichage de la bulle : le constructeur wx appelle Show().
+# Dans le code Tk, le constructeur dessine et positionne la bulle,
+# mais l’affichage est séparé dans show().
+# Le gestionnaire appelle bien cette méthode ;
+# les appels directs au constructeur
+# n’ont donc pas exactement le même comportement.
+# - Différence de positionnement : la méthode wx Position()
+# choisit une direction pour la flèche et ajuste la bulle.
+# La version Tk possède position(), mais le dessin de la flèche
+# et le positionnement ne semblent pas partager la même convention :
+# position() décide entre "top" et "bottom",
+# tandis que draw_arrow() place la flèche au bord correspondant.
+# Cela mérite un test visuel précis.
+# - Dimensions et contenu : wx utilise ses contrôles et sizers
+# pour mesurer et disposer le contenu.
+# Tkinter calcule les dimensions avec Pillow et dessine le contenu dans une image.
+# Il faut vérifier les cas icône seule, titre seul, texte seul, longues lignes et contenu vide.
+# - Fermeture et événements : les deux versions ont des chemins de fermeture
+# et des liaisons d’événements différents.
+# La version Tk annule un callback différé et retire une liaison <Configure> ;
+# la version wx détache les événements de déplacement et redimensionnement.
+# Il faut vérifier que fermer une bulle Tk ne retire pas d’autres liaisons du parent
+# et que la file continue correctement.
+
+# Conclusion : le port Tk couvre bien le même objectif général,
+# mais les fichiers consultés ne permettent pas de conclure à une parité complète.
+# Je commencerais par tester et corriger le positionnement/fléchage,
+# puis par garder Pillow comme une dépendance acceptable
+# quand le dessin ne peut être fait avec le canevas Tkinter.
+
 from __future__ import print_function
 from __future__ import unicode_literals
 import tkinter as tk
