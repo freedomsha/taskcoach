@@ -90,7 +90,7 @@ class ApplicationArgumentParser:
         self.parser.add_argument(
             "-l",
             "--language",
-            nargs=1,
+            # nargs=1,  # Crée une liste qui peut créer un AttributeError dans i18n/__init__.py.
             dest="language",
             action="store",
             type=str,
