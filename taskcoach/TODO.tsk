@@ -11,14 +11,12 @@
 <effort id="79455024:1274037225.04" status="1" start="2008-06-12 13:58:08" stop="2008-06-12 13:58:11" />
 <effort id="79455280:1274037225.04" status="1" start="2008-06-12 13:59:47" stop="2008-06-12 13:59:48" />
 </task>
-<task id="33286992:1175421331.28" status="1" modificationDateTime="2026-12-22 14:41:16.441378" subject="on Freshmeat" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:32.582667">
+<task id="33286992:1175421331.28" status="1" modificationDateTime="2026-12-23 07:46:30.185152" subject="on Freshmeat" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:32.582667">
 <effort id="79456144:1274037225.04" status="1" start="2007-04-15 21:49:46" stop="2007-04-15 21:50:19" />
-<effort id="9b5ae590-f889-11f1-8038-a4f933b218b7" status="1" start="2026-12-15 14:15:32" stop="2026-12-15 14:15:56" />
 </task>
-<task id="34078448:1175421339.05" status="1" modificationDateTime="2026-12-15 14:15:19.407594" subject="on taskcoach.org" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:19.407600">
+<task id="34078448:1175421339.05" status="1" modificationDateTime="2026-12-23 07:46:31.552266" subject="on taskcoach.org" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:19.407600">
 <effort id="79457008:1274037225.04" status="1" start="2008-06-12 13:58:11" stop="2008-06-12 13:58:13" />
 <effort id="79457264:1274037225.04" status="1" start="2008-06-12 13:59:52" stop="2008-06-12 13:59:53" />
-<effort id="93808d8e-f889-11f1-8038-a4f933b218b7" status="1" start="2026-12-15 14:15:19" stop="2026-12-15 14:15:27" />
 </task>
 <effort id="79458096:1274037225.04" status="1" start="2008-06-12 13:58:13" stop="2008-06-12 13:58:14" />
 </task>
@@ -29,9 +27,7 @@ Excel can't read microseconds with 6 digits behind the comma.
 </description>
 <effort id="79480048:1274037225.04" status="1" start="2007-03-29 20:00:00" stop="2007-03-29 21:40:00" />
 </task>
-<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-22 14:25:29.826198" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" prerequisites="33262800:1175421305.81">
-<effort id="283b4a14-fe0b-11f1-958d-a4f933b218b7" status="1" start="2026-12-22 14:25:29" stop="2026-12-22 14:25:41" />
-<effort id="581100ae-fa4a-11f1-a258-a4f933b218b7" status="1" start="2026-12-17 19:47:43" stop="2026-12-17 19:48:07" />
+<task id="34457360:1170587877.87" status="1" modificationDateTime="2026-12-23 07:46:20.574050" subject="Add Task Coach to directory.fsf.org" plannedstartdate="2007-02-04 00:00:00" prerequisites="33262800:1175421305.81">
 <effort id="79413392:1274037225.03" status="1" start="2008-06-12 13:32:12" stop="2008-06-12 13:32:13" />
 </task>
 <task id="35059248:1170528487.35" status="1" subject="Make viewer layout persistent">

@@ -102,7 +102,13 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         self.iocontroller = iocontroller
         self.taskFile = taskFile
         self.settings = settings
+        # Initialisation de l'état de nettoyage
         self.__shutdown = self._closing = False
+        self._window_resources_cleaned = False
+        self._is_hidden_when_iconified = False
+        self._subscriptions = ()
+        self._idleController = None
+
         self.__filename = None
         self.__dirty = False
         self.bonjourRegister = self.bonjourAcceptor = None
@@ -114,9 +120,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         self.__init_window_components()
         self.__init_window()
         self.__register_for_window_component_changes()
-        self.parent.protocol("WM_DELETE_WINDOW", self.onClose)
-        self.parent.bind("<Configure>", self.onResize, add="+")
-        self.parent.bind("<Unmap>", self.onIconify, add="+")
+
         # Initialise le contrôleur de suivi de l'inactivité.
         log.debug(
             "MainWindow: Initialise le contrôleur d'inactivité "
@@ -128,6 +132,10 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             self.settings,
             self.taskFile.efforts(),
         )
+        self.parent.protocol("WM_DELETE_WINDOW", self.onClose)
+        self.parent.bind("<Configure>", self.onResize, add="+")
+        self.parent.bind("<Unmap>", self.onIconify, add="+")
+        self.parent.bind("<Destroy>", self._on_destroy, add="+")
 
     def _create_window_components(self) -> None:
         """Crée les vues avant les menus puis initialise la disposition AUI."""
@@ -161,7 +169,6 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             viewer_parent=self.manager.pane_parent,
         )
 
-
         log.debug(
             "viewer_container: manager=%s, mapped=%s, requested=%sx%s, actual=%sx%s",
             self.viewer_container.winfo_manager(),
@@ -171,7 +178,6 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             self.viewer_container.winfo_width(),
             self.viewer_container.winfo_height(),
         )
-
 
         log.info(
             "MainWindow._create_viewer_container : conteneur créé, "
@@ -347,17 +353,28 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             pub.subscribe(listener, topic)
 
     def _on_destroy(self, event):
-        """Ignore la destruction des enfants de la racine."""
+        """Nettoie uniquement lorsque la racine principale est détruite.
+
+        Ignore la destruction des enfants de la racine.
+        """
+        # Le Destroy de la fenêtre principale doit toujours déclencher
+        # le nettoyage, même si la destruction ne passe pas par onClose.
         if event.widget is not self.parent:
             return
-        for listener, topic in self._subscriptions:
-            pub.unsubscribe(listener, topic)
-        self._subscriptions = ()
+        # for listener, topic in self._subscriptions:
+        #     pub.unsubscribe(listener, topic)
+        # self._subscriptions = ()
+        self._cleanup_window_resources()
+
         if getattr(self.parent, "_taskcoach_mainwindow", None) is self:
-            del self.parent._taskcoach_mainwindow
-        if self._idleController is not None:
-            self._idleController.stop()
-            self._idleController = None
+            # TODO: Essayer peut-être avec _taskcoach_mainWindow !?
+            try:
+                del self.parent._taskcoach_mainwindow
+            except AttributeError:
+                pass
+        # if self._idleController is not None:
+        #     self._idleController.stop()
+        #     self._idleController = None
         # Attention : ne pas arrêter le contrôleur lors d'une simple
         # réduction ou d'un masquage de la fenêtre.
         # Il doit continuer à surveiller les efforts.
@@ -444,11 +461,29 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info("MainWindow.saveSettings : Sauvegarde des paramètres terminée !")
 
     def __save_viewer_counts(self):
-        """Préserve les compteurs des vues uniquement disponibles sous wx."""
-        counts = {cls.__name__.lower(): 0 for cls in factorytk.supportedViewerClasses()}
-        for viewer in self.viewer_container:
-            key = type(viewer).__name__.lower()
-            if key in counts:
+        """Préserve les compteurs des vues uniquement disponibles sous wx.
+
+        Ces compteurs sont utilisés pour restaurer les visualiseurs lors du prochain démarrage.
+        Sauvegarde le nombre réel de visualiseurs présents.
+        """
+        supported_classes = tuple(factorytk.supportedViewerClasses())
+        counts = {
+            cls.__name__.lower(): 0
+            # for cls in factorytk.supportedViewerClasses()}
+            for cls in supported_classes
+        }
+        try:
+            viewers = tuple(self.viewer_container)
+        except TypeError:
+            log.exception("Impossible d'énumérer les visualiseurs")
+            viewers = ()
+        # for viewer in self.viewer_container:
+        for current_viewer in viewers:
+            # key = type(viewer).__name__.lower()
+            current_class = type(current_viewer)
+            key = current_class.__name__.lower()
+            # if key in counts:
+            if current_class in supported_classes and key in counts:
                 counts[key] += 1
         for key, count in counts.items():
             self.settings.set("view", key + "count", str(count))
@@ -505,60 +540,248 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info("MainWindow.setShutdownInProgress : Arrêt de l'application en cours :")
         self.__shutdown = True
 
+    def _cleanup_window_resources(self):
+        """Libère les ressources propres à cette fenêtre une seule fois.
+
+        La fermeture normale de l'application est généralement pilotée par
+        TkinterApplication._finish_quit(). Cette méthode sert de garde-fou
+        pour les fermetures directes et les tests.
+        """
+        if getattr(self, "_window_resources_cleaned", False):
+            return
+
+        self._window_resources_cleaned = True
+
+        # Les contrôleurs disposent de leur propre méthode de nettoyage.
+        reminder_controller = getattr(self, "reminderController", None)
+        if reminder_controller is not None:
+            shutdown = getattr(reminder_controller, "shutdown", None)
+            if callable(shutdown):
+                try:
+                    shutdown()
+                except Exception:
+                    log.exception(
+                        "Impossible d'arrêter le contrôleur de rappels"
+                    )
+
+        idle_controller = getattr(self, "_idleController", None)
+        if idle_controller is not None:
+            stop = getattr(idle_controller, "stop", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    log.exception(
+                        "Impossible d'arrêter le contrôleur d'inactivité"
+                    )
+            self._idleController = None
+
+        # Arrêt de Bonjour, si cette fenêtre l'a effectivement initialisé.
+        register = getattr(self, "bonjourRegister", None)
+        acceptor = getattr(self, "bonjourAcceptor", None)
+
+        if register is not None:
+            stop = getattr(register, "stop", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    log.exception(
+                        "Impossible d'arrêter l'enregistrement Bonjour"
+                    )
+
+        if acceptor is not None:
+            close = getattr(acceptor, "close", None)
+            if not callable(close):
+                close = getattr(acceptor, "Close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    log.exception(
+                        "Impossible de fermer l'accepteur Bonjour"
+                    )
+
+        self.bonjourRegister = None
+        self.bonjourAcceptor = None
+
+        # Désabonnement des messages pubsub propres à la fenêtre.
+        for listener, topic in getattr(self, "_subscriptions", ()):
+            try:
+                pub.unsubscribe(listener, topic)
+            except Exception:
+                log.exception(
+                    "Impossible de désabonner %r du topic %s",
+                    listener,
+                    topic,
+                )
+        self._subscriptions = ()
+
+        # Désinitialisation AUI si l'implémentation le fournit.
+        manager = getattr(self, "manager", None)
+        if manager is not None:
+            for method_name in ("UnInit", "uninit", "shutdown"):
+                method = getattr(manager, method_name, None)
+                if callable(method):
+                    try:
+                        method()
+                    except Exception:
+                        log.exception(
+                            "Impossible de désinitialiser le gestionnaire AUI"
+                        )
+                    break
+
+    # TkinterApplication._finish_qui() possède déjà une pile de nettoyage qui arrête notamment :
+    #
+    # le fichier de tâches ;
+    # le contrôleur de rappels ;
+    # le contrôleur d’inactivité ;
+    # l’autosave ;
+    # l’import/export automatique ;
+    # Bonjour, s’il est enregistré ;
+    # le gestionnaire de session.
+    #
+    # Il ne faut donc pas arrêter ces services deux fois depuis MainWindow.onClose().
     def onClose(self, explicit_quit=False, event=None, *, force=False):
-        """Ferme après validation. Seule la croix peut réduire la fenêtre."""
+        """Ferme la fenêtre après validation.
+
+        Seule la croix peut réduire la fenêtre.
+
+        Une fermeture normale peut être transformée en iconification lorsque
+        hidewhenclosed est activé. Dans ce cas, aucune ressource applicative
+        ne doit être arrêtée.
+        """
         # Attention : ne pas arrêter le contrôleur self._idleController
         # lors d'une simple réduction ou d'un masquage de la fenêtre.
         # Il doit continuer à surveiller les efforts.
         if self._closing:
+            log.debug("MainWindow.onClose : Fermeture déjà en cours, demande ignorée.")
             return False
         self._closing = True
         try:
-            if not (explicit_quit or self.__shutdown) and self.settings.getboolean("window", "hidewhenclosed"):
+            # Une fermeture demandée par la croix peut simplement masquer la
+            # fenêtre. Ce chemin ne doit arrêter aucun contrôleur.
+            # if not (explicit_quit or self.__shutdown) and self.settings.getboolean("window", "hidewhenclosed"):
+            if (
+                    not explicit_quit
+                    and not self.__shutdown
+                    and self.settings.getboolean(
+                "window",
+                "hidewhenclosed"
+                )
+            ):
+                log.debug(
+                    "Fermeture transformée en iconification "
+                    "car hidewhenclosed est activé"
+                )
                 self.parent.iconify()
                 return False
+
+            # Les éditeurs doivent être validés avant toute fermeture de
+            # l'application ou du fichier.
             if not self.closeEditors():
+                log.debug("MainWindow.onClose : Fermeture refusée par un éditeur.")
                 return False
-            if self._quit_application is None:
-                if not self.iocontroller.close(force=force):
+            if self._quit_application is not None:
+                # TkinterApplication._finish_quit() effectue le nettoyage
+                # global et appelle ensuite la destruction de la racine.
+                if not self._quit_application(force=force):
                     return False
+                else:
+                    # Chemin utilisé lorsque MainWindow est créée sans
+                    # TkinterApplication.
+                    if not self.iocontroller.close(force=force):
+                        return False
+
                 self.saveSettings()
                 self.settings.save()
-            elif not self._quit_application(force=force):
-                return False
-            self.parent.destroy()
+                # elif not self._quit_application(force=force):
+                #     return False
+                self._cleanup_window_resources()
+                self.parent.destroy()
+
             return True
         except Exception:
-            log.exception("Échec de la fermeture de Task Coach")
+            log.exception("MainWindow.onClose : Échec de la fermeture de Task Coach")
             return False
         finally:
             self._closing = False
 
     def show(self):
-        """Rend la fenêtre accessible depuis le bureau."""
-        self.parent.deiconify()
-        self.parent.lift()
+        """Rend la fenêtre principale accessible depuis le bureau, visible et active."""
+        try:
+            self.parent.deiconify()
+            self.parent.lift()
+            self.parent.focus_force()
+        except tk.TclError:
+            log.debug(
+                "Impossible de restaurer la fenêtre principale",
+                exc_info=True,
+            )
+        finally:
+            self._is_hidden_when_iconified = False
 
     def onIconify(self, event=None):
-        """Garde la fenêtre accessible en l'absence d'icône de notification."""
+        """Garde la fenêtre accessible en l'absence d'icône de notification.
+
+        Masque la fenêtre lorsqu'elle esr réellement iconifiée.
+        """
         # if event is None or event.widget is self.parent:
         #     log.debug("État de la fenêtre %s", self.parent.state())
         if event is not None and event.widget is not self.parent:
             return
-    
-        if (
-            self.parent.state() == "iconic"
-            and self.settings.getboolean("window", "hidewheniconized")
-        ):
+
+        try:
+            state = self.parent.state()
+        except tk.TclError:
+            return
+
+        if state != "iconic":
+            return
+
+        try:
+            hide_when_iconified = self.settings.getboolean(
+                "window",
+                "hidewheniconized",
+            )
+        except Exception:
+            log.exception("Impossible de lire window.hidewheniconized")
+            hide_when_iconified = False
+        # if (
+        #     self.parent.state() == "iconic"
+        #     and self.settings.getboolean("window", "hidewheniconized")
+        # ):
+        if hide_when_iconified:
+            log.debug(
+                "Fenêtre iconifiée, application de hidewheniconized"
+            )
             self.parent.withdraw()
             self._is_hidden_when_iconified = True
         else:
             self._is_hidden_when_iconified = False
         # La méthode restore réaffichera la fenêtre avec deiconify() via show().
 
-    def restore(self,event=None):
-        """Méthode pour réafficher la fenêtre"""
+    # def restore(self,event=None):
+    #     """Méthode pour réafficher la fenêtre"""
+    #     self.show()
+
+    def restore(self, event=None):
+        """Réaffiche la fenêtre sans imposer un état propre à Windows.
+
+        Restaure la fenêtre principale depuis le tray ou le bureau.
+        """
+        maximized = self.settings.getboolean("window", "maximized")
         self.show()
+        if not maximized:
+            return
+        if maximized:
+            try:
+                self.parent.state("zoomed")
+            except tk.TclError:
+                try:
+                    self.parent.attributes("-zoomed", True)
+                except tk.TclError:
+                    log.debug("Maximisation indisponible sur ce bureau.")
 
     def onResize(self, event=None):
         """Mémorise la dernière taille utile, sans programmer de rappel Tk."""
@@ -660,7 +883,6 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         log.info(f"MainWindow.showToolBar : Affichage de la barre d'outils (%s) :",
                   value)
 
-
         if self.toolbar is not None:
             if self.toolbar.winfo_exists():
                 self.toolbar.destroy()
@@ -684,11 +906,9 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
                 size=value
             )
 
-
             self.toolbar.SetGripperVisible(True)
 
             self._place_toolbar()
-
 
         log.info("MainWindow.showToolBar : Barre d'outils affichée (%s) !",
                  value)
@@ -930,16 +1150,3 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
             for toAdd in categories - set(task.categories()):
                 task.addCategory(toAdd)
                 toAdd.addCategorizable(task)
-
-    def restore(self, event=None):
-        """Réaffiche la fenêtre sans imposer un état propre à Windows."""
-        maximized = self.settings.getboolean("window", "maximized")
-        self.show()
-        if maximized:
-            try:
-                self.parent.state("zoomed")
-            except tk.TclError:
-                try:
-                    self.parent.attributes("-zoomed", True)
-                except tk.TclError:
-                    log.debug("Maximisation indisponible sur ce bureau.")

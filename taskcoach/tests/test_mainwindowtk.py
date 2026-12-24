@@ -193,7 +193,6 @@ class WindowTests(TestCase):
         self.mod.IPhoneSyncFrame.SetProgress(NS(gauge=gauge), 1, 0)
         self.assertEqual(gauge["value"],0)
 
-
     def test_file_close_veto(self):
         tree = ast.parse((ROOT/"uicommand/uicommandtk.py").read_text(encoding="utf-8"))
         cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="FileClose")
@@ -215,6 +214,60 @@ class WindowTests(TestCase):
         self.assertTrue(scope["_close_application"](self.w))
         self.root.iconify.assert_not_called()
         self.quit.assert_called_once_with(force=False)
+
+    def test_hide_does_not_stop_controllers(self):
+        self.settings.getboolean.return_value = True
+        self.w._idleController = Mock()
+        self.w.reminderController = Mock()
+
+        self.assertFalse(self.w.onClose())
+
+        self.w._idleController.stop.assert_not_called()
+        self.w.reminderController.shutdown.assert_not_called()
+        self.root.iconify.assert_called_once()
+
+    def test_direct_close_cleans_resources(self):
+        self.w._quit_application = None
+        self.w.iocontroller.close.return_value = True
+        self.w._idleController = Mock()
+        self.w.reminderController = Mock()
+        self.w.manager.UnInit = Mock()
+
+        self.assertTrue(self.w.onClose(explicit_quit=True))
+
+        self.w._idleController.stop.assert_called_once()
+        self.w.reminderController.shutdown.assert_called_once()
+        self.w.manager.UnInit.assert_called_once()
+        self.root.destroy.assert_called_once()
+
+    def test_cleanup_is_idempotent(self):
+        self.w._idleController = Mock()
+        self.w.reminderController = Mock()
+        self.w.manager.UnInit = Mock()
+
+        self.w._cleanup_window_resources()
+        self.w._cleanup_window_resources()
+
+        self.w._idleController.stop.assert_called_once()
+        self.w.reminderController.shutdown.assert_called_once()
+        self.w.manager.UnInit.assert_called_once()
+
+    def test_iconify_only_hides_real_iconification(self):
+        self.settings.getboolean.return_value = True
+        self.root.state.return_value = "normal"
+
+        self.w.onIconify()
+
+        self.root.withdraw.assert_not_called()
+
+    def test_hide_when_iconified(self):
+        self.settings.getboolean.return_value = True
+        self.root.state.return_value = "iconic"
+
+        self.w.onIconify()
+
+        self.root.withdraw.assert_called_once()
+        self.assertTrue(self.w._is_hidden_when_iconified)
 
 
 if __name__ == "__main__":

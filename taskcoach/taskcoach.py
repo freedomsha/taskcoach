@@ -52,6 +52,15 @@ from datetime import datetime
 # Créer un enregistreur de niveau module
 log = logging.getLogger(__name__)
 
+import faulthandler
+
+faulthandler.enable()
+faulthandler.dump_traceback_later(
+    10,
+    repeat=True,
+    file=open("/tmp/taskcoach-stacks.log", "w", buffering=1),
+)
+
 
 class StepFormatter(logging.Formatter):
     """Horodatage wx à la milliseconde avec source pour les diagnostics."""

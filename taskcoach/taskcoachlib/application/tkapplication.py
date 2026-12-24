@@ -85,9 +85,11 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         self._checks = set()
         self._closing = self._closed = self._running = False
         self.initialized = False
+        self._load_settings = None
         self._signal_received = False
         self.root = self.settings = self.mainwindow = None
         self.iocontroller = self.taskFile = self.idle_controller = None
+        self.reminder_controller = None
         self.sessionMonitor = self.taskBarIcon = self._splash = None
         try:
             self.root = RootWindow()
@@ -175,13 +177,23 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
         self.mainwindow = mainwindowtk.MainWindow(
             self.root, self.iocontroller, self.taskFile, settings,
             quit_application=self._finish_quit)
-        self._release(self.mainwindow.reminderController.shutdown)
+        # self._release(self.mainwindow.reminderController.shutdown)
+        self.reminder_controller = getattr(
+            self.mainwindow,
+            "reminderController",
+            None
+        )
+        if self.reminder_controller is not None:
+            self._release(self.reminder_controller.shutdown)
         self.root._taskcoach_application = self
         # self.idle_controller = guitk.idlecontrollertk.IdleController(
         #     mainWindow=self.root, settings=settings, effortList=self.taskFile.efforts())
-        self._release(self.mainwindow._idleController.stop)
+        self.idle_controller = getattr(self.mainwindow, "_idleController", None)
+        # self._release(self.mainwindow._idleController.stop)
+        if self.idle_controller is not None:
+            self._release(self.idle_controller.stop)
         # self._release(self._stop_idle)
-        # log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
+        log.info("Contrôleur d’inactivité installé", extra={"area": "IDLE"})
         self._close_splash()
         if not settings.getboolean("file", "inifileloaded"):
             messagebox.showerror(meta.name, _("Could not load settings.\n%s") %
@@ -361,6 +373,16 @@ class TkinterApplication(ApplicationInterface, metaclass=patterns.Singleton):
 
     def _finish_quit(self, force=False):
         """MainWindow reste propriétaire de la destruction de la racine."""
+        # Possède déjà une pile de nettoyage qui arrête notamment :
+        # le fichier de tâches ;
+        # le contrôleur de rappels ;
+        # le contrôleur d’inactivité ;
+        # l’autosave ;
+        # l’import/export automatique ;
+        # Bonjour, s’il est enregistré ;
+        # le gestionnaire de session.
+        #
+        # Il ne faut donc pas arrêter ces services deux fois depuis MainWindow.onClose().
         if self._closed:
             return True
         if self._closing or not self.initialized:
