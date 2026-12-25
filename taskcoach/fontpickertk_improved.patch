@@ -1,0 +1,7 @@
+--- a/taskcoach/taskcoachlib/widgetstk/fontpickertk.py
++++ b/taskcoach/taskcoachlib/widgetstk/fontpickertk.py
+@@
+-        self.bold_var = tk.BooleanVar(self, value=self.weight_var.get() == "bold")
++        self.bold_var = tk.BooleanVar(
++            self, value=actual.get("weight", "normal") == "bold"
++        )
