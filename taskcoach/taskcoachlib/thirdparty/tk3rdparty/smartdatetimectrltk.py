@@ -1,5 +1,11 @@
-# smartdatetimectrl.py for Tkinter
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tkinter implementation of Task Coach's smart date/time controls.
 
+The public Get*/Set* methods and wx-style constructor keywords are retained where
+practical. Tkinter change notifications use virtual events (<<DateChange>>,
+<<TimeChange>>, <<DateTimeChange>>, <<DateTimeSpanChange>>).
+"""
 # C'est un défi complexe ! Le fichier smartdatetimectrl.py est très détaillé et
 # utilise des fonctionnalités de dessin avancées de wxPython qui n'ont pas
 # d'équivalent direct dans Tkinter. Il faudra donc recréer une grande partie de
@@ -159,45 +165,58 @@
 # Pour un champ de saisie de date ou d'heure, l'approche par validation à la sortie du champ (validate="focusout") est souvent la plus pertinente. Elle offre un meilleur équilibre entre le contrôle de la saisie et une expérience utilisateur fluide.
 #
 # Pour l'implémenter, il vous suffit de modifier la ligne super() de l'initialisation du widget Entry en mettant validate sur "focusout".
-import tkinter as tk
-from tkinter import ttk, Menu
-import datetime
+from __future__ import annotations
+
 import calendar
+import datetime as _dt
 import re
-from io import StringIO
-import math
-import platform
+import tkinter as tk
+from tkinter import ttk
 
 
 # ==============================================================================
 # Helper functions
 # ==============================================================================
+def defaultEncodingName():
+    """Return the preferred system encoding (wx compatibility helper)."""
+    import locale
+    return locale.getpreferredencoding(False) or "utf-8"
+
+
+def decodeSystemString(value):
+    if isinstance(value, str):
+        return value
+    return value.decode(defaultEncodingName(), "replace")
+
+
 def monthcalendarex(year, month, weeks=0):
-    weekDay, monthLength = calendar.monthrange(year, month)
-    startDate = datetime.date(year, month, 1)
-    endDate = datetime.date(year, month, monthLength)
+    """Return calendar weeks as (year, month, day) tuples."""
+    first, count = calendar.monthrange(year, month)
+    start = _dt.date(year, month, 1)
+    end = _dt.date(year, month, count)
     # To start of week
-    startDate -= datetime.timedelta(
-        days=(startDate.weekday() - calendar.firstweekday()) % 7
+    start -= _dt.timedelta(
+        days=(start.weekday() - calendar.firstweekday()) % 7
     )
-    endDate += datetime.timedelta(
-        days=(7 + calendar.firstweekday() - endDate.weekday()) % 7
+    end += _dt.timedelta(
+        days=(7 + calendar.firstweekday() - end.weekday()) % 7
     )
-    startDate -= datetime.timedelta(weeks=weeks)
-    endDate += datetime.timedelta(weeks=weeks)
-    monthCal = list()
-    while startDate < endDate:
-        week = list()
-        for dayNumber in range(7):
-            theDate = startDate + datetime.timedelta(days=dayNumber)
-            week.append((theDate.year, theDate.month, theDate.day))
-        monthCal.append(week)
-        startDate += datetime.timedelta(weeks=1)
-    return monthCal
+    start -= _dt.timedelta(weeks=weeks)
+    end += _dt.timedelta(weeks=weeks)
+    result = []
+    while start < end:
+        result.append([(d.year, d.month, d.day)
+                       for d in (start + _dt.timedelta(days=i) for i in range(7))])
+        start += _dt.timedelta(days=7)
+    return result
 
 
-class NullField(object):
-    def __getattr__(self, name):
+# def drawFocusRect(dc, x, y, w, h):
+#     pass
+
+
+class _NullField:
+    def __getattr__(self, _name):
         return self
 
     def __call__(self, *args, **kwargs):
@@ -207,1013 +226,569 @@ class NullField(object):
         return 0
 
 
-NullField = NullField()
+NullField = _NullField()
 
 
-# class FormatCharacter(object):
-#     valueName = None
-#
-#     def __init__(self, c):
-#         pass
-#
-#     @classmethod
-#     def matches(self, c):
-#         raise NotImplementedError
-#
-#     @classmethod
-#     def keywordArgs(klass, kwargs):
-#         if klass.valueName is not None:
-#             return dict(value=kwargs.pop(klass.valueName))
-#         try:
-#             return dict(value=kwargs["values"].pop(0))
-#         except KeyError:
-#             raise KeyError("No values defined for unnamed field %s" % klass)
-#
-#     def append(self, c):
-#         # raise NotImplementedError
-#         self.value += c
-#
-#     def createField(self, *args, **kwargs):
-#         raise NotImplementedError
+class FieldValueChangeEvent:
+    """Small wx-like event payload, suitable for Tkinter virtual events."""
+    def __init__(self, owner, newValue, *args, **kwargs):
+        self._owner, self._value, self._vetoed = owner, newValue, False
+    def GetEventObject(self):
+        return self._owner
+    def GetValue(self):
+        return self._value
+    def Veto(self):
+        self._vetoed = True
+    def IsVetoed(self):
+        return self._vetoed
+    def Clone(self):
+        clone = type(self)(self._owner, self._value)
+        if self._vetoed:
+            clone.Veto()
+        return clone
 
 
-# class SingleFormatCharacter(FormatCharacter):
-#     character = None
-#
-#     @classmethod
-#     def matches(self, c):
-#         return c == self.character
-#
-#     def append(self, c):
-#         pass
-#
-#
-# class AnyFormatCharacter(FormatCharacter):
-#     def __init__(self, c):
-#         self.__value = c
-#
-#     @classmethod
-#     def matches(self, c):
-#         return True
-#
-#     def append(self, c):
-#         self.__value += c
-#
-#     @classmethod
-#     def keywordArgs(klass, kwargs):
-#         return dict()
-#
-#     # def createField(self, *args, **kwargs):
-#     def createField(self, master, *args, **kwargs):
-#         # return self.__value
-#         return ttk.Label(master, text=self.__value)
+class DateChangeEvent(FieldValueChangeEvent): pass
+class TimeChangeEvent(FieldValueChangeEvent): pass
+class TimeNextDayEvent(FieldValueChangeEvent): pass
+class TimePrevDayEvent(FieldValueChangeEvent): pass
+class TimeChoicesChangedEvent(FieldValueChangeEvent): pass
+class DateTimeChangeEvent(FieldValueChangeEvent): pass
+class DateTimeSpanChangeEvent(FieldValueChangeEvent): pass
 
 
-# # ==============================================================================
-# # Field classes
-# # ==============================================================================
-# # class Field(object):
-# class Field(ttk.Entry):
-#     """
-#     Base class representing a data entry field.
-#     """
-#     def __init__(self, master, observer, value, choices=None, **kwargs):
-#         self.master = master
-#         self.observer = observer
-#         # self.__observer = kwargs.pop("observer")
-#         self._value = value
-#         # self.__value = kwargs.pop("value")
-#         self._choices = choices
-#         # self.__choices = kwargs.pop("choices", None)  # 2-tuples [(label, value)]
-#         self.entry_var = tk.StringVar(value=str(value))
-#         # self.entry = ttk.Entry(self.master, width=5, textvariable=self.entry_var, **kwargs)
-#         super().__init__(self.master, width=5, textvariable=self.entry_var, **kwargs)
-#
-#         # self.entry.bind("<FocusIn>", self.on_focus_in)
-#         self.bind("<FocusIn>", self.on_focus_in)
-#         # self.entry.bind("<FocusOut>", self.on_focus_out)
-#         self.bind("<FocusOut>", self.on_focus_out)
-#         # self.entry.bind("<Key>", self.on_key)
-#         self.bind("<Key>", self.on_key)
-#         # self.entry.bind("<Button-1>", self.on_click)
-#         self.bind("<Button-1>", self.on_click)
-#
-#         self.is_focused = False
-#
-#     def on_focus_in(self, event):
-#         self.is_focused = True
-#         # self.entry.select_range(0, 'end')
-#         self.select_range(0, 'end')
-#         # self.entry.icursor('end')
-#         self.icursor('end')
-#
-#     def on_focus_out(self, event):
-#         self.is_focused = False
-#
-#     def on_key(self, event):
-#         # A simple validation and navigation logic
-#         if event.keysym == 'Right':
-#             self.observer.focus_next_field(self)
-#         elif event.keysym == 'Left':
-#             self.observer.focus_prev_field(self)
-#         elif event.keysym == 'Up':
-#             self.observer.increment_field(self)
-#         elif event.keysym == 'Down':
-#             self.observer.decrement_field(self)
-#
-#     def on_click(self, event):
-#         self.observer.popup_choices(self)
-#
-#     def GetValue(self):
-#         # return self.entry_var.get()
-#         return self._value
-#
-#     def SetValue(self, value, notify=False):
-#         if notify:
-#             value = self.observer.validate_change(self, value)
-#             if value is None:
-#                 return
-#
-#         self._value = value
-#         self.entry_var.set(str(value))
-#         self.observer.refresh()
-#
-#     def GetChoices(self):
-#         return self._choices
-#
-#     def GetExtent(self):
-#         # This is a simplified version, as Tkinter doesn't have a direct equivalent to GetTextExtent
-#         # return self.entry.winfo_reqwidth(), self.entry.winfo_reqheight()
-#         return self.winfo_reqwidth(), self.winfo_reqheight()
-#
-#     def ResetState(self):
-#         pass
-#
-#     def HandleKey(self, event):
-#         return False
-#
-#     def OnClick(self):
-#         pass
-#
-#     # def grid(self, *args, **kwargs):
-#     #     # self.entry.grid(*args, **kwargs)
-#     #     self.grid(*args, **kwargs)
-#     #
-#     # def pack(self, *args, **kwargs):
-#     #     # self.entry.pack(*args, **kwargs)
-#     #     self.pack(*args, **kwargs)
-#
-#
-# class NumericField(Field):
-#     class NumericFormatCharacter(FormatCharacter):
-#         def __init__(self, c):
-#             self.__width = 1
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == "#"
-#
-#         def append(self, c):
-#             self.__width += 1
-#
-#         def createField(self, *args, **kwargs):
-#             kwargs["width"] = self.__width
-#             return NumericField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         self.__width = kwargs.pop("width", 0)
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=self.__width)
-#         self.config(width=self.__width)
-#         # self.entry.bind("<Key>", self.handle_key)
-#         self.bind("<Key>", self.handle_key)
-#
-#     def GetValue(self):
-#         try:
-#             return int(self.entry_var.get())
-#         except ValueError:
-#             return 0
-#
-#     def handle_key(self, event):
-#         key = event.keysym
-#         # if key.isdigit() or key == 'BackSpace' or key == 'Delete':
-#         if key.isdigit() or key in ['BackSpace', 'Delete', 'Left', 'Right', 'Up', 'Down', 'Tab', 'Return']:
-#             return False  # Let default Tkinter behavior handle it
-#         else:
-#             return 'break'  # Stop key event from propagating
-#
-#     def OnClick(self):
-#         pass
-#
-#     def SetValue(self, value, notify=False):
-#         super().SetValue(int(value), notify)
-#
-#
-# class EnumerationField(Field):
-#     def __init__(self, *args, **kwargs):
-#         self.__enablePopup = kwargs.pop("enablePopup", True)
-#         super().__init__(*args, **kwargs)
-#
-#     def GetCurrentChoice(self):
-#         for idx, (label, value) in enumerate(self._choices):
-#             if value == self._value:
-#                 return value
-#         return self._choices[0][1]
-#
-#     def on_click(self, event):
-#         if self.__enablePopup:
-#             super().on_click(event)
-#
-#     def GetExtent(self):
-#         max_width = 0
-#         for label, value in self._choices:
-#             max_width = max(max_width, len(label))
-#         return max_width * 8, 16  # rough estimate
-#
-#
-# class AMPMField(EnumerationField):
-#     class AMPMFormatCharacter(SingleFormatCharacter):
-#         character = "p"
-#         valueName = "ampm"
-#
-#         def createField(self, *args, **kwargs):
-#             kwargs["choices"] = [("AM", 0), ("PM", 1)]
-#             return AMPMField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.bind("<KeyRelease>", self.handle_key)
-#         self.bind("<KeyRelease>", self.handle_key)
-#
-#     def handle_key(self, event):
-#         key = event.keysym
-#         if key.lower() == 'a':
-#             self.SetValue(0, notify=True)
-#             return 'break'
-#         elif key.lower() == 'p':
-#             self.SetValue(1, notify=True)
-#             return 'break'
-#         return None
-#
-#     def OnClick(self):
-#         pass
-#
-#
-# # class DayField(Field):
-# #     def __init__(self, master, observer, value):
-# #         super().__init__(master, observer, value)
-# #         self.entry.config(width=2)
-#
-#
-# class DayField(NumericField):
-#     # class DateFormatCharacter(SingleFormatCharacter):
-#     class DayFormatCharacter(FormatCharacter):
-#         # character = "D"
-#         # valueName = "day"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 'D'
-#
-#         def createField(self, *args, **kwargs):
-#             return DayField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=2)
-#         self.config(width=2)
-#
-#
-# # class YearField(Field):
-# #     def __init__(self, master, observer, value):
-# #         super().__init__(master, observer, value)
-# #         self.entry.config(width=4)
-#
-#
-# class YearField(NumericField):
-#     # class YearFormatCharacter(SingleFormatCharacter):
-#     class YearFormatCharacter(FormatCharacter):
-#         # character = "Y"
-#         # valueName = "year"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 'Y'
-#
-#         def createField(self, *args, **kwargs):
-#             return YearField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=4)
-#         self.config(width=4)
-#
-#     def SetValue(self, value, notify=False):
-#         formatted_value = "%Y" % value  # Exemple
-#         super().SetValue(formatted_value, notify)
-#
-# # class MonthField(Field):
-# #     def __init__(self, master, observer, value, choices):
-# #         super().__init__(master, observer, value, choices)
-# #         self.entry.config(width=2)
-# #         self.entry.bind("<Button-1>", self.on_click)
-# #
-# #     def on_click(self, event):
-# #         self.observer.popup_choices(self)
-#
-#
-# class MonthField(NumericField):
-#     class MonthFormatCharacter(SingleFormatCharacter):
-#         # character = "M"
-#         # valueName = "month"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 'M'
-#
-#         def createField(self, *args, **kwargs):
-#             return MonthField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=2)
-#         self.config(width=2)
-#
-#
-# # class HourField(Field):
-# #     def __init__(self, master, observer, value, choices):
-# #         super().__init__(master, observer, value, choices)
-# #         self.entry.config(width=2)
-# #         self.entry.bind("<Button-1>", self.on_click)
-# #
-# #     def on_click(self, event):
-# #         self.observer.popup_choices(self)
-#
-#
-# class HourField(NumericField):
-#     # class HourFormatCharacter(SingleFormatCharacter):
-#     class HourFormatCharacter(FormatCharacter):
-#         # character = "h"
-#         # valueName = "hour"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 'h'
-#
-#         def createField(self, *args, **kwargs):
-#             return HourField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=2)
-#         self.config(width=2)
-#
-#
-# # class MinuteField(Field):
-# #     def __init__(self, master, observer, value, choices):
-# #         super().__init__(master, observer, value, choices)
-# #         self.entry.config(width=2)
-# #         self.entry.bind("<Button-1>", self.on_click)
-# #
-# #     def on_click(self, event):
-# #         self.observer.popup_choices(self)
-#
-#
-# class MinuteField(NumericField):
-#     # class MinuteFormatCharacter(SingleFormatCharacter):
-#     class MinuteFormatCharacter(FormatCharacter):
-#         # character = "m"
-#         # valueName = "minute"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 'm'
-#
-#         def createField(self, *args, **kwargs):
-#             return MinuteField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=2)
-#         self.config(width=2)
-#
-#
-# # class SecondField(Field):
-# #     def __init__(self, master, observer, value, choices):
-# #         super().__init__(master, observer, value, choices)
-# #         self.entry.config(width=2)
-# #         self.entry.bind("<Button-1>", self.on_click)
-# #
-# #     def on_click(self, event):
-# #         self.observer.popup_choices(self)
-#
-#
-# class SecondField(NumericField):
-#     # class SecondFormatCharacter(SingleFormatCharacter):
-#     class SecondFormatCharacter(FormatCharacter):
-#         # character = "s"
-#         # valueName = "second"
-#         def __init__(self, c):
-#             self.value = c
-#
-#         @classmethod
-#         def matches(self, c):
-#             return c == 's'
-#
-#         def createField(self, *args, **kwargs):
-#             return SecondField(*args, **kwargs)
-#
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # self.entry.config(width=2)
-#         self.config(width=2)
+class EntryChoiceSelectedEvent(FieldValueChangeEvent):
+    def __init__(self, owner, value, field=None, **kwargs):
+        super().__init__(owner, value, **kwargs)
+        self._field = field
+
+    def GetField(self):
+        return self._field
 
 
-# ==============================================================================
-# Entry and SmartDateTimeCtrl
-# ==============================================================================
-# class Entry(ttk.Frame):
+# wx event names retained as virtual-event strings for callers migrating gradually.
+EVT_ENTRY_CHOICE_SELECTED = "<<EntryChoiceSelected>>"
+EVT_DATE_CHANGE = "<<DateChange>>"
+EVT_TIME_CHANGE = "<<TimeChange>>"
+EVT_TIME_NEXT_DAY = "<<TimeNextDay>>"
+EVT_TIME_PREV_DAY = "<<TimePrevDay>>"
+EVT_TIME_CHOICES_CHANGE = "<<TimeChoicesChanged>>"
+EVT_DATETIME_CHANGE = "<<DateTimeChange>>"
+EVT_DATETIMESPAN_CHANGE = "<<DateTimeSpanChange>>"
+EVT_POPUP_DISMISS = "<<PopupDismiss>>"
+
+
+def Convert24To12(hour):
+    hour = int(hour)
+    return (hour % 12 or 12, 0 if hour < 12 else 1)
+
+
+def Convert12To24(hour, ampm):
+    """
+    Convertit une heure au format 12 heures en heure au format 24 heures.
+    Args:
+        hour: L'heure au format 12 heures.
+        ampm: Le suffixe AM ou PM.
+
+    Returns:
+        L'heure au format 24 heures.
+    """
+    hour = int(hour) % 12
+    return hour + (12 if int(ampm) else 0)
+
+
+def MaxDayOfMonth(year, month):
+    """
+    Retourne le nombre de jours dans un mois donné.
+    Args:
+        year: L'année.
+        month: Le mois.
+
+    Returns:
+        Le nombre de jours dans le mois spécifié.
+    """
+    return calendar.monthrange(int(year), int(month))[1]
+
+
 class Entry(ttk.Entry):
-    # MARGIN = 3
-    # formats = [AnyFormatCharacter,
-    #            DayField.DayFormatCharacter,
-    #            MonthField.MonthFormatCharacter,
-    #            YearField.YearFormatCharacter,
-    #            HourField.HourFormatCharacter,
-    #            MinuteField.MinuteFormatCharacter,
-    #            SecondField.SecondFormatCharacter,
-    #            AMPMField.AMPMFormatCharacter]
-    # _rx_paste = re.compile(r"(?i)\d+|am|pm")
+    """Single-field Tk Entry with wx-compatible GetValue/SetValue names.
 
-    def __init__(self, master, format_string, **kwargs):
-        # super().__init__(master)
-
-        self.master = master
-        # self.fields = []
-        # self._widgets = []
-        # self._namedFields = {}
-        # self.current_field_index = 0
-        # self.current_focus_idx = -1
-        # self.format_spec = format_string
-        self.format_str = format_string
-        # self.format_regex = self._format_to_regex(format_string)
-        # self.popup_menu = None
-        # self.popup_field = None
-        # self.value_var = tk.StringVar()
+    `format` accepts a strptime/strftime format. Empty input maps to None.
+    Validation deliberately happens on focus loss, allowing partial typing.
+    """
+    def __init__(self, master=None, format_string=None, **kwargs):
+        fmt = kwargs.pop("format", format_string)
+        if callable(fmt):
+            sample = fmt(_dt.datetime.now())
+            # Callable formatters are display-only; use their result as literal format.
+            fmt = sample
+        self.format_str = fmt or "%Y-%m-%d"
         self.value_var = tk.StringVar(master=master)
+        self._callback = kwargs.pop("callback", None)
+        self._last_valid = ""
+        validate = kwargs.pop("validate", "focusout")
+        vcmd = (master.register(self.validate_input), "%P") if master else None
+        super().__init__(master, textvariable=self.value_var,
+                         validate=validate,
+                         validatecommand=vcmd if vcmd else "",
+                         **kwargs)
+        self.bind("<FocusOut>", self._on_focus_out, add="+")
+        self.bind("<Return>", self._on_return, add="+")
 
-        # We need a validation command for real-time validation
-        vcmd = (master.register(self.validate_input), '%P')
-
-        # super().__init__(self.master, textvariable=self.value_var, validate="key", validatecommand=vcmd, **kwargs)
-        super().__init__(self.master, textvariable=self.value_var, validate="focusout", validatecommand=vcmd, **kwargs)
-
-        # # self.construct_fields(format, kwargs)
-        # self._parse_format(format_string, kwargs)
-        # self._setup_widgets()
-        # self.bind_events()
-
-    # La méthode validate_input est au cœur du mécanisme de validation en temps réel de votre widget Entry. Son rôle est de s'assurer que chaque caractère que l'utilisateur saisit est valide avant qu'il ne soit affiché.
-    #
-    # Explication de la méthode validate_input
-    #
-    # Cette méthode est une fonction de rappel (callback) que Tkinter exécute automatiquement à chaque fois que le contenu du widget Entry change. Elle est associée au widget via les options validate et validatecommand.
-    #
-    #     Le paramètre %P : Dans votre code, la commande de validation est définie par vcmd = (master.register(self.validate_input), '%P'). Le %P est un spécificateur de Tkinter qui transmet la nouvelle valeur que l'entrée aura si le caractère saisi est accepté.
-    #
-    #     La logique de validation : La méthode validate_input prend cette nouvelle chaîne de caractères (new_value) et applique une logique de vérification.
-    #
-    #         Votre code vérifie d'abord si la longueur de la nouvelle chaîne (new_value) ne dépasse pas la longueur du format attendu (self.format_string). Si c'est le cas, la saisie est refusée.
-    #
-    #         Si la chaîne est vide (l'utilisateur a tout effacé), la validation est acceptée.
-    #
-    #         Pour les autres cas, la méthode renvoie simplement True, ce qui est une implémentation simplifiée. Elle suppose que la saisie est valide tant qu'elle ne dépasse pas la longueur du format.
-    #
-    #     La valeur de retour : La méthode doit retourner une valeur booléenne :
-    #
-    #         True : Tkinter accepte la saisie et met à jour le contenu du widget.
-    #
-    #         False : Tkinter rejette la saisie, le caractère tapé n'est pas affiché, et le contenu du widget reste inchangé.
-    #
-    # Amélioration de la validation
-    #
-    # L'implémentation actuelle est un bon point de départ, mais elle ne valide pas le contenu de manière très stricte. Par exemple, un utilisateur pourrait taper "ABC" dans un champ de date, et tant que la longueur correspond, ce serait accepté.
-    #
-    # # Pour une validation plus robuste, vous pouvez améliorer la méthode validate_input en utilisant des expressions régulières (regex). Une regex permet de vérifier si la chaîne de caractères correspond à un motif spécifique, comme \d{4} pour une année à quatre chiffres ou \d{2} pour un jour à deux chiffres.
-    # def _format_to_regex(self, format_string):
-    #     # Converts a format string like "%Y-%m-%d" into a regex like "\d{4}-\d{2}-\d{2}"
-    #     # This is a complex task and requires careful mapping of strftime codes.
-    #     # For this example, let's assume a simple mapping.
-    #     regex_pattern = format_string
-    #     regex_pattern = regex_pattern.replace("YYYY", r"\d{4}")
-    #     regex_pattern = regex_pattern.replace("MM", r"\d{2}")
-    #     regex_pattern = regex_pattern.replace("DD", r"\d{2}")
-    #     regex_pattern = regex_pattern.replace("hh", r"\d{2}")
-    #     regex_pattern = regex_pattern.replace("mm", r"\d{2}")
-    #     regex_pattern = regex_pattern.replace("ss", r"\d{2}")
-    #     # Add more mappings as needed
-    #     return "^" + regex_pattern + "$"
     def _parse_input(self, text):
-        """Lit le format actuel ; seul un champ vide signifie aucune valeur."""
         text = text.strip()
-        return datetime.datetime.strptime(text, self.format_str) if text else None
+        return _dt.datetime.strptime(text, self.format_str) if text else None
 
-    def validate_input(self, new_value):
-        """Valide la date complète lorsque le contrôle perd le focus."""
-        # # try:
-        # #     # First, check if the format matches
-        # #     # We will use a simplified check here. A more advanced version might
-        # #     # use a regular expression for a more precise format.
-        # #     if len(new_value) > len(self.format_str):
-        # #         return False
-        # #
-        # #     # If the user is deleting characters, the validation should pass
-        # #     if new_value == "":
-        # #         return True
-        # #
-        # #     # Attempt to parse the date/time. If it fails, it's not valid yet.
-        # #     # We'll use a simplified check that allows partial input.
-        # #     # This part is a simplification. A full implementation would need
-        # #     # to check the input against a regex derived from the format_string.
-        # #     # For now, we'll allow any input that is a valid prefix.
-        # #     return True
-        # #
-        # # except ValueError:
-        # #     return False
-        # if new_value == "":
-        #     return True
-        # # Check if the new value is a valid prefix of the full format
-        # # This is a basic example; a more complex one would be needed for a full solution
-        # if new_value and self.format_regex.startswith(new_value):
-        #     return True
-        # return False
+    def validate_input(self, proposed):
+        """
+        Valide l'entrée proposée.
+        (la date complète lorsque le contrôle perd le focus.)
+
+        Args:
+            proposed:
+
+        Returns:
+
+        """
+        if proposed == "":
+            return True
+        # Focus-out validation must allow intermediate edits.
+        if self.cget("validate") == "focusout":
+            return True
         try:
-            self._parse_input(new_value)
+            self._parse_input(proposed)
+            return True
         except ValueError:
             return False
-        return True
 
-    # def construct_fields(self, format_spec, kwargs):
-    #     self._fields = []
-    #     self._widgets = []
-    #     self._namedFields = {}
-    #
-    #     # Simple parsing of format string, will be more complex later
-    #     tokens = re.findall(r'(\w+|\W+)', format_spec)
-    #
-    #     for token in tokens:
-    #         field_obj = None
-    #         if token == 'YYYY':
-    #             field_obj = YearField(self, self, kwargs.get('year', datetime.datetime.now().year))
-    #         elif token == 'MM':
-    #             months = [(calendar.month_name[i], i) for i in range(1, 13)]
-    #             field_obj = MonthField(self, self, kwargs.get('month', datetime.datetime.now().month), choices=months)
-    #         elif token == 'DD':
-    #             field_obj = DayField(self, self, kwargs.get('day', datetime.datetime.now().day))
-    #         elif token == 'hh':
-    #             hours = [ (f"{h:02d}", h) for h in range(24)]
-    #             field_obj = HourField(self, self, kwargs.get('hour', datetime.datetime.now().hour), choices=hours)
-    #         elif token == 'mm':
-    #             minutes = [ (f"{m:02d}", m) for m in range(60)]
-    #             field_obj = MinuteField(self, self, kwargs.get('minute', datetime.datetime.now().minute), choices=minutes)
-    #         elif token == 'ss':
-    #             seconds = [ (f"{s:02d}", s) for s in range(60)]
-    #             field_obj = SecondField(self, self, kwargs.get('second', datetime.datetime.now().second), choices=seconds)
-    #         else:  # separators
-    #             label = ttk.Label(self, text=token)
-    #             self._widgets.append(label)
-    #             label.pack(side=tk.LEFT)
-    #             continue
-    #
-    #         if field_obj:
-    #             self._fields.append(field_obj)
-    #             self._widgets.append(field_obj.entry)
-    #             field_obj.entry.pack(side=tk.LEFT)
-    #
-    #     if self._fields:
-    #         self._fields[self.current_field_index].entry.focus_set()
+    def _on_focus_out(self, _event=None):
+        text = self.get().strip()
+        try:
+            self._parse_input(text)
+        except ValueError:
+            self.bell()
+            self.value_var.set(self._last_valid)
+            return
+        self._last_valid = text
+        self._notify()
 
-    # def _parse_format(self, fmt, kwargs):
-    #     state = None
-    #     for c in fmt:
-    #         klass = next((k for k in self.formats if k.matches(c)), None)
-    #         if state is not None and state.__class__ is klass:
-    #             state.append(c)
-    #         else:
-    #             if state is not None:
-    #                 field = state.createField(self, self, **state.keywordArgs(kwargs))
-    #                 # self.add_field(state.valueName, field)
-    #                 if isinstance(field, (tk.Label, ttk.Label)):
-    #                     # self.widgets.append((field, {}))
-    #                     field.pack(side=tk.LEFT, padx=1)
-    #                 else:
-    #                     self.add_field(state.valueName, field)
-    #             state = klass(c)
-    #     if state is not None:
-    #         field = state.createField(self, self, **state.keywordArgs(kwargs))
-    #         # self.add_field(state.valueName, field)
-    #         if isinstance(field, (tk.Label, ttk.Label)):
-    #             # self.widgets.append((field, {}))
-    #             field.pack(side=tk.LEFT, padx=1)
-    #         else:
-    #             self.add_field(state.valueName, field)
+    def _on_return(self, _event=None):
+        self._on_focus_out()
+        return "break"
 
-    # def _setup_widgets(self):
-    #     for widget_or_str, widget_kw in self._widgets:
-    #         # if isinstance(widget_or_str, str):
-    #         #     label = ttk.Label(self, text=widget_or_str)
-    #         #     label.pack(side=tk.LEFT, padx=1)
-    #         # else:
-    #         #     widget_or_str.pack(side=tk.LEFT, padx=1)
-    #         if isinstance(widget_or_str, (tk.Label, ttk.Label)):
-    #             widget_or_str.pack(side=tk.LEFT, padx=1)
-    #         else:
-    #             widget_or_str.pack(side=tk.LEFT, padx=1)
-
-    # def bind_events(self):
-    #     self.bind_all('<Right>', lambda e: self.focus_next_field())
-    #     self.bind_all('<Left>', lambda e: self.focus_prev_field())
-    #     self.bind_all('<Up>', lambda e: self.increment_field())
-    #     self.bind_all('<Down>', lambda e: self.decrement_field())
-    #
-    # def add_field(self, name, field):
-    #     if name is not None:
-    #         self._namedFields[name] = field
-    #     self.fields.append(field)
-    #     # self._widgets.append((field, {}))
-    #     field.pack(side=tk.LEFT, padx=1)
-    #
-    # def focus_next_field(self, current_field):
-    #     # try:
-    #     #     current_index = self._fields.index(current_field)
-    #     #     next_index = (current_index + 1) % len(self._fields)
-    #     #     self._fields[next_index].entry.focus_set()
-    #     #     self.current_field_index = next_index
-    #     # except ValueError:
-    #     #     pass
-    #     if current_field:
-    #         try:
-    #             self.current_focus_idx = self.fields.index(current_field)
-    #         except ValueError:
-    #             self.current_focus_idx = -1
-    #
-    #     if self.current_focus_idx < len(self.fields) - 1:
-    #         self.current_focus_idx += 1
-    #         self.fields[self.current_focus_idx].entry.focus_set()
-    #
-    # def focus_prev_field(self, current_field):
-    #     # try:
-    #     #     current_index = self._fields.index(current_field)
-    #     #     prev_index = (current_index - 1 + len(self._fields)) % len(self._fields)
-    #     #     self._fields[prev_index].entry.focus_set()
-    #     #     self.current_field_index = prev_index
-    #     # except ValueError:
-    #     #     pass
-    #     if current_field:
-    #         try:
-    #             self.current_focus_idx = self.fields.index(current_field)
-    #         except ValueError:
-    #             self.current_focus_idx = -1
-    #
-    #     if self.current_focus_idx > 0:
-    #         self.current_focus_idx -= 1
-    #         self.fields[self.current_focus_idx].entry.focus_set()
-    #
-    # def refresh(self):
-    #     # A Tkinter-specific refresh might involve updating StringVar values
-    #     # or redrawing widgets. For ttk.Entry, this is handled by StringVar.
-    #     pass
-    #
-    # def validate_change(self, field, value):
-    #     # Placeholder for more complex validation logic
-    #     return value
-    #
-    # def increment_field(self, event=None):
-    #     if self.current_focus_idx != -1:
-    #         field = self.fields[self.current_focus_idx]
-    #         try:
-    #             current_val = int(field.GetValue())
-    #             field.SetValue(current_val + 1, notify=True)
-    #         except (ValueError, TypeError):
-    #             pass
-    #
-    # def decrement_field(self, event=None):
-    #     if self.current_focus_idx != -1:
-    #         field = self.fields[self.current_focus_idx]
-    #         try:
-    #             current_val = int(field.GetValue())
-    #             field.SetValue(current_val - 1, notify=True)
-    #         except (ValueError, TypeError):
-    #             pass
-    #
-    # def popup_choices(self, field):
-    #     # if not field.GetChoices():
-    #     #     return
-    #     #
-    #     # x = field.entry.winfo_rootx()
-    #     # y = field.entry.winfo_rooty() + field.entry.winfo_height()
-    #     #
-    #     # popup = tk.Menu(self.master, tearoff=0)
-    #     # for label, value in field.GetChoices():
-    #     #     popup.add_command(label=label, command=lambda v=value: self.set_field_value(field, v))
-    #     #
-    #     # popup.post(x, y)
-    #     choices = field.GetChoices()
-    #     if choices:
-    #         self.popup_menu = Menu(self, tearoff=0)
-    #         self.popup_field = field
-    #         for label, value in choices:
-    #             self.popup_menu.add_command(
-    #                 label=label,
-    #                 command=lambda v=value: self.select_choice(v)
-    #             )
-    #         x, y = field.entry.winfo_rootx(), field.entry.winfo_rooty()
-    #         self.popup_menu.post(x, y + field.entry.winfo_height())
-    #
-    # def select_choice(self, value):
-    #     if self.popup_field:
-    #         self.popup_field.SetValue(value, notify=True)
-    #         self.popup_field = None
-    #         self.popup_menu.destroy()
-    #
-    # def set_field_value(self, field, value):
-    #     field.SetValue(value)
+    def _notify(self):
+        if self._callback:
+            self._callback(self.GetValue())
+        self.event_generate("<<EntryChanged>>", when="tail")
 
     def read_value(self):
         """Retourne la saisie actuelle et lève ValueError si elle est invalide."""
-        return self._parse_input(self.value_var.get())
+        return self._parse_input(self.get())
 
-    def SetValue(self, dt):
-        if dt:
-            formatted_value = dt.strftime(self.format_str)
-            self.value_var.set(formatted_value)
+    def SetValue(self, value, notify=False):
+        if value is None:
+            text = ""
+        elif isinstance(value, str):
+            text = value
+        elif hasattr(value, "strftime"):
+            text = value.strftime(self.format_str)
         else:
-            self.value_var.set("")
-
-    # def get_value(self):
-    #     value_list = [f.GetValue() for f in self.fields if isinstance(f, Field)]
-    #     return tuple(value_list)
+            raise TypeError("SetValue expects a date/time, string or None")
+        # Validate before changing the displayed value.
+        if text:
+            self._parse_input(text)
+        old = self.get()
+        self.value_var.set(text)
+        self._last_valid = text
+        if notify and old != text:
+            self._notify()
 
     def GetValue(self):
         """Compatibilité : renvoie aussi None sur une saisie invalide."""
         try:
-            # # # We assume a fixed order for now
-            # # day = int(self._fields[0].GetValue())
-            # # month = int(self._fields[1].GetValue())
-            # # year = int(self._fields[2].GetValue())
-            # # hour = int(self._fields[3].GetValue()) if len(self._fields) > 3 else 0
-            # # minute = int(self._fields[4].GetValue()) if len(self._fields) > 4 else 0
-            # # second = int(self._fields[5].GetValue()) if len(self._fields) > 5 else 0
-            # #
-            # # return datetime.datetime(year, month, day, hour, minute, second)
-            # return datetime.datetime.strptime(self.value_var.get(), self.format_str)
             return self.read_value()
-        # except (ValueError, IndexError):
-        except ValueError:
+        # except (ValueError, TypeError):
+        except (ValueError, TypeError, IndexError):
             return None
+
+    def Format(self):
+        return self.get()
+
+    def Cleanup(self):
+        pass
+
+
+class DateEntry(Entry):
+    """Date entry; constructor accepts wx-style year/month/day/format."""
+    def __init__(self, master=None, **kwargs):
+        formatter = kwargs.pop("format", "%x")
+        year = kwargs.pop("year", _dt.date.today().year)
+        month = kwargs.pop("month", _dt.date.today().month)
+        day = kwargs.pop("day", _dt.date.today().day)
+        if callable(formatter):
+            formatter = formatter(_dt.date(year, month, day))
+        self._date_format = formatter
+        super().__init__(master, format_string=formatter, **kwargs)
+        self.SetDate(_dt.date(year, month, day))
+
+    def GetDate(self):
+        """Retourne la date actuellement saisie."""
+        value = self.GetValue()
+        return value.date() if isinstance(value, _dt.datetime) else value
+
+    def SetDate(self, value, notify=False):
+        """Définit la date saisie et notifie l'observateur."""
+        if isinstance(value, _dt.datetime):
+            value = value.date()
+        if value is not None and not isinstance(value, _dt.date):
+            raise TypeError("SetDate expects datetime.date or None")
+        Entry.SetValue(self, value, notify=notify)
+        if notify:
+            self.event_generate(EVT_DATE_CHANGE, when="tail")
+
+    def GetValue(self):
+        value = super().GetValue()
+        return value.date() if value is not None else None
+
+
+class TimeEntry(Entry):
+    """Time entry; retains the useful wx TimeEntry constructor options."""
+    def __init__(self, master=None, **kwargs):
+        formatter = kwargs.pop("format", "%H:%M:%S")
+        hour = kwargs.pop("hour", 0)
+        minute = kwargs.pop("minute", 0)
+        second = kwargs.pop("second", 0)
+        self.minuteDelta = kwargs.pop("minuteDelta", 10)
+        self.secondDelta = kwargs.pop("secondDelta", 10)
+        self.startHour = kwargs.pop("startHour", 0)
+        self.endHour = kwargs.pop("endHour", 24)
+        self.units = kwargs.pop("units", None)
+        self._relative_start = None
+        self._choices_enabled = False
+        if callable(formatter):
+            formatter = formatter(_dt.time(hour, minute, second))
+        self._time_format = formatter
+        super().__init__(master, format_string=formatter, **kwargs)
+        self.SetTime(_dt.time(hour, minute, second))
+
+    def GetTime(self):
+        value = super().GetValue()
+        return value.time() if value is not None else None
+
+    def GetValue(self):
+        return self.GetTime()
+
+    def SetTime(self, value, notify=False):
+        if isinstance(value, _dt.datetime):
+            value = value.time()
+        if value is not None and not isinstance(value, _dt.time):
+            raise TypeError("SetTime expects datetime.time or None")
+        Entry.SetValue(self, value, notify=notify)
+        if notify:
+            self.event_generate(EVT_TIME_CHANGE, when="tail")
+
+    def SetDateTime(self, value, notify=False):
+        self.SetTime(value, notify)
+
+    def EnableChoices(self, enabled=True):
+        self._choices_enabled = bool(enabled)
+
+    def SetRelativeChoicesStart(self, start=None):
+        self._relative_start = start
+
+    def GetRelativeChoicesStart(self):
+        return self._relative_start
+
+    def LoadChoices(self, choices):
+        self._choices = list(choices or [])
+
+    def PopupRelativeChoices(self):
+        menu = tk.Menu(self, tearoff=False)
+        for label, value in getattr(self, "_choices", []):
+            menu.add_command(label=label, command=lambda v=value: self.SetTime(v, True))
+        if menu.index("end") is not None:
+            menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height())
+        menu.destroy()
+
+    def Format(self):
+        return self.get()
 
 
 class SmartDateTimeCtrl(ttk.Frame):
-    def __init__(self, master, date_format="%Y-%m-%d", time_format="%H:%M:%S", show_date=True, show_time=True, **kwargs):
-        super().__init__(master)
-        self.master = master
-        self.date_format = date_format
-        self.time_format = time_format
-        self.show_date = show_date
-        self.show_time = show_time
+    """Composite date/time control with wx-compatible public methods."""
+    def __init__(self, master=None, **kwargs):
+        value = kwargs.pop("value", None)
+        label = kwargs.pop("label", "")
+        self.enableNone = kwargs.pop(
+            "enableNone", kwargs.pop("enable_none", False)
+        )
+        self.dateFormat = kwargs.pop(
+            "dateFormat", kwargs.pop("date_format", "%x")
+        )
+        self.timeFormat = kwargs.pop(
+            "timeFormat", kwargs.pop("time_format", "%H:%M:%S")
+        )
+        self.showRelative = kwargs.pop("showRelative", False)
+        self.startHour = kwargs.pop("startHour", 0)
+        self.endHour = kwargs.pop("endHour", 24)
+        self.minuteDelta = kwargs.pop("minuteDelta", 10)
+        self.secondDelta = kwargs.pop("secondDelta", 10)
+        self.units = kwargs.pop("units", None)
         self.callback = kwargs.pop("callback", None)
-        self.value = None
+        self.show_date = kwargs.pop("show_date", True)
+        self.show_time = kwargs.pop("show_time", True)
+        super().__init__(master, **kwargs)
+        self._value = value
+        self._label_width = 0
+        self._relative_enabled = False
+        self._updating = False
+        self._label = ttk.Label(self, text=label) if label else None
+        if self._label:
+            self._label.grid(row=0, column=0, padx=3, sticky="w")
+        col = 1 if self._label else 0
+        self.dateCtrl = DateEntry(
+            self, format=self.dateFormat
+        ) if self.show_date else None
+        self.timeCtrl = TimeEntry(
+            self,
+            format=self.timeFormat,
+            startHour=self.startHour,
+            endHour=self.endHour,
+            minuteDelta=self.minuteDelta,
+            secondDelta=self.secondDelta,
+            units=self.units,
+        ) if self.show_time else None
+        self.__dateCtrl, self.__timeCtrl = self.dateCtrl, self.timeCtrl
+        if self.dateCtrl:
+            self.dateCtrl.grid(row=0, column=col, padx=3, sticky="w")
+            col += 1
+        if self.timeCtrl:
+            self.timeCtrl.grid(row=0, column=col, padx=3, sticky="w")
+            col += 1
+        self.checkbox_var = tk.BooleanVar(
+            self, value=self.enableNone and value is None
+        )
+        self.time_checkbox_var = tk.BooleanVar(self, value=self.show_time)
+        self.__checkbox = ttk.Checkbutton(
+            self,
+            text=label or "",
+            variable=self.checkbox_var,
+            command=self.OnToggleNone
+        ) if self.enableNone else None
+        if self.__checkbox:
+            self.__checkbox.grid(row=0, column=col, padx=3)
+            col += 1
+        self.time_checkbox = ttk.Checkbutton(
+            self,
+            text="Include Time",
+            variable=self.time_checkbox_var,
+            command=self.on_checkbox_toggle
+        ) if self.show_date and self.show_time else None
+        if self.time_checkbox:
+            self.time_checkbox.grid(row=0, column=col, padx=3)
+        if self.showRelative:
+            self.relative_button = ttk.Button(
+                self,
+                text="…",
+                width=3,
+                command=self.__OnPopupRelativeChoices
+            )
+            self.relative_button.grid(row=0, column=col + 3, padx=2)
+            self.relative_button.state(["disabled"])
+        else:
+            self.relative_button = None
+        if self.dateCtrl:
+            self.dateCtrl.bind(EVT_DATE_CHANGE, self.OnDateChange, add="+")
+        if self.timeCtrl:
+            self.timeCtrl.bind(EVT_TIME_CHANGE, self.OnTimeChange, add="+")
+        if value is not None:
+            self.SetDateTime(value)
+        else:
+            now = _dt.datetime.now().replace(microsecond=0)
+            self.SetDateTime(now)
+        self._sync_enabled()
 
-        self.date_entry = None
-        self.time_entry = None
-        self.time_checkbox_var = tk.BooleanVar(value=show_time)
-        self.time_checkbox = None
-
-        self._setup_widgets()
-
-    def _setup_widgets(self):
-        main_frame = ttk.Frame(self)
-        main_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        if self.show_date:
-            date_frame = ttk.Frame(main_frame)
-            date_frame.pack(side=tk.LEFT, padx=5, pady=5)
-            # # self.date_entry = Entry(date_frame, format=self.date_format, **{'year': datetime.date.today().year, 'month': datetime.date.today().month, 'day': datetime.date.today().day})
-            # self.date_entry = Entry(date_frame, format_string=self.date_format,
-            #                         day=datetime.date.today().day,
-            #                         month=datetime.date.today().month,
-            #                         year=datetime.date.today().year)
-            self.date_entry = Entry(date_frame, format_string=self.date_format)
-            self.date_entry.pack(side=tk.LEFT)
-            self.date_entry.SetValue(datetime.datetime.now())
-
-        if self.show_time:
-            time_frame = ttk.Frame(main_frame)
-            time_frame.pack(side=tk.LEFT, padx=5, pady=5)
-            # # self.time_entry = Entry(time_frame, format=self.time_format, **{'hour': datetime.datetime.now().hour, 'minute': datetime.datetime.now().minute, 'second': datetime.datetime.now().second})
-            # self.time_entry = Entry(time_frame, format_string=self.time_format,
-            #                         hour=datetime.datetime.now().hour,
-            #                         minute=datetime.datetime.now().minute,
-            #                         second=datetime.datetime.now().second)
-            self.time_entry = Entry(time_frame, format_string=self.time_format)
-            self.time_entry.pack(side=tk.LEFT)
-            self.time_entry.SetValue(datetime.datetime.now())
-
-        if self.show_date:
-            # if self.show_date and self.show_time:
-            # self.time_checkbox = ttk.Checkbutton(self, text="Include Time")
-            self.time_checkbox = ttk.Checkbutton(self, text="Include Time",
-                                                 variable=self.time_checkbox_var,
-                                                 command=self.on_checkbox_toggle)
-            self.time_checkbox.pack(side=tk.LEFT, padx=5, pady=5)
-            # self.time_checkbox.bind("<Button-1>", self.on_checkbox_click)
+    def _sync_enabled(self):
+        enabled = not (self.enableNone and self.checkbox_var.get())
+        state = "normal" if enabled else "disabled"
+        for widget in (self.dateCtrl, self.timeCtrl):
+            if widget is not None:
+                widget.configure(state=state)
+        if self.timeCtrl is not None:
+            if self.time_checkbox_var.get() and enabled:
+                self.timeCtrl.grid()
+            else:
+                self.timeCtrl.grid_remove()
 
     def on_checkbox_toggle(self):
-        if self.time_checkbox_var.get():
-            self.time_entry.pack(side=tk.LEFT, padx=5, pady=5)
-        else:
-            self.time_entry.pack_forget()
+        self._sync_enabled()
+        self.event_generate(EVT_DATETIME_CHANGE, when="tail")
 
-    # def on_checkbox_click(self, event):
-    #     if self.time_entry:
-    #         state = self.time_entry.winfo_viewable()
-    #         if state:
-    #             self.time_entry.pack_forget()
-    #         else:
-    #             self.time_entry.pack(side=tk.LEFT, padx=5, pady=5)
+    def OnToggleNone(self, _event=None):
+        self.on_checkbox_toggle()
 
-    def GetValue(self):
-        # date_tuple = self.date_entry.get_value() if self.date_entry else None
-        date_val = self.date_entry.GetValue() if self.date_entry else None
-        # time_tuple = self.time_entry.get_value() if self.time_entry and self.time_entry.winfo_viewable() else None
-        time_val = self.time_entry.GetValue() if self.time_entry and self.time_checkbox_var.get() else None
-
-        # date_val = datetime.date(*date_tuple) if date_tuple else None
-        # time_val = datetime.time(*time_tuple) if time_tuple else None
-
-        if date_val and time_val:
-            # return datetime.datetime.combine(date_val, time_val)
-            return datetime.datetime.combine(date_val.date(), time_val.time())
-        elif date_val:
-            # return date_val
-            return date_val.date()
-        # elif time_val:
-        #     return time_val
-        #     return time_val.time()
+    def GetDateTime(self):
+        if self.enableNone and self.checkbox_var.get():
+            return None
+        date = self.dateCtrl.GetDate() if self.dateCtrl else None
+        include_time = self.timeCtrl is not None and self.time_checkbox_var.get()
+        time = self.timeCtrl.GetTime() if include_time else None
+        if date and time:
+            return _dt.datetime.combine(date, time)
+        if date:
+            return date
+        if time:
+            return time
         return None
 
-    def SetValue(self, dt):
-        # if isinstance(dt, datetime.datetime):
-        #     if self.date_entry:
-        #         self.date_entry.fields[0].SetValue(dt.year)
-        #         self.date_entry.fields[1].SetValue(dt.month)
-        #         self.date_entry.fields[2].SetValue(dt.day)
-        #     if self.time_entry:
-        #         self.time_entry.fields[0].SetValue(dt.hour)
-        #         self.time_entry.fields[1].SetValue(dt.minute)
-        #         self.time_entry.fields[2].SetValue(dt.second)
-        # elif isinstance(dt, datetime.date):
-        #     if self.date_entry:
-        #         self.date_entry.fields[0].SetValue(dt.year)
-        #         self.date_entry.fields[1].SetValue(dt.month)
-        #         self.date_entry.fields[2].SetValue(dt.day)
-        #     if self.time_checkbox and self.time_entry:
-        #         self.time_checkbox.set(0)
-        #         self.time_entry.pack_forget()
+    def GetValue(self):
+        return self.GetDateTime()
 
-        self.value = dt
-        if isinstance(dt, datetime.datetime):
-            if self.date_entry:
-                # self.date_entry.named_fields['year'].SetValue(dt.year)
-                # self.date_entry.named_fields['month'].SetValue(dt.month)
-                # self.date_entry.named_fields['day'].SetValue(dt.day)
-                self.date_entry.SetValue(dt)
-            if self.time_entry:
+    def SetDateTime(self, value, notify=False):
+        if value is not None and isinstance(value, _dt.date) and not isinstance(value, _dt.datetime):
+            value = _dt.datetime.combine(value, _dt.time())
+        if value is not None and not isinstance(value, (_dt.datetime, _dt.time)):
+            raise TypeError("SetDateTime expects datetime, date, time or None")
+        self._updating = True
+        try:
+            if value is None:
+                if self.enableNone:
+                    self.checkbox_var.set(True)
+                value = _dt.datetime.now().replace(microsecond=0)
+            else:
+                if self.enableNone:
+                    self.checkbox_var.set(False)
+            if self.dateCtrl:
+                date_value = value.date() if isinstance(value, _dt.datetime) else _dt.date.today()
+                self.dateCtrl.SetDate(date_value)
+            if self.timeCtrl:
+                time_value = value.time() if isinstance(value, _dt.datetime) else value
+                self.timeCtrl.SetTime(time_value.replace(microsecond=0))
                 self.time_checkbox_var.set(True)
-                # self.time_entry.named_fields['hour'].SetValue(dt.hour)
-                # self.time_entry.named_fields['minute'].SetValue(dt.minute)
-                # self.time_entry.named_fields['second'].SetValue(dt.second)
-                self.time_entry.SetValue(dt)
-        elif isinstance(dt, datetime.date):
-            if self.date_entry:
-                # self.date_entry.named_fields['year'].SetValue(dt.year)
-                # self.date_entry.named_fields['month'].SetValue(dt.month)
-                # self.date_entry.named_fields['day'].SetValue(dt.day)
-                self.date_entry.SetValue(datetime.datetime.combine(dt, datetime.time()))
-            if self.time_checkbox:
-                self.time_checkbox_var.set(False)
-                self.on_checkbox_toggle()
+            self._value = value
+            self._sync_enabled()
+        finally:
+            self._updating = False
+        if notify:
+            self.event_generate(EVT_DATETIME_CHANGE, when="tail")
+            if self.callback:
+                self.callback(self.GetDateTime())
+
+    def SetValue(self, value, notify=False):
+        self.SetDateTime(value, notify)
+
+    def Enable(self, enabled=True):
+        state = "normal" if enabled else "disabled"
+        for widget in (self.dateCtrl, self.timeCtrl, self.__checkbox, self.relative_button):
+            if widget is not None:
+                try:
+                    widget.configure(state=state)
+                except tk.TclError:
+                    pass
+
+    def HandleKey(self, event):
+        return False
+
+    def Cleanup(self):
+        for widget in (self.dateCtrl, self.timeCtrl):
+            widget.Cleanup()
+
+    def GetLabelWidth(self):
+        return self._label_width
+
+    def SetLabelWidth(self, width):
+        self._label_width = int(width)
+        if self._label:
+            self._label.configure(width=self._label_width)
+
+    def EnableChoices(self, enabled=True):
+        self._relative_enabled = bool(enabled)
+        if self.relative_button:
+            self.relative_button.state(["!disabled"] if enabled else ["disabled"])
+        self.timeCtrl.EnableChoices(enabled)
+
+    def SetRelativeChoicesStart(self, start=None):
+        self.timeCtrl.SetRelativeChoicesStart(start)
+
+    def LoadChoices(self, choices):
+        self.timeCtrl.LoadChoices(choices)
+
+    def HideRelativeButton(self):
+        if self.relative_button:
+            self.relative_button.grid_remove()
+
+    def __OnPopupRelativeChoices(self):
+        self.timeCtrl.PopupRelativeChoices()
+
+    def OnDateChange(self, _event=None):
+        self._emit_change(EVT_DATETIME_CHANGE)
+
+    def OnTimeChange(self, _event=None):
+        self._emit_change(EVT_DATETIME_CHANGE)
+
+    def _emit_change(self, sequence):
+        if self._updating:
+            return
+        value = self.GetDateTime()
+        self.event_generate(sequence, when="tail")
+        if self.callback:
+            self.callback(value)
+
+    def OnNextDay(self, event):
+        delta = event.GetValue() if hasattr(event, "GetValue") else _dt.time()
+        current = self.GetDateTime()
+        if current:
+            self.SetDateTime(_dt.datetime.combine(current.date(), delta) + _dt.timedelta(days=1), True)
+
+    def OnPrevDay(self, event):
+        delta = event.GetValue() if hasattr(event, "GetValue") else _dt.time()
+        current = self.GetDateTime()
+        if current:
+            self.SetDateTime(_dt.datetime.combine(current.date(), delta) - _dt.timedelta(days=1), True)
 
 
-# class DateTimeSpanCtrl(ttk.Frame):
-#     def __init__(self, master, start_ctrl, end_ctrl, **kwargs):
-#         super().__init__(master)
-#
-#         self.start_ctrl = start_ctrl
-#         self.end_ctrl = end_ctrl
-#         self.min_span = kwargs.pop("minSpan", None)
-#
-#         self.start_ctrl.pack(side=tk.LEFT)
-#         self.end_ctrl.pack(side=tk.LEFT)
-#
-#         # Example of binding.
-#         # This part requires more complex event handling in Tkinter
-#         # to properly propagate events.
-#         self.start_ctrl.bind("<<EntryChanged>>", self.on_change)
-#         self.end_ctrl.bind("<<EntryChanged>>", self.on_change)
-#
-#     def on_change(self, event):
-#         start_dt = self.start_ctrl.GetValue()
-#         end_dt = self.end_ctrl.GetValue()
-#
-#         if start_dt and end_dt:
-#             span = end_dt - start_dt
-#             if self.min_span and span < self.min_span:
-#                 print("Span is less than minimum allowed.") # Or show a message to the user
+class DateTimeSpanCtrl:
+    """Synchronizes two SmartDateTimeCtrl instances and enforces minSpan."""
+    def __init__(self, ctrlStart, ctrlEnd, minSpan=None):
+        self._start, self._end, self._min_span = ctrlStart, ctrlEnd, minSpan
+        self._start.EnableChoices()
+        self._end.EnableChoices()
+        self._end.SetRelativeChoicesStart(self._start.GetDateTime())
+        self._start.bind(EVT_DATETIME_CHANGE, self.OnStartChange, add="+")
+        self._end.bind(EVT_DATETIME_CHANGE, self.OnEndChange, add="+")
+        width = max(self._start.GetLabelWidth(), self._end.GetLabelWidth())
+        self._start.SetLabelWidth(width)
+        self._end.SetLabelWidth(width)
+
+    def _notify(self, value):
+        self._start.event_generate(EVT_DATETIMESPAN_CHANGE, when="tail")
+        self._end.event_generate(EVT_DATETIMESPAN_CHANGE, when="tail")
+
+    def OnStartChange(self, _event=None):
+        start, end = self._start.GetDateTime(), self._end.GetDateTime()
+        if start is not None and end is not None and self._min_span is not None:
+            if end - start < self._min_span:
+                self._end.SetDateTime(start + self._min_span)
+                end = self._end.GetDateTime()
+        self._end.SetRelativeChoicesStart(start)
+        self._notify((start, end))
+
+    def OnEndChange(self, _event=None):
+        start, end = self._start.GetDateTime(), self._end.GetDateTime()
+        if start is not None and end is not None and self._min_span is not None:
+            if end - start < self._min_span:
+                self._end.SetDateTime(start + self._min_span)
+                end = self._end.GetDateTime()
+        self._notify((start, end))
 
 
-# Exemple d'utilisation
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Test SmartDateTimeCtrl Tkinter")
-
-    def my_callback(new_value):
-        print("Value changed:", new_value)
-
-    # # Create the main frame
-    # main_frame = ttk.Frame(root, padding="10")
-    # main_frame.pack(fill=tk.BOTH, expand=True)
-
-    dt_ctrl_frame = ttk.LabelFrame(root, text="SmartDateTimeCtrl")
-    # dt_ctrl_frame = ttk.LabelFrame(main_frame, text="SmartDateTimeCtrl")
-    dt_ctrl_frame.pack(padx=10, pady=5, fill=tk.X)
-
-    # # --- Date and Time Controls ---
-    # date_label = ttk.Label(main_frame, text="Date and Time Control")
-    # date_label.pack(padx=5, pady=5, anchor='w')
-
-    # Simple DateTime control
-    # dt_ctrl = SmartDateTimeCtrl(dt_ctrl_frame, date_format="YYYY-MM-DD", time_format="hh:mm:ss", callback=my_callback)
-    dt_ctrl = SmartDateTimeCtrl(dt_ctrl_frame, date_format="%Y-%m-%d", time_format="%H:%M:%S", callback=my_callback)
-    dt_ctrl.pack(fill=tk.X, padx=5, pady=5)
-
-    # # This part replaces the wx.Panel from the original example
-    # pnl1 = ttk.Frame(main_frame)
-    # pnl1.pack(padx=5, pady=5)
-    #
-    # # Simple date format
-    # date_entry = Entry(pnl1, format_string="DD/MM/YYYY")
-    # date_entry.pack(side=tk.LEFT)
-    #
-    # # Date and Time format
-    # datetime_entry = Entry(pnl1, format_string="DD/MM/YYYY hh:mm:ss")
-    # datetime_entry.pack(side=tk.LEFT, padx=10)
-    #
-    # # --- DateTimeSpanCtrl ---
-    # span_label = ttk.Label(main_frame, text="Date and Time Span Control")
-    # span_label.pack(padx=5, pady=5, anchor='w')
-    #
-    # pnl2 = ttk.Frame(main_frame)
-    # pnl2.pack(padx=5, pady=5)
-    #
-    # start_ctrl = Entry(pnl2, format_string="YYYY-MM-DD hh:mm")
-    # end_ctrl = Entry(pnl2, format_string="YYYY-MM-DD hh:mm")
-    #
-    # span_ctrl = DateTimeSpanCtrl(pnl2, start_ctrl, end_ctrl, minSpan=datetime.timedelta(hours=1))
-    # span_ctrl.pack()
-
-    # We add a way to print the values to test
-    # def print_values():
-    #     print("Date Entry Value:", date_entry.GetValue())
-    #     print("DateTime Entry Value:", datetime_entry.GetValue())
-    #     print("Start Span Value:", start_ctrl.GetValue())
-    #     print("End Span Value:", end_ctrl.GetValue())
-
-    def get_value():
-        # print("Current value:", dt_ctrl.GetValue())
-        val = dt_ctrl.GetValue()
-        print("Current value:", val, type(val))
-
-    # print_btn = ttk.Button(main_frame, text="Print Values", command=print_values)
-    # print_btn.pack(pady=10)
-
-    get_btn = ttk.Button(dt_ctrl_frame, text="Get Value", command=get_value)
-    get_btn.pack(pady=5)
-
-    def set_value_to_now():
-        dt_ctrl.SetValue(datetime.datetime.now())
-
-    set_btn_now = ttk.Button(dt_ctrl_frame, text="Set to Now", command=set_value_to_now)
-    set_btn_now.pack(pady=5)
-
+    root.title("SmartDateTimeCtrl — Tkinter")
+    ctrl = SmartDateTimeCtrl(root, label="Date :", enableNone=True,
+                             showRelative=True, value=_dt.datetime.now())
+    ctrl.pack(padx=12, pady=12)
+    ctrl.bind(EVT_DATETIME_CHANGE, lambda _e: print("Changed:", ctrl.GetDateTime()))
+    ttk.Button(root, text="Afficher la valeur", command=lambda: print(ctrl.GetDateTime())).pack(pady=8)
+    ttk.Button(root, text="Set to Now", command=lambda: print(ctrl.SetValue(_dt.datetime.now()))).pack(pady=5)
     root.mainloop()

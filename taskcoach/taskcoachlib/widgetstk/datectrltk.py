@@ -17,6 +17,11 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
+# Utilisé par guitk.viewer.inplace_editortk.DateTimeCtrl
+# La version wxPython est utilisée par gui.viewer.inplace_editor.DateTimeCtrl
+# et le test widgetTests.DateTimeCtrlTest (TODO) DateTimeCtrl
+# ainsi que dans gui.dialog.entry.DateTimeEntry (TODO) DateTimeCtrl
+# gui.dialog.preferences.SettingsPageBase, (TODO) TimeEntry
 
 # Le code wxPython original est très lié aux événements et aux structures de widgets de wxWidgets, notamment wx.Panel et wx.BoxSizer. L'équivalent Tkinter que je vais créer utilisera les ttk.Frame et le pack ou grid pour l'organisation des widgets, et gérera les événements de manière différente.
 
@@ -122,6 +127,11 @@ class DateTimeCtrl(ttk.Frame):
         self.__value = self.__ctrl.GetValue()
         if self.__callback is not None:
             self.__callback(self.__value)
+
+    def enable_choices(self, enabled=True):
+        # self.__ctrl.EnableChoices(enabled=enabled)
+        self.__ctrl.enable_choices(enabled=enabled)
+    # # TODO: Trouver un moyen de gérer les choix
 
     def GetValue(self):
         """

@@ -19,6 +19,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 # Cette version en Python pour Tkinter est fonctionnellement similaire à l'originale pour wxPython, tout en utilisant les widgets et les méthodes appropriés pour Tkinter. Si vous avez d'autres widgets à convertir, faites-le moi savoir.
 
+# INUTILISEE
+# La version wxPython était utilisée par gui.dialog.export
 import logging
 import tkinter as tk
 from tkinter import ttk
