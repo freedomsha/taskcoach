@@ -14,7 +14,7 @@
 <task id="33286992:1175421331.28" status="1" modificationDateTime="2026-12-23 07:46:30.185152" subject="on Freshmeat" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:32.582667">
 <effort id="79456144:1274037225.04" status="1" start="2007-04-15 21:49:46" stop="2007-04-15 21:50:19" />
 </task>
-<task id="34078448:1175421339.05" status="1" modificationDateTime="2026-12-23 07:46:31.552266" subject="on taskcoach.org" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" actualstartdate="2026-12-15 14:15:19.407600">
+<task id="34078448:1175421339.05" status="1" modificationDateTime="2026-12-23 07:46:31.552266" subject="on taskcoach.org" plannedstartdate="2007-04-01 00:00:00" duedate="2007-04-01 23:59:59.999999" prerequisites="33286992:1175421331.28">
 <effort id="79457008:1274037225.04" status="1" start="2008-06-12 13:58:11" stop="2008-06-12 13:58:13" />
 <effort id="79457264:1274037225.04" status="1" start="2008-06-12 13:59:52" stop="2008-06-12 13:59:53" />
 </task>
