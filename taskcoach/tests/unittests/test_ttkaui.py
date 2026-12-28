@@ -335,6 +335,9 @@ class TestPaneInfo(unittest.TestCase):
         p.Dock()
         p.MinimizeButton(False)
         self.assertEqual(p.CountButtons(), 3)
+        p.CloseButton(False)
+        self.assertFalse(p.HasCloseButton())
+        self.assertEqual(p.CountButtons(), 3)
 
     def test_boutons_reconstruits_apres_chargement_perspective(self):
         state = AuiPaneInfo.buttonClose | AuiPaneInfo.buttonMinimize
@@ -848,8 +851,8 @@ class TestCarnet(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook
-        self.nb = tkauibook.AuiNotebook(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook
+        self.nb = ttkauibook.AuiNotebook(self.root)
 
     def _pages(self):
         cadres = [self.tk.Frame(self.nb._page_area) for _ in range(3)]

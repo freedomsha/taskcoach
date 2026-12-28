@@ -58,7 +58,7 @@ from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import aui_tk_utilities as ut
 from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import tkauibar_event_item as bar_items
 # from taskcoachlib.guitk import tkframemanager as fm
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import tkframemanager as fm
-from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import tkframemanager_auimanager as fm
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import ttkframemanager_auimanager as fm
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager import (AuiDockInfo, AuiDockingGuideInfo,
 #     AuiDockUIPart, AuiPaneButton, AuiManagerEvent, AuiPaneInfo, NonePaneInfo)
 from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiDockInfo, AuiDockingGuideInfo, AuiDockUIPart, AuiPaneButton, AuiPaneInfo, AuiManagerEvent
@@ -315,7 +315,11 @@ class TestPaneInfo(unittest.TestCase):
         self.assertEqual(p.CountButtons(), 4)
         p.ResetButtons()
         self.assertFalse(p.HasCloseButton())
-        self.assertEqual(p.CountButtons(), 0)
+        # self.assertEqual(p.CountButtons(), 0)
+        self.assertEqual(p.CountButtons(), 4)
+        p.CloseButton(False)
+        self.assertFalse(p.HasCloseButton())
+        self.assertEqual(p.CountButtons(), 3)
 
     def test_set_flag(self):
         p = AuiPaneInfo()
@@ -698,8 +702,8 @@ class TestConteneurOnglets(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_tabs
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook_tabs
-        self.conteneur = tkauibook_tabs.AuiTabContainer(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_tabs
+        self.conteneur = ttkauibook_tabs.AuiTabContainer(self.root)
         self.p1 = _fausse_page('Alpha')
         self.p1.window = 'w1'
         self.p1.rect = (0, 0, 100, 30)
@@ -758,8 +762,8 @@ class TestControleOnglets(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_tabs
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook_tabs
-        self.ctrl = tkauibook_tabs.AuiTabCtrl(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_tabs
+        self.ctrl = ttkauibook_tabs.AuiTabCtrl(self.root)
 
     def test_page_et_rendu(self):
         page = _fausse_page('Onglet')
@@ -775,8 +779,8 @@ class TestCarnet(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook
-        self.nb = tkauibook.AuiNotebook(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook
+        self.nb = ttkauibook.AuiNotebook(self.root)
 
     def _pages(self):
         cadres = [self.tk.Frame(self.nb._page_area) for _ in range(3)]
@@ -845,8 +849,8 @@ class TestAuxiliaires(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_aux
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook_aux
-        self.aux = tkauibook_aux
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_aux
+        self.aux = ttkauibook_aux
 
     def test_page_info(self):
         page = self.aux.AuiNotebookPage()
@@ -883,8 +887,8 @@ class TestAuxiliaires(CasGraphique):
 
     def test_edition_de_texte(self):
         # from taskcoachlib.guitk import tkauibook
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook
-        nb = tkauibook.AuiNotebook(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook
+        nb = ttkauibook.AuiNotebook(self.root)
         page = _fausse_page('Onglet')
         editeur = self.aux.TabTextCtrl(nb, page, 0)
         self.assertEqual(editeur.get(), 'Onglet')

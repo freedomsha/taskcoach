@@ -1022,7 +1022,7 @@ class AuiManager:
             ),
             add="+",
         )
-        self.LayoutPaneButtons()
+        self.LayoutPaneButtons(pane)
         self.Render()
 
     def _onPaneButtonCanvasConfigure(self, pane, _event):
@@ -1140,6 +1140,20 @@ class AuiManager:
     def RefreshButton(self, part):
         """Redessine le Canvas de l'en-tête contenant le bouton."""
         self.Render(part.pane)
+        # TODO :
+        #  Cette méthode ne redessine pas réellement un seul bouton :
+        #  elle redessine tous les boutons du panneau.
+        #
+        #  Ce n'est pas nécessairement incorrect visuellement.
+        #  D'ailleurs, ton ArtProvider dessine directement sur un Canvas
+        #  et ne semble pas encore utiliser de tags permettant d'effacer
+        #  proprement un bouton isolé.
+        #
+        #  Je préfère donc conserver ce fonctionnement pour le moment.
+        #  Nous pourrons optimiser le rafraîchissement
+        #  après avoir stabilisé le cycle global,
+        #  en ajoutant une gestion explicite des éléments graphiques
+        #  de chaque bouton.
 
     def _onPaneButtonMotion(self, pane, event):
         part = self.HitTestPaneButton(pane, event.x, event.y)
@@ -1390,7 +1404,7 @@ class AuiManager:
         # manager.GetAllPanes() doit contenir les viewers eux-mêmes
         # — par exemple taskviewer, effortviewer, categoryviewer —
         # ainsi que la barre d’état et la toolbar.
-        # L’AUI peut alors les nommer, les placer et sauvegarder une perspective qui les inclut. 
+        # L’AUI peut alors les nommer, les placer et sauvegarder une perspective qui les inclut.
 
     def AddPane(self, window, arg1=None, arg2=None, target=None):
         """
@@ -2042,7 +2056,6 @@ class AuiManager:
 
         # Retourne la disposition de la perspective complète.
         return result
-
 
     # def LoadPerspective(self, layout):
     #     """
@@ -2777,8 +2790,8 @@ class AuiManager:
         """Reconstruit ou actualise la disposition de tous les panneaux.
         """
         self.Update()
-        self.LayoutPaneButtons()
-        self.Render()
+        # self.LayoutPaneButtons()
+        # self.Render()
 
     def OnSize(self, event=None):
         """Rafraîchit la disposition lorsque la fenêtre gérée est redimensionnée.
@@ -2889,4 +2902,3 @@ class AuiManager_DCP(AuiManager):
     l'ancienne API ; elle ne surcharge actuellement aucun comportement.
     """
     pass
-
