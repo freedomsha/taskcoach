@@ -187,6 +187,13 @@ class AuiNotebook(ttk.Frame):
         self._notebook = ttk.Notebook(self)
         self._notebook.pack(fill="both", expand=True)  # à changer en grid ?
 
+        # Compatibilité avec les anciens tests et les anciens appelants.
+        # Les pages doivent être des enfants directs du ttk.Notebook.
+        self._page_area = self._notebook
+        # Ce changement est sans incidence sur le rendu actuel.
+        # Il permet aux anciens appelants qui construisent leurs pages
+        # avec nb._page_area de continuer à fonctionner.
+
         # Liaison des événements de changement d'onglet et de glisser-déposer
         self._notebook.bind("<<NotebookTabChanged>>", self._OnTkTabChanged)
         self._notebook.bind("<Button-1>", self._OnTabPress, add="+")

@@ -33,7 +33,7 @@ from taskcoachlib.thirdparty.tk3rdparty.aui_tk import aui_tk_constants as cst
 # from taskcoachlib.guitk.tkframemanager import AuiManager, AuiPaneInfo
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkframemanager as fm
 from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiPaneInfo
-from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_auimanager import AuiManager
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import AuiManager
 
 
 class DemoTkAui:

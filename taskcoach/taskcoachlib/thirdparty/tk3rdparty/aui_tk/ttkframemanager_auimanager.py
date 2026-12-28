@@ -126,6 +126,7 @@ class TtkGridLayout:
         else:
             self.parent = parent
         self._balance_pending = False
+        self._balance_after_id = None
         self._layout_signature = None
         self._tree = None
         self._tree_widget = None
@@ -160,7 +161,7 @@ class TtkGridLayout:
         self.canvas.itemconfigure(
             self._canvas_window,
             width=event.width,
-            height=event.height,
+            # height=event.height,
         )
 
         self._schedule_scrollbar_update()
@@ -171,7 +172,9 @@ class TtkGridLayout:
             Args:
                 _event: Événement Configure Tkinter (facultatif).
         """
-        self.canvas.configure(scrollregion=self.canvas.bbox("all") or (0, 0, 0, 0))
+        self.canvas.configure(
+            scrollregion=self.canvas.bbox("all") or (0, 0, 0, 0)
+        )
         self._schedule_scrollbar_update()
 
     def _schedule_scrollbar_update(self):
@@ -187,7 +190,7 @@ class TtkGridLayout:
         self._scrollbar_update_id = self.root.after_idle(
             self._update_scrollbar_visibility
         )
-    
+
     def _update_scrollbar_visibility(self):
         """Affiche ou masque la barre de défilement selon la hauteur du contenu.
 
@@ -471,9 +474,10 @@ class TtkGridLayout:
         if self._balance_pending:
             return
 
+        if not self.parent.winfo_exists():
+            return
         self._balance_pending = True
-        self.parent.after_idle(self._balance_layout)
-
+        self._balance_after_id = self.parent.after_idle(self._balance_layout)
 
     def _balance_layout(self):
         """Dimensionne les séparateurs du plus général au plus local-particulier.
@@ -485,6 +489,10 @@ class TtkGridLayout:
         au système de PanedWindow.
         """
         self._balance_pending = False
+        self._balance_after_id = None
+
+        if not self.parent.winfo_exists():
+            return
 
         # if self._split is None:
         if self._tree_widget is None:
@@ -796,7 +804,6 @@ class TtkGridLayout:
             tree,
         )
 
-
         for entry in self._entries:
             pane = entry["pane"]
 
@@ -909,6 +916,15 @@ class TtkGridLayout:
         """
         Retire tous les widgets/tous les panneaux de la disposition.
         """
+        if self._balance_after_id is not None:
+            try:
+                self.parent.after_cancel(self._balance_after_id)
+            except tk.TclError:
+                pass
+
+            self._balance_after_id = None
+
+        self._balance_pending = False
         # for entry in list(self._entries):
         #     try:
         #         entry["widget"].grid_forget()
@@ -935,11 +951,12 @@ class TtkGridLayout:
     def destroy(self):
         """Annule les tâches différées puis détruit l'enveloppe graphique.
 
-            La frame parente n'est pas détruite lorsque le gestionnaire fonctionne
-            en mode non défilant (root vaut alors None).
+        La frame parente n'est pas détruite lorsque le gestionnaire fonctionne
+        en mode non défilant (root vaut alors None).
         """
         if self.root is None:
             return
+
         if self._scrollbar_update_id is not None:
             try:
                 self.root.after_cancel(self._scrollbar_update_id)
@@ -988,6 +1005,7 @@ class AuiManager:
         self._layout = None
         self._pane_parent = None
         self._docking_guides = None
+        self._dock_size_constraint = (0.0, 0.0)
         self._pane_button_canvases = {}
         self._pane_button_parts = {}
         self._pane_button_callbacks = {}
@@ -1017,6 +1035,19 @@ class AuiManager:
             raise ValueError("art ne peut pas être None")
         self._art = art
         self.LayoutAll()
+
+    def FireEvent(self, event_type, pane=None, button=None, dc=None):
+        """Crée un événement AUI associé au gestionnaire."""
+
+        event = AuiManagerEvent(
+            manager=self,
+            pane=pane,
+            button=button,
+            dc=dc,
+        )
+
+        event.event_type = event_type
+        return event
 
     def AttachPaneButtonCanvas(
         self, pane, canvas, on_close=None, on_minimize=None
@@ -1461,10 +1492,11 @@ class AuiManager:
         Returns:
             L'objet ``AuiPaneInfo`` créé.
         """
-        if isinstance(arg1, int):
-            return self.AddPane2(window, arg1, arg2 or "")
         if target is not None:
             return self.AddPane4(window, arg1, target)
+        if isinstance(arg1, int):
+            return self.AddPane2(window, arg1, arg2 or "")
+
         return self.AddPane1(window, arg1)
 
     def AddPane1(self, window, pane_info=None, update=True):
@@ -3135,6 +3167,25 @@ class AuiManager:
         # self.LayoutPaneButtons()
         # self.Render()
 
+    def SetDockSizeConstraint(self, width_pct, height_pct):
+        """Définit les proportions maximales des zones de docking."""
+
+        width_pct = float(width_pct)
+        height_pct = float(height_pct)
+
+        if not 0.0 <= width_pct <= 1.0:
+            raise ValueError("width_pct doit être compris entre 0 et 1")
+
+        if not 0.0 <= height_pct <= 1.0:
+            raise ValueError("height_pct doit être compris entre 0 et 1")
+
+        self._dock_size_constraint = (width_pct, height_pct)
+
+    def GetDockSizeConstraint(self):
+        """Retourne les proportions maximales des zones de docking."""
+
+        return self._dock_size_constraint
+
     def OnSize(self, event=None):
         """Rafraîchit la disposition lorsque la fenêtre gérée est redimensionnée.
 
@@ -3213,6 +3264,10 @@ class AuiManager:
 
         Les widgets de contenu ne sont pas détruits par cette méthode ; seules
         les fenêtres flottantes et l'enveloppe créée par le gestionnaire le sont.
+
+        Attention : UnInit() ne doit pas détruire les widgets de contenu
+        appartenant à l'application. Il doit simplement libérer les ressources
+        du gestionnaire et abandonner ses références.
         """
         if self._docking_guides is not None:
             self._docking_guides.destroy()
@@ -3243,6 +3298,11 @@ class AuiManager:
         self._pane_button_parts.clear()
         self._pane_button_callbacks.clear()
         self._uiparts.clear()
+        self._panes.clear()
+        self._docks.clear()
+
+        self._maximized_pane = None
+        self._maximized_visibility = None
 
     def OnDestroy(self):
         """Désinitialise le gestionnaire lors de la destruction de son environnement.

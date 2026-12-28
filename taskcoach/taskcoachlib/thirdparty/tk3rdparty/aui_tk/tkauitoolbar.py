@@ -38,7 +38,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
     Le theme par défaut est AuiDefaultToolBarArt. Il peut être modifié en
     utilisant la méthode SetArtProvider.
     """
-    def __init__(self, parent, window, text, id=-1, pos=None, size=None, style=None, agwStyle=0):
+    def __init__(self, parent, window=None, text="", id=-1, pos=None, size=None, style=None, agwStyle=0):
         """
         Constructeur de la classe AuiToolBar.
 
@@ -71,6 +71,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         ======================= ======== ==========
         """
         super().__init__(parent, text=text)
+        self.window = window
         self._agwStyle = agwStyle
         self._art = AuiDefaultToolBarArt()
         self._items = []

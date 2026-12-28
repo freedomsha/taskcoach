@@ -207,6 +207,13 @@ class AuiManagerEvent:
         """Retourne si l'événement peut être veto."""
         return self.canveto_flag and self.veto_flag
 
+    def SetEventType(self, event_type):
+        self.event_type = event_type
+
+
+    def GetEventType(self):
+        return getattr(self, "event_type", None)
+
 
 class AuiPaneInfo:
     """Classe pour stocker les informations sur un panneau.

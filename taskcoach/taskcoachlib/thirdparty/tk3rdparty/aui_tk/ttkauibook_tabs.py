@@ -478,7 +478,7 @@ class AuiTabContainer:
         return True
 
     def TabHitTest(self, x, y):
-        """Retourne l'onglet situé au point donné (non implémenté).
+        """Retourne l'onglet situé au point donné.
 
         Args:
             x (int): Coordonnée horizontale.
@@ -487,6 +487,17 @@ class AuiTabContainer:
         Returns:
             int: Toujours ``-1``.
         """
+        for index, page in enumerate(self._pages):
+            if getattr(page, "hidden", False):
+                continue
+
+            rect = getattr(page, "rect", None)
+            if rect is None:
+                continue
+
+            if _inside(rect, x, y):
+                return index
+
         return -1
         # if not self._rect.Contains((x,y)):
         #    return None
