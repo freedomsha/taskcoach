@@ -730,7 +730,18 @@ class TestConteneurOnglets(CasGraphique):
         self.assertEqual(self.conteneur.TabHitTest(50, 15), 0)
         self.assertEqual(self.conteneur.TabHitTest(150, 15), 1)
         self.assertEqual(self.conteneur.TabHitTest(500, 15), -1)
-        self.assertIsNotNone(self.conteneur.ButtonHitTest(0, 0, 0))
+        # self.assertIsNotNone(self.conteneur.ButtonHitTest(0, 0, 0))
+        bouton = self.conteneur.AddButton(
+            cst.AUI_BUTTON_LEFT,
+            cst.AUI_BUTTON_LEFT,
+        )
+        bouton.rect = (0, 0, 16, 16)
+
+        self.assertIs(
+            self.conteneur.ButtonHitTest(5, 5),
+            bouton,
+        )
+        self.assertIsNone(self.conteneur.ButtonHitTest(50, 50))
 
     def test_masquage_et_activation(self):
         self.conteneur.AddPage(self.p1.window, self.p1)
@@ -751,13 +762,22 @@ class TestConteneurOnglets(CasGraphique):
         self.assertEqual(self.conteneur.FindNextActiveTab(-1), 1)
 
     def test_boutons(self):
-        bouton = AuiTabButton(cst.AUI_BUTTON_LEFT)
-        self.conteneur.AddButton(bouton)
+        bouton = self.conteneur.AddButton(
+            cst.AUI_BUTTON_LEFT,
+            cst.AUI_BUTTON_LEFT,
+        )
+
+        self.assertIsNotNone(bouton)
+        self.assertEqual(bouton.id, cst.AUI_BUTTON_LEFT)
 
         nombre = len(self.conteneur.CloneButtons())
         self.assertGreater(nombre, 0)
+
         self.conteneur.RemoveButton(cst.AUI_BUTTON_LEFT)
-        self.assertEqual(len(self.conteneur.CloneButtons()), nombre - 1)
+        self.assertEqual(
+            len(self.conteneur.CloneButtons()),
+            nombre - 1,
+        )
 
 
 @_gui
@@ -805,7 +825,11 @@ class TestCarnet(CasGraphique):
         self.assertIs(self.nb.GetCurrentPage(), cadres[2])
         self.root.update_idletasks()
         # self.assertEqual(cadres[0].winfo_manager(), '')
-        self.assertEqual(cadres[2].winfo_manager(), 'pack')
+        # self.assertEqual(cadres[2].winfo_manager(), 'pack')
+        self.assertEqual(
+            self.nb._notebook.select(),
+            str(cadres[2]),
+        )
 
     def test_avance(self):
         self._pages()
@@ -1017,7 +1041,7 @@ class TestGestionnaire(CasGraphique):
     def test_amarrage_par_pack(self):
         gauche, droite, bas, centre, *_ = self._quatre_panneaux()
         for cadre in (gauche, droite, bas, centre):
-            self.assertEqual(cadre.winfo_manager(), 'pack')
+            self.assertEqual(cadre.winfo_manager(), 'grid')
 
     def test_noms_derives(self):
         *_, pa, pb, pc, pd = self._quatre_panneaux()
@@ -1044,7 +1068,7 @@ class TestGestionnaire(CasGraphique):
         self.assertEqual(gauche.winfo_manager(), '')
         self.mgr.ShowPane(gauche, True)
         self.root.update_idletasks()
-        self.assertEqual(gauche.winfo_manager(), 'pack')
+        self.assertEqual(gauche.winfo_manager(), 'grid')
 
     def test_perspective(self):
         self._quatre_panneaux()
@@ -1087,15 +1111,19 @@ class TestGestionnaire(CasGraphique):
 
     def test_flottant_wm_manage(self):
         gauche, *_ = self._quatre_panneaux()
-        gauche.pack_forget()
-        self.root.tk.call('wm', 'manage', gauche._w)
-        self.root.tk.call('wm', 'geometry', gauche._w, '200x150+60+60')
+        pane = self.mgr.GetPane(gauche)
+
+        self.mgr.FloatPane(pane)
         self.root.update_idletasks()
-        geometrie = str(self.root.tk.call('wm', 'geometry', gauche._w))
-        self.assertIn('200x150', geometrie)
-        self.root.tk.call('wm', 'forget', gauche._w)
-        self.mgr.Update()
-        self.assertEqual(gauche.winfo_manager(), 'pack')
+
+        self.assertTrue(pane.IsFloating())
+        self.assertIsNotNone(pane.frame)
+
+        self.mgr.DockPane(pane)
+        self.root.update_idletasks()
+
+        self.assertFalse(pane.IsFloating())
+        self.assertEqual(gauche.winfo_manager(), "grid")
 
     def test_cadre_flottant(self):
         panneau = self.mgr.AddPane(self.tk.Frame(self.root),
@@ -1205,7 +1233,7 @@ class TestGlisserDeposer(unittest.TestCase):
         # 3 : relachement, le panneau est re-amarre a droite
         self._generer(etiquette, "<ButtonRelease-1>", 30, 10, cible_x, cible_y)
         self.assertEqual(demo.pa.dock_direction, cst.AUI_DOCK_RIGHT)
-        self.assertEqual(demo.panneau_gauche.winfo_manager(), "pack")
+        self.assertEqual(demo.panneau_gauche.winfo_manager(), "grid")
         self.assertIsNone(demo.zone_canvas)
 
     def test_relachement_hors_cible(self):
@@ -1242,7 +1270,7 @@ class TestGlisserDeposer(unittest.TestCase):
         # de suite par evenements synthetiques
         demo._sur_double_clic(None)
         self.assertFalse(demo._flottant)
-        self.assertEqual(demo.panneau_gauche.winfo_manager(), "pack")
+        self.assertEqual(demo.panneau_gauche.winfo_manager(), "grid")
 
 
 if __name__ == '__main__':

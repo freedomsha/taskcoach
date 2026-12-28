@@ -139,13 +139,13 @@ class DemoTkAui:
 
     def _carnet(self):
         # from taskcoachlib.guitk import tkauibook
-        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibook
-        nb = tkauibook.AuiNotebook(self.panneau_centre)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook
+        nb = ttkauibook.AuiNotebook(self.panneau_centre)
         nb.pack(fill='both', expand=True)
         for i, (nom, couleur) in enumerate(
                 [('Taches', '#fff0f0'), ('Categories', '#f0fff0'),
                  ('Effort', '#f0f0ff')]):
-            page = tk.Frame(nb._page_area, bg=couleur)
+            page = tk.Frame(nb._notebook, bg=couleur)
             tk.Label(page, text='Page %s' % nom, bg=couleur).pack(expand=True)
             nb.AddPage(page, nom, i == 0)
         return nb

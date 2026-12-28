@@ -519,7 +519,7 @@ class AuiTabContainer:
         # return None
 
     def ButtonHitTest(self, x, y, state_flags=0):
-        """Retourne le bouton situé au point donné (non implémenté).
+        """Retourne le bouton situé au point donné sous les coordonnées indiquées.
 
         Args:
             x (int): Coordonnée horizontale.
@@ -527,8 +527,19 @@ class AuiTabContainer:
             state_flags (int): Drapeaux d'état (non utilisés).
 
         Returns:
-            None: Toujours ``None``.
+            object | None: Bouton trouvé ou None.
         """
+        for button in reversed(self._buttons):
+            rect = getattr(button, "rect", None)
+
+            if not rect or len(rect) != 4:
+                continue
+
+            bx, by, width, height = rect
+
+            if bx <= x < bx + width and by <= y < by + height:
+                return button
+
         return None
 
     def DoShowHide(self):
