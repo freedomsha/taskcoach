@@ -311,6 +311,20 @@ class TestPaneInfo(unittest.TestCase):
         p.Dockable(True)
         self.assertTrue(p.IsDockable())
 
+    def test_etats_de_notebook(self):
+        page = AuiPaneInfo().NotebookPage(4, tab_position=3)
+        self.assertTrue(page.HasNotebook())
+        self.assertTrue(page.IsNotebookPage())
+        self.assertFalse(page.IsNotebookControl())
+        self.assertEqual(page.dock_direction, cst.AUI_DOCK_NOTEBOOK_PAGE)
+        self.assertEqual(page.dock_pos, 3)
+
+        control = AuiPaneInfo().NotebookControl(4)
+        self.assertTrue(control.HasNotebook())
+        self.assertFalse(control.IsNotebookPage())
+        self.assertTrue(control.IsNotebookControl())
+        self.assertEqual(control.SetNameFromNotebookId().name, "__notebook_4")
+
     def test_boutons(self):
         p = AuiPaneInfo().CloseButton().MaximizeButton().MinimizeButton().PinButton()
         self.assertTrue(p.HasCloseButton())
@@ -560,6 +574,131 @@ class TestDefilementGrilleAui(CasGraphique):
 
         self.assertIsNone(self.manager._layout.root)
         self.assertEqual(pane.winfo_manager(), "grid")
+
+
+@_gui
+class TestNotebookDocking(CasGraphique):
+
+    def setUp(self):
+        super().setUp()
+        self.manager = fm.AuiManager(self.root)
+
+    def tearDown(self):
+        self.manager.UnInit()
+        super().tearDown()
+
+    def test_addpane4_cree_un_notebook_et_valide_target(self):
+        target_window = tk.Frame(self.manager.pane_parent)
+        target = self.manager.AddPane(
+            target_window,
+            AuiPaneInfo().Name("target").Caption("Target").NotebookDockable(),
+        )
+        page_window = tk.Frame(self.manager.pane_parent)
+        page = self.manager.AddPane(
+            page_window,
+            AuiPaneInfo().Name("page").Caption("Page").NotebookDockable(),
+            target=target,
+        )
+
+        notebook = self.manager.GetNotebooks()[target.notebook_id]
+        control = self.manager.GetPaneByName("__notebook_0")
+        third_info = AuiPaneInfo().Name("third").Caption("Third").NotebookDockable()
+        third_info.dock_pos = 1
+        third = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            third_info,
+            target=control,
+        )
+        self.assertTrue(target.IsNotebookPage())
+        self.assertTrue(page.IsNotebookPage())
+        self.assertTrue(third.IsNotebookPage())
+        self.assertEqual(notebook.GetPageCount(), 3)
+        self.assertEqual(
+            [notebook.GetPageText(index) for index in range(3)],
+            ["Third", "Target", "Page"],
+        )
+        self.assertTrue(control.IsNotebookControl())
+        notebook.SetSelection(1)
+        self.root.update()
+        self.assertTrue(target.HasFlag(AuiPaneInfo.optionActive))
+        self.assertFalse(third.HasFlag(AuiPaneInfo.optionActive))
+        self.manager.ShowPane(target_window, False)
+        self.manager.ShowPane(page_window, False)
+        self.manager.ShowPane(third.window, False)
+        self.assertEqual(notebook.GetSelection(), -1)
+        self.manager.ShowPane(page_window, True)
+        self.assertGreaterEqual(notebook.GetSelection(), 0)
+
+        with self.assertRaises(ValueError):
+            self.manager.AddPane(
+                tk.Frame(self.manager.pane_parent),
+                AuiPaneInfo().NotebookDockable(),
+                target=AuiPaneInfo(),
+            )
+
+    def test_panneaux_non_dockables_reste_hors_notebook(self):
+        target = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("ordinary"),
+        )
+        page = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("not-dockable"),
+            target=target,
+        )
+        self.assertFalse(page.IsNotebookPage())
+        self.assertEqual(self.manager.GetNotebooks(), {})
+
+        dockable_target = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("dockable").NotebookDockable(),
+        )
+        ordinary = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("ordinary-page"),
+            target=dockable_target,
+        )
+        self.assertFalse(ordinary.IsNotebookPage())
+        self.assertEqual(self.manager.GetNotebooks(), {})
+
+    def test_detacher_une_page_convertit_le_notebook_en_panneau(self):
+        first = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("first").NotebookDockable(),
+        )
+        second = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("second").NotebookDockable(),
+            target=first,
+        )
+
+        self.manager.DetachPane(first.window)
+
+        self.assertFalse(second.IsNotebookPage())
+        self.assertEqual(second.dock_direction, cst.AUI_DOCK_LEFT)
+        self.assertEqual(self.manager.GetNotebooks(), {})
+
+    def test_perspective_recree_un_notebook_collapsé(self):
+        first = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("first").NotebookDockable(),
+        )
+        second = self.manager.AddPane(
+            tk.Frame(self.manager.pane_parent),
+            AuiPaneInfo().Name("second").NotebookDockable(),
+            target=first,
+        )
+        perspective = self.manager.SavePerspective()
+
+        second.notebook_id = -1
+        second.dock_direction = cst.AUI_DOCK_LEFT
+        self.manager.Update()
+        self.assertEqual(self.manager.GetNotebooks(), {})
+
+        self.assertTrue(self.manager.LoadPerspective(perspective))
+        self.assertTrue(first.IsNotebookPage())
+        self.assertTrue(second.IsNotebookPage())
+        self.assertEqual(self.manager.GetNotebooks()[0].GetPageCount(), 2)
 
 
 @_gui

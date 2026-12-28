@@ -1096,30 +1096,40 @@ class AuiPaneInfo:
         """
         return self.SetFlag(self.optionHidden, not show)
 
-    def NotebookPage(self, page=-1):
+    def NotebookPage(self, page, tab_position=1000):
         """
-        Associe le panneau à un numéro de page de notebook.
+        Force le panneau à devenir une page d'un notebook.
 
         Args:
-            page: Index de la page.
+            page: Identifiant numérique du notebook.
+            tab_position: Position de l'onglet dans le notebook.
 
         Returns:
             self: pour le chaînage.
         """
+        self.Dock()
         self.notebook_id = page
+        self.dock_pos = tab_position
+        self.dock_row = 0
+        self.dock_layer = 0
+        self.dock_direction = AUI_DOCK_NOTEBOOK_PAGE
         return self
 
     def NotebookControl(self, ctrl):
         """
-        Associe un contrôle de notebook au panneau.
+        Force le panneau à représenter le contrôle d'un notebook.
 
         Args:
-            ctrl: Contrôle notebook.
+            ctrl: Identifiant numérique du notebook.
 
         Returns:
             self: pour le chaînage.
         """
-        self.notebook_control = ctrl
+        self.notebook_id = ctrl
+        self.window = None
+        self.buttons = []
+        if self.dock_direction == AUI_DOCK_NOTEBOOK_PAGE:
+            self.dock_direction = AUI_DOCK_NONE
         return self
 
     def HasNotebook(self):
@@ -1138,7 +1148,10 @@ class AuiPaneInfo:
         Returns:
             True si le panneau correspond à une page de notebook.
         """
-        return self.HasNotebook()
+        return (
+            self.HasNotebook()
+            and self.dock_direction == AUI_DOCK_NOTEBOOK_PAGE
+        )
 
     def IsNotebookControl(self):
         """
@@ -1147,19 +1160,21 @@ class AuiPaneInfo:
         Returns:
             True si un contrôle notebook est associé.
         """
-        return getattr(self, "notebook_control", None) is not None
+        return self.HasNotebook() and not self.IsNotebookPage()
 
-    def SetNameFromNotebookId(self, idx):
+    def SetNameFromNotebookId(self, idx=None):
         """
         Génère un nom de panneau basé sur l'identifiant du notebook.
 
         Args:
-            idx: Indice de la page.
+            idx: Identifiant du notebook. Par défaut, l'identifiant courant.
 
         Returns:
             self: pour le chaînage.
         """
-        self.name = f"notebook_page_{idx}"
+        notebook_id = self.notebook_id if idx is None else idx
+        if notebook_id >= 0:
+            self.name = f"__notebook_{notebook_id}"
         return self
 
     def CaptionVisible(self, visible=True):

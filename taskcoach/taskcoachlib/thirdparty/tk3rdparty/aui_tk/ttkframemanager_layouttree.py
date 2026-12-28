@@ -3,8 +3,8 @@
 """Construction d'un arbre de disposition depuis une perspective AUI.
 
 Les informations historiques AuiPaneInfo restent la référence.
-L'arbre représente uniquement leur projection dans des PanedWindow
-imbriqués et ne nécessite aucun format de sauvegarde supplémentaire.
+L'arbre représente les docks dans des PanedWindow imbriqués et les pages
+dans des notebooks automatiques, sans format de sauvegarde supplémentaire.
 """
 
 from dataclasses import dataclass
@@ -23,6 +23,15 @@ class PaneNode:
     """Feuille représentant un panneau AUI."""
 
     name: str
+
+
+@dataclass(frozen=True)
+class NotebookNode:
+    """Conteneur représentant un notebook automatique et ses pages."""
+
+    name: str
+    notebook_id: int
+    pages: tuple
 
 
 @dataclass(frozen=True)
@@ -70,11 +79,16 @@ def build_layout_tree(panes):
         panes: Collection d'instances AuiPaneInfo.
 
     Returns:
-        PaneNode, SplitNode ou None.
+        PaneNode, NotebookNode, SplitNode ou None.
     """
     groups = {}
+    notebook_pages = {}
 
     for pane in panes:
+        if pane.IsNotebookPage():
+            notebook_pages.setdefault(pane.notebook_id, []).append(pane)
+            continue
+
         if not pane.IsShown():
             continue
 
@@ -116,7 +130,22 @@ def build_layout_tree(panes):
 
         return make_split(
             orientation,
-            [PaneNode(pane.name) for pane in members],
+            [
+                NotebookNode(
+                    pane.name,
+                    pane.notebook_id,
+                    tuple(
+                        PaneNode(page.name)
+                        for page in sorted(
+                            notebook_pages.get(pane.notebook_id, ()),
+                            key=lambda page: page.dock_pos,
+                        )
+                    ),
+                )
+                if pane.IsNotebookControl()
+                else PaneNode(pane.name)
+                for pane in members
+            ],
             key=("dock", *key),
         )
 

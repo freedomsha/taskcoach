@@ -21,6 +21,7 @@ from .tkframemanager_elements import (
 from .ttkframemanager_floating import ManagedFrame, TtkFloatingFrame
 from .ttkframemanager_guides import DockingGuides
 from .ttkframemanager_layouttree import (
+    NotebookNode,
     PaneNode,
     SplitNode,
     build_layout_tree,
@@ -97,6 +98,7 @@ class TtkGridLayout:
         self._entries = []  # Liste
         self._split = None  # Séparateur
         self._slots = {}  #
+        self._notebook_page_hosts = {}
         # Si l'enveloppe Canvas et la barre de défilement sont activées
         if scrollable:
             self.root = tk.Frame(parent)
@@ -560,10 +562,46 @@ class TtkGridLayout:
         dans la nouvelle hiérarchie graphique.
 
         Args:
-            node: PaneNode ou SplitNode.
+            node: PaneNode, NotebookNode ou SplitNode.
             parent: Parent graphique du nouvel emplacement.
             entries: Panneaux indexés par leur nom.
         """
+        if isinstance(node, NotebookNode):
+            entry = entries[node.name]
+            widget = entry["widget"]
+
+            slot = tk.Frame(parent)
+            slot.rowconfigure(0, weight=1)
+            slot.columnconfigure(0, weight=1)
+
+            widget.grid(
+                in_=slot,
+                row=0,
+                column=0,
+                sticky="nsew",
+            )
+
+            widget.lift()
+
+            self._slots[widget] = slot
+
+            for page in node.pages:
+                page_entry = entries.get(page.name)
+                host_info = self._notebook_page_hosts.get(
+                    page_entry["widget"]
+                ) if page_entry is not None else None
+                if host_info is not None:
+                    host_info[1].rowconfigure(0, weight=1)
+                    host_info[1].columnconfigure(0, weight=1)
+                    page_entry["widget"].grid(
+                        in_=host_info[1],
+                        row=0,
+                        column=0,
+                        sticky="nsew",
+                    )
+
+            return slot
+
         if isinstance(node, PaneNode):
             entry = entries[node.name]
             widget = entry["widget"]
@@ -938,7 +976,8 @@ class AuiManager:
         """
         self._frame = None
         self._panes = []
-        self._notebooks = []
+        self._notebooks = {}
+        self._notebook_page_hosts = {}
         self._docks = []
         self._uiparts = []
         self._art = None
@@ -1428,13 +1467,14 @@ class AuiManager:
             return self.AddPane4(window, arg1, target)
         return self.AddPane1(window, arg1)
 
-    def AddPane1(self, window, pane_info=None):
+    def AddPane1(self, window, pane_info=None, update=True):
         """
         Ajoute un panneau AUI ayant déjà une direction, une position, etc.
 
         Args:
             window: Panneau à ajouter
             pane_info: Informations sur le panneau
+            update: Indique si la disposition doit être actualisée.
 
         Returns:
             L'objet ``AuiPaneInfo`` créé.
@@ -1467,8 +1507,8 @@ class AuiManager:
         self._panes.append(pane)
 
         try:
-            # Mise à jour de l'interface
-            self.Update()
+            if update:
+                self.Update()
         except Exception:
             if pane.frame is None and not any(
                 entry["pane"] is pane for entry in self._layout._entries
@@ -1528,8 +1568,33 @@ class AuiManager:
         Returns:
             L'objet ``AuiPaneInfo`` créé.
         """
-        pane = self.AddPane1(window, pane_info)
-        pane.notebook_id = 0 if target else -1
+        if not isinstance(target, AuiPaneInfo) or target not in self._panes:
+            raise ValueError("target doit être un panneau géré par cet AuiManager")
+        if not target.IsOk():
+            raise ValueError("target ne représente pas un panneau valide")
+
+        pane_info = pane_info or AuiPaneInfo()
+        self._prepare_pane_parent(window)
+        if pane_info.name and any(
+            pane.name == pane_info.name for pane in self._panes
+        ):
+            raise ValueError(
+                f"Un panneau nommé {pane_info.name!r} existe déjà."
+            )
+        if not pane_info.IsNotebookDockable():
+            return self.AddPane1(window, pane_info)
+        if not target.IsNotebookDockable() and not target.IsNotebookControl():
+            return self.AddPane1(window, pane_info)
+
+        if not target.HasNotebook():
+            self.CreateNotebookBase(self._panes, target)
+
+        pane_info.NotebookPage(
+            target.notebook_id,
+            tab_position=pane_info.dock_pos or 1000,
+        )
+        pane = self.AddPane1(window, pane_info, update=False)
+        self.Update()
         return pane
 
     def InsertPane(self, window, pane_info, direction=AUI_DOCK_LEFT):
@@ -1631,20 +1696,21 @@ class AuiManager:
 
         Args:
             parent (tk.Misc, optional): Parent du notebook. La fenêtre gérée
-                    est utilisée par défaut.
+                    est remplacée par le parent des panneaux si disponible.
 
         Returns:
             AuiNotebook: Notebook nouvellement créé.
         """
-        notebook = AuiNotebook(parent or self._frame)
-        self._notebooks.append(notebook)
+        notebook = AuiNotebook(parent or self._pane_parent or self._frame)
+        notebook_id = max(self._notebooks, default=-1) + 1
+        self._notebooks[notebook_id] = notebook
         return notebook
 
     def GetNotebooks(self):
         """Retourne les notebooks créés par ce gestionnaire.
 
             Returns:
-                list[AuiNotebook]: Liste des notebooks enregistrés.
+                dict[int, AuiNotebook]: Notebooks indexés par leur identifiant.
         """
         return self._notebooks
 
@@ -1688,15 +1754,283 @@ class AuiManager:
         """
         return getattr(self, "_autoNBStyle", AUI_NB_DEFAULT_STYLE)
 
+    def CreateNotebookBase(self, panes, pane_info):
+        """Transforme un panneau en première page d'un notebook automatique."""
+        notebook_ids = set(self._notebooks)
+        notebook_ids.update(
+            pane.notebook_id
+            for pane in panes
+            if pane.IsNotebookControl()
+        )
+        notebook_id = max(notebook_ids, default=-1) + 1
+        while any(
+            pane.name == f"__notebook_{notebook_id}"
+            for pane in panes
+        ):
+            notebook_id += 1
+
+        base_info = (
+            AuiPaneInfo()
+            .SetDockPos(
+                pane_info.dock_direction,
+                pane_info.dock_layer,
+                pane_info.dock_row,
+                pane_info.dock_pos,
+            )
+            .NotebookControl(notebook_id)
+            .CloseButton(False)
+            .SetNameFromNotebookId()
+            .NotebookDockable(False)
+            .Floatable(pane_info.IsFloatable())
+        )
+        base_info.best_size = pane_info.best_size
+        panes.append(base_info)
+        pane_info.NotebookPage(notebook_id)
+        return base_info
+
     def UpdateNotebook(self, notebook=None):
-        """Point d'extension conservé pour la compatibilité avec l'API AUI.
+        """Synchronise les notebooks automatiques avec les panneaux gérés."""
+        if self._layout is not None:
+            self._layout._notebook_page_hosts = self._notebook_page_hosts
 
-            L'implémentation Tkinter actuelle ne réalise aucun traitement ici.
+        page_panes = {}
+        control_panes = {}
+        for pane in self._panes:
+            if pane.IsNotebookPage():
+                page_panes.setdefault(pane.notebook_id, []).append(pane)
+            elif pane.IsNotebookControl():
+                control_panes[pane.notebook_id] = pane
 
-            Args:
-                notebook (AuiNotebook, optional): Notebook à actualiser.
-        """
-        return None
+        for notebook_id, pages in list(page_panes.items()):
+            if notebook_id not in control_panes:
+                base = (
+                    AuiPaneInfo()
+                    .SetDockPos(
+                        AUI_DOCK_LEFT,
+                        pages[0].dock_layer,
+                        pages[0].dock_row,
+                        pages[0].dock_pos,
+                    )
+                    .NotebookControl(notebook_id)
+                    .CloseButton(False)
+                    .SetNameFromNotebookId()
+                    .NotebookDockable(False)
+                    .Floatable(pages[0].IsFloatable())
+                )
+                if any(
+                    pane.name == base.name for pane in self._panes
+                ):
+                    raise ValueError(
+                        f"Le nom de notebook {base.name!r} est déjà utilisé."
+                    )
+                self._panes.append(base)
+                control_panes[notebook_id] = base
+
+        for notebook_id, control in control_panes.items():
+            active_notebook = self._notebooks.get(notebook_id)
+            if active_notebook is None or not active_notebook.winfo_exists():
+                active_notebook = AuiNotebook(
+                    self._pane_parent or self._frame
+                )
+                self._notebooks[notebook_id] = active_notebook
+                active_notebook._notebook.bind(
+                    "<<NotebookTabChanged>>",
+                    lambda _event, nid=notebook_id:
+                        self._sync_notebook_selection(nid),
+                    add="+",
+                )
+            control.window = active_notebook
+
+        for notebook_id in set(self._notebooks) | set(control_panes):
+            active_notebook = self._notebooks.get(notebook_id)
+            control = control_panes.get(notebook_id)
+            pages = sorted(
+                page_panes.get(notebook_id, ()),
+                key=lambda pane: pane.dock_pos,
+            )
+
+            if active_notebook is None:
+                continue
+
+            expected_windows = {pane.window for pane in pages}
+            current_selection = active_notebook.GetCurrentPage()
+            selected_window = next(
+                (
+                    window
+                    for window, (page_id, host) in self._notebook_page_hosts.items()
+                    if page_id == notebook_id and host is current_selection
+                ),
+                None,
+            )
+            for page_index in reversed(range(active_notebook.GetPageCount())):
+                host = active_notebook.GetPage(page_index)
+                pane_window = next(
+                    (
+                        window
+                        for window, (page_id, page_host)
+                        in self._notebook_page_hosts.items()
+                        if page_id == notebook_id and page_host is host
+                    ),
+                    None,
+                )
+                if pane_window not in expected_windows:
+                    active_notebook.RemovePage(page_index)
+                    if pane_window is not None:
+                        self._notebook_page_hosts.pop(pane_window, None)
+                        try:
+                            pane_window.grid_forget()
+                        except tk.TclError:
+                            pass
+                    host.destroy()
+
+            ordered_existing = [
+                pane.window
+                for index in range(active_notebook.GetPageCount())
+                for host in (active_notebook.GetPage(index),)
+                for pane in pages
+                if self._notebook_page_hosts.get(pane.window)
+                == (notebook_id, host)
+            ]
+            if ordered_existing != [
+                pane.window for pane in pages if pane.window in ordered_existing
+            ]:
+                for page_index in reversed(range(active_notebook.GetPageCount())):
+                    active_notebook.RemovePage(page_index)
+
+            for page_order, page in enumerate(pages):
+                host_info = self._notebook_page_hosts.get(page.window)
+                if host_info is None or host_info[0] != notebook_id:
+                    host = tk.Frame(active_notebook._notebook)
+                    host.rowconfigure(0, weight=1)
+                    host.columnconfigure(0, weight=1)
+                    self._notebook_page_hosts[page.window] = (
+                        notebook_id,
+                        host,
+                    )
+                    host_info = (notebook_id, host)
+                host = host_info[1]
+                page_index = active_notebook.GetPageIndex(host)
+                title = page.caption or page.name
+                if page_index < 0:
+                    active_notebook.InsertPage(
+                        page_order,
+                        host,
+                        title,
+                        False,
+                        page.icon,
+                        tooltip=getattr(page, "tooltip", ""),
+                    )
+                    page_index = active_notebook.GetPageIndex(host)
+                    page.window.grid(
+                        in_=host,
+                        row=0,
+                        column=0,
+                        sticky="nsew",
+                    )
+                else:
+                    active_notebook.SetPageText(page_index, title)
+                    active_notebook.SetPageBitmap(page_index, page.icon)
+                    active_notebook.SetPageTooltip(
+                        page_index,
+                        getattr(page, "tooltip", ""),
+                    )
+
+                active_notebook.HidePage(page_index, not page.IsShown())
+
+            if active_notebook.GetPageCount() == 1:
+                page = pages[0]
+                if control is not None:
+                    page.SetDockPos(
+                        control.dock_direction,
+                        control.dock_layer,
+                        control.dock_row,
+                        control.dock_pos,
+                    )
+                    if control.IsFloating():
+                        page.Float()
+                    if self._layout is not None:
+                        self._layout.remove(active_notebook, rebuild=False)
+                    if control in self._panes:
+                        self._panes.remove(control)
+
+                host_info = self._notebook_page_hosts.pop(page.window, None)
+                if host_info is not None:
+                    page_index = active_notebook.GetPageIndex(host_info[1])
+                    if page_index >= 0:
+                        active_notebook.RemovePage(page_index)
+                    page.window.grid_forget()
+                    host_info[1].destroy()
+                page.notebook_id = -1
+                active_notebook.destroy()
+                self._notebooks.pop(notebook_id, None)
+                continue
+
+            if active_notebook.GetPageCount() == 0:
+                if control is not None:
+                    if self._layout is not None:
+                        self._layout.remove(active_notebook, rebuild=False)
+                    if control in self._panes:
+                        self._panes.remove(control)
+                active_notebook.destroy()
+                self._notebooks.pop(notebook_id, None)
+                continue
+
+            visible_pages = [page for page in pages if page.IsShown()]
+            if control is not None:
+                control.Show(bool(visible_pages))
+            if visible_pages:
+                selected_page = next(
+                    (
+                        page for page in visible_pages
+                        if page.window is selected_window
+                    ),
+                    next(
+                        (
+                            page for page in visible_pages
+                            if page.HasFlag(AuiPaneInfo.optionActive)
+                        ),
+                        visible_pages[0],
+                    ),
+                )
+                host = self._notebook_page_hosts[selected_page.window][1]
+                active_notebook.SetSelectionToWindow(host)
+                for page in pages:
+                    page.SetFlag(
+                        AuiPaneInfo.optionActive,
+                        page is selected_page,
+                    )
+            else:
+                active_notebook.ClearSelection()
+                for page in pages:
+                    page.SetFlag(AuiPaneInfo.optionActive, False)
+
+        for notebook_id in list(self._notebooks):
+            if notebook_id in control_panes or notebook_id in page_panes:
+                continue
+            active_notebook = self._notebooks.pop(notebook_id)
+            if active_notebook.winfo_exists():
+                active_notebook.destroy()
+
+    def _sync_notebook_selection(self, notebook_id):
+        """Synchronise les flags actifs après un changement d'onglet utilisateur."""
+        notebook = self._notebooks.get(notebook_id)
+        if notebook is None:
+            return
+        selected_host = notebook.GetCurrentPage()
+        selected_window = next(
+            (
+                window
+                for window, (page_id, host) in self._notebook_page_hosts.items()
+                if page_id == notebook_id and host is selected_host
+            ),
+            None,
+        )
+        for pane in self._panes:
+            if pane.IsNotebookPage() and pane.notebook_id == notebook_id:
+                pane.SetFlag(
+                    AuiPaneInfo.optionActive,
+                    pane.window is selected_window,
+                )
 
     # def SavePaneInfo(self, pane):
     #     return json.dumps(
@@ -1959,6 +2293,7 @@ class AuiManager:
             "row": "dock_row",
             "pos": "dock_pos",
             "prop": "dock_proportion",
+            "notebookid": "notebook_id",
         }
 
         # Restaure les propriétés numériques lorsqu'elles sont valides.
@@ -2761,12 +3096,19 @@ class AuiManager:
 
         self._updating = True
         try:
+            self.UpdateNotebook()
             for pane in self._panes:
                 if pane.window is None:
                     continue
 
                 if not pane.IsShown():
-                    if pane.IsFloating() and pane.frame is not None:
+                    if pane.IsNotebookPage() and not pane.IsFloating():
+                        if self._layout is not None and not any(
+                            entry["widget"] is pane.window
+                            for entry in self._layout._entries
+                        ):
+                            self._layout.add(pane.window, pane)
+                    elif pane.IsFloating() and pane.frame is not None:
                         if pane.frame.wm_state() != "withdrawn":
                             pane.frame.wm_withdraw()
                     else:
@@ -2878,6 +3220,19 @@ class AuiManager:
         for pane in getattr(self, "_panes", []):
             if pane.frame is not None and pane.frame.winfo_exists():
                 self._release_floating_frame(pane)
+        for window in list(self._notebook_page_hosts):
+            try:
+                window.grid_forget()
+            except tk.TclError:
+                pass
+        for notebook in self._notebooks.values():
+            if notebook.winfo_exists():
+                notebook.destroy()
+        self._notebooks.clear()
+        self._notebook_page_hosts.clear()
+        for pane in self._panes:
+            if pane.IsNotebookControl():
+                pane.window = None
         if self._layout is not None:
             self._layout.clear()
             self._layout.destroy()

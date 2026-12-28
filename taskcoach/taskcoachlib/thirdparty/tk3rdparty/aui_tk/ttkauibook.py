@@ -498,10 +498,14 @@ class AuiNotebook(ttk.Frame):
         # self._notebook.insert(page_idx, page, text=caption)
         # ttk.Notebook ne fournit pas de tooltip natif. La valeur reste
         # disponible via GetPageTooltip, comme dans l'API AUI.
-        if not self._notebook.tabs():
-            self._notebook.add(page, text=caption)
+        tab_options = {"text": caption}
+        if bitmap is not None:
+            tab_options["image"] = bitmap
+        tabs = self._notebook.tabs()
+        if not tabs or page_idx >= len(tabs):
+            self._notebook.add(page, **tab_options)
         else:
-            self._notebook.insert(page_idx, page, text=caption)
+            self._notebook.insert(page_idx, page, **tab_options)
         # Application de l'état désactivé si applicable
         if not getattr(info, "enabled", True):
             self._notebook.tab(page, state="disabled")
@@ -702,6 +706,10 @@ class AuiNotebook(ttk.Frame):
             bitmap: Image ou icône de l'onglet.
         """
         self._pages[i].bitmap = bitmap
+        self._notebook.tab(
+            self._pages[i].window,
+            image=bitmap if bitmap is not None else "",
+        )
 
     def GetPageBitmap(self, i):
         """Renvoie l'icône associée à un onglet donné.
@@ -846,6 +854,9 @@ class AuiNotebook(ttk.Frame):
         """
         if not self._pages:
             return -1
+        if not any(not page.hidden for page in self._pages):
+            self._selection = -1
+            return -1
         try:
             selected = self._notebook.select()
             if selected:
@@ -853,6 +864,8 @@ class AuiNotebook(ttk.Frame):
                 index = self.GetPageIndex(widget)
                 if index >= 0:
                     self._selection = index
+            else:
+                self._selection = -1
         except tk.TclError:
             pass
         return self._selection
@@ -922,6 +935,12 @@ class AuiNotebook(ttk.Frame):
             int: L'ancien index de sélection, ou -1 si introuvable.
         """
         return self.SetSelection(self.GetPageIndex(page))
+
+    def ClearSelection(self):
+        """Désélectionne toutes les pages du carnet."""
+        self._selection = -1
+        for page in self._pages:
+            page.active = False
 
     def GetPageCount(self):
         """Renvoie le nombre total de pages enregistrées dans le carnet.
