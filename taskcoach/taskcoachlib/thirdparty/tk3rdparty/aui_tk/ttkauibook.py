@@ -483,7 +483,10 @@ class AuiNotebook(ttk.Frame):
         if page.winfo_parent() != str(self._notebook):
             raise ValueError("Avec ttk.Notebook, chaque page doit avoir le notebook comme parent")
         # Borne l'index d'insertion dans les limites actuelles de la liste
-        page_idx = max(0, min(int(page_idx), len(self._pages)-1))
+        # page_idx = max(0, min(int(page_idx), len(self._pages)-1))
+        # Autorisation des positions de 0 à len(self._pages) inclus,
+        # ce qui correspond bien à une insertion :
+        page_idx = max(0, min(int(page_idx), len(self._pages)))
         info = AuiNotebookPage()
         info.window = page
         info.caption = caption

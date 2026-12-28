@@ -914,6 +914,18 @@ class TestCarnet(CasGraphique):
         self.root.update_idletasks()
         self.assertIsNotNone(self.nb.GetTabContainer())
 
+    def test_ajouts_successifs_conservent_l_ordre(self):
+        pages = self._pages()
+
+        self.assertEqual(
+            [self.nb.GetPageText(i) for i in range(3)],
+            ["Premiere", "Deuxieme", "Troisieme"],
+        )
+        self.assertEqual(
+            [self.nb.GetPage(i) for i in range(3)],
+            pages,
+        )
+
 
 @_gui
 class TestAuxiliaires(CasGraphique):
