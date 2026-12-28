@@ -273,26 +273,29 @@ class DemoTkAui:
                   % (cible, gestion))
 
     def _amarre_flottant(self):
-        """Transforme le panneau gauche en fenetre flottante via wm manage."""
-        cadre = self.panneau_gauche
-        cadre.pack_forget()
-        self.root.tk.call('wm', 'manage', cadre._w)
-        self.root.tk.call('wm', 'title', cadre._w, 'Arbre (flottant)')
-        self.root.tk.call('wm', 'geometry', cadre._w, '240x180+120+120')
+        """Détache le panneau gauche par le gestionnaire AUI."""
+
+        frame = self.mgr.FloatPane(self.pa)
+        if frame is None:
+            raise RuntimeError("Impossible de détacher le panneau gauche")
+
+        frame.wm_title("Arbre (flottant)")
+        frame.wm_geometry("240x180+120+120")
+
         self.root.update_idletasks()
-        geometrie = str(self.root.tk.call('wm', 'geometry', cadre._w))
-        self._log('panneau flottant : %s' % geometrie)
+        self._log("panneau flottant : %s" % frame.wm_geometry())
 
     def _reamarrer(self):
-        """Rattache le panneau flottant a la disposition geree."""
-        cadre = self.panneau_gauche
-        try:
-            self.root.tk.call('wm', 'forget', cadre._w)
-        except Exception:
-            pass
-        self.mgr.Update()
+        """Réintègre le panneau gauche dans la disposition AUI."""
+
+        if not self.mgr.DockPane(self.pa):
+            raise RuntimeError("Impossible de réamarrer le panneau gauche")
+
         self.root.update_idletasks()
-        self._log('panneau re-amarre (gestion=%s)' % cadre.winfo_manager())
+        self._log(
+            "panneau réamarré (gestion=%s)"
+            % self.panneau_gauche.winfo_manager()
+        )
 
     # ------------------------------------------------------------------
     # sequence automatique (validation sans intervention)
@@ -307,7 +310,7 @@ class DemoTkAui:
 
         # 1 : etat initial
         self.root.update_idletasks()
-        resultats['initial'] = (self.panneau_gauche.winfo_manager() == 'pack'
+        resultats['initial'] = (self.panneau_gauche.winfo_manager() == 'grid'
                                 and self.pa.dock_direction == cst.AUI_DOCK_LEFT)
 
         # 2 : appui sur la legende
@@ -329,7 +332,7 @@ class DemoTkAui:
         self._amarre(self._cible_survollee())
         self.root.update_idletasks()
         resultats['reamarre'] = (self.pa.dock_direction == cst.AUI_DOCK_RIGHT
-                                 and self.panneau_gauche.winfo_manager() == 'pack')
+                                 and self.panneau_gauche.winfo_manager() == 'grid')
 
         # 5 : flottant via wm manage
         self._amarre_flottant()
@@ -339,7 +342,7 @@ class DemoTkAui:
 
         # 6 : retour dans la disposition
         self._reamarrer()
-        resultats['retour_disposition'] = self.panneau_gauche.winfo_manager() == 'pack'
+        resultats['retour_disposition'] = self.panneau_gauche.winfo_manager() == 'grid'
 
         # 7 : selection du carnet
         if self.notebook.GetPageCount() >= 2:

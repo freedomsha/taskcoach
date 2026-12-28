@@ -1038,7 +1038,7 @@ class TestGestionnaire(CasGraphique):
         self.root.update_idletasks()
         return gauche, droite, bas, centre, pa, pb, pc, pd
 
-    def test_amarrage_par_pack(self):
+    def test_amarrage_par_grid(self):
         gauche, droite, bas, centre, *_ = self._quatre_panneaux()
         for cadre in (gauche, droite, bas, centre):
             self.assertEqual(cadre.winfo_manager(), 'grid')
@@ -1170,6 +1170,7 @@ class TestDemoSequenceAuto(unittest.TestCase):
         try:
             application = demotkaui.DemoTkAui(auto=False, duree=0)
             succes = application.executer_sequence_auto()
+            j
         finally:
             if application is not None:
                 try:
