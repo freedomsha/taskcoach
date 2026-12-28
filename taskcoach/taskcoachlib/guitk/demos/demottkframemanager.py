@@ -3,10 +3,10 @@
 import tkinter as tk
 from tkinter import ttk
 # try:
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import AuiManager
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkauibook import AuiNotebook
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_LEFT, AUI_DOCK_RIGHT
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import AuiManager
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkauibook import AuiNotebook
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_LEFT, AUI_DOCK_RIGHT
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiPaneInfo
 # except ImportError:
 #     from ttkframemanager_auimanager import AuiManager
 #     from ttkauibook import AuiNotebook

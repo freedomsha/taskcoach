@@ -163,8 +163,8 @@ except ModuleNotFoundError:
 from taskcoachlib.i18n import _
 # import taskcoachlib.guitk.menutk
 from pubsub import pub  # pip install PyPubSub
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_CENTER, AUI_DOCK_RIGHT
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiPaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_CENTER, AUI_DOCK_RIGHT
 
 log = logging.getLogger(__name__)
 

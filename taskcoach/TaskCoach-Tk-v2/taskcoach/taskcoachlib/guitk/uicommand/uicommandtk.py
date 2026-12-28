@@ -6956,7 +6956,7 @@ class MoveViewerTop(MoveViewerCommand):
 class MoveViewerBottom(MoveViewerCommand):
     """Dock the current viewer to the bottom."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_BOTTOM
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_BOTTOM
         kwargs.setdefault("menuText", _("Move viewer &Bottom"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the bottom"))
         super().__init__(*args, direction=AUI_DOCK_BOTTOM, layer=0, **kwargs)
@@ -6965,7 +6965,7 @@ class MoveViewerBottom(MoveViewerCommand):
 class MoveViewerLeftOuter(MoveViewerCommand):
     """Dock the current viewer to the far left."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_LEFT
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_LEFT
         kwargs.setdefault("menuText", _("Move viewer &Left (Outer)"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the far left"))
         super().__init__(*args, direction=AUI_DOCK_LEFT, layer=1, **kwargs)
@@ -6974,7 +6974,7 @@ class MoveViewerLeftOuter(MoveViewerCommand):
 class MoveViewerRightOuter(MoveViewerCommand):
     """Dock the current viewer to the far right."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_RIGHT
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_RIGHT
         kwargs.setdefault("menuText", _("Move viewer &Right (Outer)"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the far right"))
         super().__init__(*args, direction=AUI_DOCK_RIGHT, layer=1, **kwargs)
@@ -6983,7 +6983,7 @@ class MoveViewerRightOuter(MoveViewerCommand):
 class MoveViewerTopOuter(MoveViewerCommand):
     """Dock the current viewer to the far top."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_TOP
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_TOP
         kwargs.setdefault("menuText", _("Move viewer &Top (Outer)"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the far top"))
         super().__init__(*args, direction=AUI_DOCK_TOP, layer=1, **kwargs)
@@ -6992,7 +6992,7 @@ class MoveViewerTopOuter(MoveViewerCommand):
 class MoveViewerBottomOuter(MoveViewerCommand):
     """Dock the current viewer to the far bottom."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_BOTTOM
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_BOTTOM
         kwargs.setdefault("menuText", _("Move viewer &Bottom (Outer)"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the far bottom"))
         super().__init__(*args, direction=AUI_DOCK_BOTTOM, layer=1, **kwargs)
@@ -7001,7 +7001,7 @@ class MoveViewerBottomOuter(MoveViewerCommand):
 class MoveViewerCenter(MoveViewerCommand):
     """Dock the current viewer to the center."""
     def __init__(self, *args, **kwargs):
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import AUI_DOCK_CENTER
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import AUI_DOCK_CENTER
         kwargs.setdefault("menuText", _("Move viewer &Center"))
         kwargs.setdefault("helpText", _("Dock the current viewer to the center"))
         super().__init__(*args, direction=AUI_DOCK_CENTER, layer=0, **kwargs)

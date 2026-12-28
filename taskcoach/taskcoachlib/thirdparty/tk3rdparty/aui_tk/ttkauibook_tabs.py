@@ -26,7 +26,7 @@ Contenu :
 # _inside n’est pas utilisée dans ce fichier. Elle est probablement destinée à être utilisée pour le hit-test à venir.
 
 import tkinter as tk
-from tkinter import ttk
+# from tkinter import ttk
 
 try:
     from .aui_tk_constants import *
@@ -548,12 +548,12 @@ class AuiTabContainer:
                 pass
 
 
-class AuiTabCtrl(ttk.Frame, AuiTabContainer):
+class AuiTabCtrl(tk.Frame, AuiTabContainer):
     """Adaptateur ttk conservant le nom historique AuiTabCtrl.
     
-    Hérite à la fois de ``ttk.Frame`` (pour être un widget Tk) et de
+    Hérite à la fois de `tk.Frame` (pour être un widget Tk) et de
     :class:`AuiTabContainer` (pour la logique des pages). Il relaie les
-    événements souris et clavier du ``ttk.Notebook`` vers ses propres
+    événements souris et clavier du `ttk.Notebook` vers ses propres
     gestionnaires.
     """
 
@@ -568,7 +568,7 @@ class AuiTabCtrl(ttk.Frame, AuiTabContainer):
             size: Taille wx d'origine (non utilisée).
             style: Styles wx d'origine (non utilisés).
         """
-        ttk.Frame.__init__(self, parent)
+        tk.Frame.__init__(self, parent)
         AuiTabContainer.__init__(self, parent)
         self._click_pt = (-1, -1)
         self._is_dragging = False

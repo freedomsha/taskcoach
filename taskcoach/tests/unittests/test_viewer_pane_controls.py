@@ -5,16 +5,16 @@ from unittest.mock import Mock
 
 from taskcoachlib.guitk.viewer.basetk import Viewer
 from taskcoachlib.guitk.viewer.containertk import ViewerContainer
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.aui_tk_constants import (
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.aui_tk_constants import (
     AUI_BUTTON_CLOSE,
     AUI_BUTTON_MAXIMIZE_RESTORE,
     AUI_BUTTON_MINIMIZE,
     AUI_BUTTON_PIN,
 )
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import (
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import (
     AuiPaneInfo,
 )
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import (
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import (
     AuiManager,
 )
 

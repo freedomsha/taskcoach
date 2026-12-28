@@ -8,7 +8,7 @@ opérations de panneaux, mais utilise une disposition ttk explicite.
 import logging
 import json
 import tkinter as tk
-from tkinter import ttk
+# from tkinter import ttk
 
 from .tkframemanager_elements import (
     AuiDockInfo,
@@ -99,13 +99,13 @@ class TtkGridLayout:
         self._slots = {}  #
         # Si l'enveloppe Canvas et la barre de défilement sont activées
         if scrollable:
-            self.root = ttk.Frame(parent)
+            self.root = tk.Frame(parent)
             self.root.grid(row=0, column=0, sticky="nsew")
             parent.rowconfigure(0, weight=1)
             parent.columnconfigure(0, weight=1)
 
             self.canvas = tk.Canvas(self.root, highlightthickness=0)
-            self.scrollbar = ttk.Scrollbar(
+            self.scrollbar = tk.Scrollbar(
                 self.root, orient="vertical", command=self.canvas.yview
             )
             self.canvas.configure(yscrollcommand=self.scrollbar.set)
@@ -115,7 +115,7 @@ class TtkGridLayout:
             self.root.rowconfigure(0, weight=1)
             self.root.columnconfigure(0, weight=1)
 
-            self.parent = ttk.Frame(self.canvas)
+            self.parent = tk.Frame(self.canvas)
             self._canvas_window = self.canvas.create_window(
                 0, 0, window=self.parent, anchor="nw"
             )
@@ -568,7 +568,7 @@ class TtkGridLayout:
             entry = entries[node.name]
             widget = entry["widget"]
 
-            slot = ttk.Frame(parent)
+            slot = tk.Frame(parent)
             slot.rowconfigure(0, weight=1)
             slot.columnconfigure(0, weight=1)
 

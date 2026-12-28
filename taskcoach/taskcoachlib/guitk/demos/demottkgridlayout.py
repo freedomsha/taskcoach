@@ -8,8 +8,8 @@ import tkinter as tk
 from tkinter import ttk
 
 # try:
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import AuiManager
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import AuiManager
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiPaneInfo
 # except ImportError:
 #     from ttkframemanager_auimanager import AuiManager
 #     from tkframemanager_elements import AuiPaneInfo

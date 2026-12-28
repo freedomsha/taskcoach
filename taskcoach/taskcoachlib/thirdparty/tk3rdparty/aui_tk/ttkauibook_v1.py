@@ -19,7 +19,7 @@ import json
 import tkinter as tk
 from tkinter import ttk
 
-from .tkauibook_aux import AuiNotebookPage, AuiNotebookEvent
+from .ttkauibook_aux import AuiNotebookPage, AuiNotebookEvent
 from .aui_tk_constants import *
 
 
@@ -85,7 +85,7 @@ class AuiNotebook(ttk.Frame):
         self._navigatorIcon = None
         self._notebook = ttk.Notebook(self)
         self._notebook.pack(fill="both", expand=True)
-        self._notebook.bind("<<NotebookTabChanged>>", self._OnTtkTabChanged)
+        self._notebook.bind("<<NotebookTabChanged>>", self._OnTkTabChanged)
         self._notebook.bind("<Button-1>", self._OnTabPress, add="+")
         self._notebook.bind("<ButtonRelease-1>", self._OnTabRelease, add="+")
         self._drag_index = None
@@ -100,7 +100,7 @@ class AuiNotebook(ttk.Frame):
             except (TypeError, IndexError, tk.TclError):
                 pass
 
-    def _OnTtkTabChanged(self, event=None):
+    def _OnTkTabChanged(self, event=None):
         try:
             widget = self._notebook.nametowidget(self._notebook.select())
             index = self.GetPageIndex(widget)

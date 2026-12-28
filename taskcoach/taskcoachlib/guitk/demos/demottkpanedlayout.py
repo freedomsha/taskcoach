@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 # try:
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import TtkGridLayout, TtkPanePlacement
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import TtkGridLayout, TtkPanePlacement
 # except ImportError:
 #     from ttkframemanager_auimanager import TtkPaneLayout, TtkPanePlacement
 

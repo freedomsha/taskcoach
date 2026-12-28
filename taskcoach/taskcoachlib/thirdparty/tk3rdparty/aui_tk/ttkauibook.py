@@ -33,18 +33,18 @@ Ce module fournit :
 
 import json
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk  # Indispensable pour le NoteBook
 
 from .ttkauibook_aux import AuiNotebookPage, AuiNotebookEvent
 from .aui_tk_constants import *
 
 
-class TabFrame(ttk.Frame):
+class TabFrame(tk.Frame):
     """Conteneur de compatibilité pour les panneaux et groupes d'onglets.
 
     Dans l'architecture AUI d'origine (wxPython), un ``TabFrame`` encapsule
     un conteneur d'onglets (``AuiTabCtrl``) et la zone d'affichage des pages
-    associées. Cette classe fournit un adaptateur basé sur ``ttk.Frame``
+    associées. Cette classe fournit un adaptateur basé sur ``tk.Frame``
     reproduisant l'interface géométrique et d'affichage attendue.
 
     Attributes:
@@ -188,7 +188,7 @@ class AuiNotebook(ttk.Frame):
         self._notebook.pack(fill="both", expand=True)  # à changer en grid ?
 
         # Liaison des événements de changement d'onglet et de glisser-déposer
-        self._notebook.bind("<<NotebookTabChanged>>", self._OnTtkTabChanged)
+        self._notebook.bind("<<NotebookTabChanged>>", self._OnTkTabChanged)
         self._notebook.bind("<Button-1>", self._OnTabPress, add="+")
         self._notebook.bind("<ButtonRelease-1>", self._OnTabRelease, add="+")
         self._drag_index = None
@@ -205,7 +205,7 @@ class AuiNotebook(ttk.Frame):
             except (TypeError, IndexError, tk.TclError):
                 pass
 
-    def _OnTtkTabChanged(self, event=None):
+    def _OnTkTabChanged(self, event=None):
         """Synchronise l'état interne lorsqu'un changement d'onglet survient dans ttk.Notebook.
 
         Résout le nom du widget sélectionné renvoyé par ``ttk.Notebook.select()``
@@ -291,7 +291,7 @@ class AuiNotebook(ttk.Frame):
         """Détruit le widget et libère ses ressources (alias wx pour destroy)."""
         self.destroy()
 
-    def __getitem__(self, index):
+    def __getitem__(self, index):  # Todo : Signature non conforme index:int au lieu de key:str
         """Permet l'accès direct à la fenêtre d'une page par son index.
 
         Args:
@@ -874,7 +874,7 @@ class AuiNotebook(ttk.Frame):
         """
         return 0 <= indx < len(self._pages)
 
-    def SetSelection(self, new_page, force=False):
+    def SetSelection(self, selection, force=False):
         """Définit la page active par son index numérique.
 
         Vérifie que la page cible existe, n'est pas masquée et est activée,
@@ -882,12 +882,13 @@ class AuiNotebook(ttk.Frame):
         les drapeaux ``active`` de chaque page.
 
         Args:
-            new_page (int): Index de la nouvelle page à sélectionner.
+            selection (int): Index de la nouvelle page à sélectionner.
             force (bool, optional): Forcer la sélection (ignoré). Par défaut ``False``.
 
         Returns:
             int: L'ancien index de sélection, ou -1 si la sélection est invalide.
         """
+        new_page = selection
         if not 0 <= new_page < len(self._pages) or self._pages[new_page].hidden or not self._pages[new_page].enabled:
             return -1
         old = self.GetSelection()

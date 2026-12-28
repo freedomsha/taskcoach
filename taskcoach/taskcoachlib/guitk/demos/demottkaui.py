@@ -27,13 +27,13 @@ import tkinter as tk
 from tkinter import ttk
 
 # from taskcoachlib.guitk import aui_tk_constants as cst
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_constants as cst
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk import aui_tk_constants as cst
 # from taskcoachlib.guitk import tkframemanager as fm
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkframemanager as fm
 # from taskcoachlib.guitk.tkframemanager import AuiManager, AuiPaneInfo
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkframemanager as fm
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiPaneInfo
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import AuiManager
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiPaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import AuiManager
 
 
 class DemoTkAui:

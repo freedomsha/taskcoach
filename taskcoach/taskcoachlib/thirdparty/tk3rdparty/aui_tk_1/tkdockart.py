@@ -802,7 +802,6 @@ class AuiDefaultDockArt(object):
         :param `rect`: the pane caption rectangle;
         :param `pane`: the pane for which the button is drawn.
         """
-        # TODO: A utiliser pour les bandeaux !
         # if not pane:
         #     return
         #
@@ -876,33 +875,19 @@ class AuiDefaultDockArt(object):
         # # draw the button itself
         # dc.DrawBitmap(bmp, rect.x, rect.y, True)
         x, y, w, h = _rect(rect)
-        caption_colour = (
-            AUI_DOCKART_ACTIVE_CAPTION_COLOUR
-            if getattr(pane, "state", 0) & optionActive
-            else AUI_DOCKART_INACTIVE_CAPTION_COLOUR
-        )
-        fill = self.GetColor(caption_colour)
-        if button_state == AUI_BUTTON_STATE_HOVER:
-            fill = StepColour(fill, 115)
-        elif button_state == AUI_BUTTON_STATE_PRESSED:
-            fill = StepColour(fill, 85)
         dc.create_rectangle(
             x,
             y,
             x + w,
             y + h,
-            fill=_hex(fill),
+            fill=_hex(self.GetColor(AUI_DOCKART_ACTIVE_CAPTION_COLOUR)),
             outline="",
         )
         labels = {
             AUI_BUTTON_CLOSE: "×",
-            AUI_BUTTON_MINIMIZE: (
-                "+" if getattr(pane, "IsMinimized", lambda: False)() else "−"
-            ),
-            AUI_BUTTON_MAXIMIZE_RESTORE: (
-                "❐" if getattr(pane, "IsMaximized", lambda: False)() else "□"
-            ),
-            AUI_BUTTON_PIN: "↗",
+            AUI_BUTTON_MINIMIZE: "−",
+            AUI_BUTTON_MAXIMIZE_RESTORE: "□",
+            AUI_BUTTON_PIN: "•",
             AUI_BUTTON_OPTIONS: "⋮",
             AUI_BUTTON_WINDOWLIST: "▼",
         }
@@ -910,14 +895,8 @@ class AuiDefaultDockArt(object):
             x + w // 2,
             y + h // 2,
             text=labels.get(button, ""),
-            font=_font(size=10),
-            fill=_hex(
-                self.GetColor(
-                    AUI_DOCKART_ACTIVE_CAPTION_TEXT_COLOUR
-                    if getattr(pane, "state", 0) & optionActive
-                    else AUI_DOCKART_INACTIVE_CAPTION_TEXT_COLOUR
-                )
-            ),
+            font=_font(size=11),
+            fill="#000000",
         )
 
     def DrawSashGripper(self, dc, orient, rect):

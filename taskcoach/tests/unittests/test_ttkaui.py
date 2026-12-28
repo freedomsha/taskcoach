@@ -46,24 +46,24 @@ def _gui(classe):
 # l'arborescence, on fournit un alias vers tkauibar.py (memes classes).
 try:
     # import taskcoachlib.guitk.tkauibar_items  # noqa: F401
-    import taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkauibar_event_item  # noqa: F401
+    import taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkauibar_event_item  # noqa: F401
 except ImportError:
     _items = importlib.import_module('taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkauibar')
     sys.modules['taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkauibar_event_item'] = _items
 
 # from taskcoachlib.guitk import aui_tk_constants as cst
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_constants as cst
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk import aui_tk_constants as cst
 # from taskcoachlib.guitk import aui_tk_utilities as ut
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk  import aui_tk_utilities as ut
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import aui_tk_utilities as ut
 # from taskcoachlib.guitk import tkauibar as bar_items
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk  import tkauibar_event_item as bar_items
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import tkauibar_event_item as bar_items
 # from taskcoachlib.guitk import tkframemanager as fm
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import tkframemanager as fm
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk  import ttkframemanager_auimanager as fm
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk  import ttkframemanager_auimanager as fm
 # from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager import (AuiDockInfo, AuiDockingGuideInfo,
 #     AuiDockUIPart, AuiPaneButton, AuiManagerEvent, AuiPaneInfo, NonePaneInfo)
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import AuiDockInfo, AuiDockingGuideInfo, AuiDockUIPart, AuiPaneButton, AuiPaneInfo, AuiManagerEvent
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import AuiManager, NonePaneInfo
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import AuiDockInfo, AuiDockingGuideInfo, AuiDockUIPart, AuiPaneButton, AuiPaneInfo, AuiManagerEvent
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import AuiManager, NonePaneInfo
 
 
 def _fausse_page(caption='Onglet', active=True):
@@ -638,7 +638,7 @@ class TestArtAmarrage(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkdockart
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import tkdockart
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkdockart
         self.module = tkdockart
         self.art = tkdockart.AuiDefaultDockArt()
         self.canevas = self.tk.Canvas(self.root)
@@ -681,7 +681,7 @@ class TestArtBarreOutils(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibar_art
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import tkauibar_art
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauibar_art
         self.art = tkauibar_art.AuiDefaultToolBarArt()
         self.canevas = self.tk.Canvas(self.root)
 
@@ -711,7 +711,7 @@ class TestBarreOutils(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauitoolbar
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import tkauitoolbar
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauitoolbar
         # self.barre = tkauitoolbar.AuiToolBar(self.root)  # TypeError: AuiToolBar.__init__() missing 2 required positional arguments: 'window' and 'text'
         self.barre = tkauitoolbar.AuiToolBar(self.root, self.root, 'Barre outils')
         # self.barre.SetArtProvider(self.art)
@@ -771,7 +771,7 @@ class TestConteneurOnglets(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_tabs
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttkauibook_tabs
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_tabs
         self.conteneur = ttkauibook_tabs.AuiTabContainer(self.root)
         self.p1 = _fausse_page('Alpha')
         self.p1.window = 'w1'
@@ -831,7 +831,7 @@ class TestControleOnglets(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_tabs
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttkauibook_tabs
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_tabs
         self.ctrl = ttkauibook_tabs.AuiTabCtrl(self.root)
 
     def test_page_et_rendu(self):
@@ -918,7 +918,7 @@ class TestAuxiliaires(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tkauibook_aux
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttkauibook_aux
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook_aux
         self.aux = ttkauibook_aux
 
     def test_page_info(self):
@@ -956,7 +956,7 @@ class TestAuxiliaires(CasGraphique):
 
     def test_edition_de_texte(self):
         # from taskcoachlib.guitk import tkauibook
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttkauibook
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import ttkauibook
         nb = ttkauibook.AuiNotebook(self.root)
         page = _fausse_page('Onglet')
         editeur = self.aux.TabTextCtrl(nb, page, 0)
@@ -970,7 +970,7 @@ class TestSwitcher(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import aui_tk_switcherdialog
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_switcherdialog
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import aui_tk_switcherdialog
         self.sw = aui_tk_switcherdialog
         self.items = self.sw.SwitcherItems()
         self.items.AddItem('Tache 1', 't1', 1)
@@ -1016,9 +1016,9 @@ class TestMDI(CasGraphique):
     def setUp(self):
         super().setUp()
         # from taskcoachlib.guitk import tktabmdi
-        from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttktabmdi
-        self.module = ttktabmdi
-        self.parent = ttktabmdi.AuiMDIParentFrame(self.root)
+        from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tktabmdi
+        self.module = tktabmdi
+        self.parent = tktabmdi.AuiMDIParentFrame(self.root)
 
     def tearDown(self):
         try:

@@ -9,11 +9,11 @@ import logging
 import tkinter as tk
 from tkinter import ttk
 
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import aui_tk_constants as aui
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.tkframemanager_elements import (
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk import aui_tk_constants as aui
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.tkframemanager_elements import (
     AuiPaneInfo,
 )
-from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkframemanager_auimanager import (
+from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkframemanager_auimanager import (
     AuiManager,
 )
 

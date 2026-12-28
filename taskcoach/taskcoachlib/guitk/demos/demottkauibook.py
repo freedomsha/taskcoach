@@ -8,10 +8,10 @@ import tkinter as tk
 from tkinter import ttk
 
 try:
-    from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkauibook import AuiNotebook
+    from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkauibook import AuiNotebook
 except ImportError:
     # from taskcoachlib.thirdparty.tk3rdparty.aui_ttk import ttkauibook
-    from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkauibook import AuiNotebook
+    from taskcoachlib.thirdparty.tk3rdparty.aui_tk.ttkauibook import AuiNotebook
 # except ImportError:
 #     from .ttkauibook import AuiNotebook
 #     from taskcoachlib.thirdparty.tk3rdparty.aui_ttk.ttkauibook import AuiNotebook

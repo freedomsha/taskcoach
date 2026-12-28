@@ -27,7 +27,7 @@ qui n'ont pas d'équivalent ttk direct, notamment ``tk.Toplevel``.
 
 import datetime
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk  # Indispensable pour les treeviews
 
 try:
     from .aui_tk_constants import *
@@ -35,10 +35,10 @@ except ImportError:
     from aui_tk_constants import *
 
 
-class TabTextCtrl(ttk.Entry):
+class TabTextCtrl(tk.Entry):
     """Contrôle ttk utilisé pour modifier le texte d'un onglet directement en ligne.
 
-    Ce widget hérite de ``ttk.Entry`` et se positionne au-dessus de l'onglet en cours
+    Ce widget hérite de ``tk.Entry`` et se positionne au-dessus de l'onglet en cours
     d'édition. Il gère la validation des modifications (touche Entrée ou perte de focus)
     ainsi que leur annulation (touche Échap).
 
