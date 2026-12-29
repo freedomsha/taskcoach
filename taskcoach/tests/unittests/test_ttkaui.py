@@ -1503,6 +1503,7 @@ class TestDemoSequenceAuto(unittest.TestCase):
         try:
             application = demottkaui.DemoTkAui(auto=False, duree=0)
             succes = application.executer_sequence_auto()
+            journal = list(application.journal)
         finally:
             if application is not None:
                 try:
@@ -1510,7 +1511,11 @@ class TestDemoSequenceAuto(unittest.TestCase):
                     application.root.destroy()
                 except Exception:
                     pass
-        self.assertTrue(succes, "la sequence automatique du demonstrateur a echoue")
+        self.assertTrue(
+            succes,
+            "la sequence automatique du démonstrateur a échoué.\n"
+            + "\n".join(journal),
+        )
 
 
 @_gui

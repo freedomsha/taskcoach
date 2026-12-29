@@ -64,7 +64,7 @@ class DemoTkAui:
 
         # barre d'outils (via le module converti)
         try:
-            from taskcoachlib.guitk import tkauitoolbar
+            from taskcoachlib.thirdparty.tk3rdparty.aui_tk import tkauitoolbar
             self.toolbar = tkauitoolbar.AuiToolBar(self.root)
             self.toolbar.pack(side='top', fill='x')
             self.toolbar.AddSimpleTool(101, 'Nouveau', None, 'Creer une tache')
@@ -290,6 +290,8 @@ class DemoTkAui:
         self.root.update_idletasks()
         self._log("panneau flottant : %s" % frame.wm_geometry())
 
+        return frame
+
     def _reamarrer(self):
         """Réintègre le panneau gauche dans la disposition AUI."""
 
@@ -311,7 +313,15 @@ class DemoTkAui:
         resultats = {}
 
         # 0 : poignee (titre du panneau) presente
-        resultats['poignee'] = getattr(self.panneau_gauche, '_titre_label', None) is not None
+        resultats['poignee'] = (
+                getattr(self.panneau_gauche, '_titre_label', None) is not None
+        )
+
+        # 0 bis : barre d'outils présente
+        resultats["barre_outils"] = (
+            getattr(self, "toolbar", None) is not None
+            and self.toolbar.winfo_exists()
+        )
 
         # 1 : etat initial
         self.root.update_idletasks()
@@ -340,14 +350,24 @@ class DemoTkAui:
                                  and self.panneau_gauche.winfo_manager() == 'grid')
 
         # 5 : flottant via wm manage
-        self._amarre_flottant()
-        resultats['flottant'] = str(
-            self.root.tk.call('wm', 'geometry',
-                              self.panneau_gauche._w)).startswith('240x180')
+        fenetre_flottante = self._amarre_flottant()
+        self.root.update_idletasks()
+
+        resultats["flottant"] = (
+            self.pa.IsFloating()
+            and self.pa.frame is fenetre_flottante
+            and fenetre_flottante.winfo_exists()
+        )
 
         # 6 : retour dans la disposition
         self._reamarrer()
-        resultats['retour_disposition'] = self.panneau_gauche.winfo_manager() == 'grid'
+        self.root.update_idletasks()
+
+        resultats["retour_disposition"] = (
+            not self.pa.IsFloating()
+            and self.pa.frame is None
+            and self.panneau_gauche.winfo_manager() == "grid"
+        )
 
         # 7 : selection du carnet
         if self.notebook.GetPageCount() >= 2:
