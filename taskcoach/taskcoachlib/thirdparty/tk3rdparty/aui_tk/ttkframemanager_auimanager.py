@@ -56,7 +56,12 @@ class TtkPanePlacement:
     POSITIONS = {"left", "right", "top", "bottom", "center"}
     RELATIONS = {"global", "intermediaire", "unitaire"}
 
-    def __init__(self, relation="unitaire", position="center", rank="last"):
+    def __init__(
+            self,
+            relation="unitaire",
+            position="center",
+            rank="last",
+    ):
         """Initialise les paramètres de placement."""
         if relation not in self.RELATIONS:
             raise ValueError("relation doit être global, intermediaire ou unitaire")
@@ -64,7 +69,11 @@ class TtkPanePlacement:
             raise ValueError(f"position inconnue : {position}")
         if rank != "last" and not isinstance(rank, int):
             raise TypeError("rank doit être 'last' ou un entier")
-        log.debug("TtkPanePlacement.__init__ : %s se de cette manière relation:%s, position:%s et rank:%s", self.__class__.__name__, relation, position, rank)
+        log.debug(
+            "TtkPanePlacement.__init__ : %s se place de cette manière"
+            " relation:%s, position:%s et rank:%s",
+            self.__class__.__name__, relation, position, rank,
+        )
         self.relation, self.position, self.rank = relation, position, rank
 
 
@@ -141,7 +150,11 @@ class TtkGridLayout:
         Les widgets gérés doivent être enfants de ce conteneur afin de pouvoir
         être repositionnés dans la grille sans changer leur hiérarchie Tk.
         """
-        log.debug("TtkGridLayout.pane_parent : %s est le parent à utiliser pour créer les panneaux repositionnable !", self.parent)
+        log.debug(
+            "TtkGridLayout.pane_parent : %s est le parent à utiliser"
+            " pour créer les panneaux repositionnable !",
+            self.parent
+        )
         return self.parent
 
     def _on_canvas_configure(self, event):
@@ -161,7 +174,7 @@ class TtkGridLayout:
         self.canvas.itemconfigure(
             self._canvas_window,
             width=event.width,
-            # height=event.height,
+            height=event.height,
         )
 
         self._schedule_scrollbar_update()
@@ -169,8 +182,8 @@ class TtkGridLayout:
     def _on_content_configure(self, _event=None):
         """Met à jour la région défilable après un changement de taille du contenu.
 
-            Args:
-                _event: Événement Configure Tkinter (facultatif).
+        Args:
+            _event: Événement Configure Tkinter (facultatif).
         """
         self.canvas.configure(
             scrollregion=self.canvas.bbox("all") or (0, 0, 0, 0)
@@ -180,9 +193,9 @@ class TtkGridLayout:
     def _schedule_scrollbar_update(self):
         """Programme une vérification différée de la nécessité de la barre verticale.
 
-            Plusieurs événements Configure successifs sont regroupés en une seule
-            tâche after_idle pour éviter des recalculs redondants pendant le
-            réagencement des widgets.
+        Plusieurs événements Configure successifs sont regroupés en une seule
+        tâche after_idle pour éviter des recalculs redondants pendant le
+        réagencement des widgets.
         """
         if self._scrollbar_update_pending or self.root is None:
             return
@@ -1311,42 +1324,42 @@ class AuiManager:
     def GetAGWFlags(self):
         """Retourne les drapeaux de configuration AUI actifs.
 
-            Returns:
-                int: Combinaison des options du gestionnaire.
+        Returns:
+            int: Combinaison des options du gestionnaire.
         """
         return self._agwFlags
 
     def SetAGWFlags(self, flags):
         """Remplace les drapeaux de configuration AUI.
 
-            Args:
-                flags (int): Nouvelle combinaison d'options.
+        Args:
+            flags (int): Nouvelle combinaison d'options.
         """
         self._agwFlags = flags
 
     def GetManagedWindow(self):
         """Retourne le widget principal géré par ce gestionnaire.
 
-            Returns:
-                tk.Misc or None: Fenêtre ou frame associée.
+        Returns:
+            tk.Misc or None: Fenêtre ou frame associée.
         """
         return self._frame
 
     def GetFrame(self):
         """Retourne la fenêtre principale associée au gestionnaire.
 
-            Cette méthode est conservée pour assurer la compatibilité avec l'API AUI.
+        Cette méthode est conservée pour assurer la compatibilité avec l'API AUI.
         """
         return self._frame
 
     def SetFrame(self, frame):
         """Associe directement une fenêtre principale au gestionnaire.
 
-            Contrairement à SetManagedWindow(), cette méthode ne crée pas la
-            disposition et ne lie pas les événements Tkinter.
+        Contrairement à SetManagedWindow(), cette méthode ne crée pas la
+        disposition et ne lie pas les événements Tkinter.
 
-            Args:
-                frame (tk.Misc): Fenêtre ou frame à mémoriser.
+        Args:
+            frame (tk.Misc): Fenêtre ou frame à mémoriser.
         """
         self._frame = frame
 
@@ -1417,8 +1430,8 @@ class AuiManager:
     def _on_destroy_event(self, event):
         """Désinitialise le gestionnaire lorsque sa fenêtre principale est détruite.
 
-            Args:
-                event: Événement Destroy émis par Tkinter.
+        Args:
+            event: Événement Destroy émis par Tkinter.
         """
         if event.widget is self._frame:
             self.UnInit()
@@ -1426,11 +1439,11 @@ class AuiManager:
     def GetPaneByWidget(self, window):
         """Recherche les informations du panneau associé à un widget.
 
-            Args:
-                window (tk.Misc): Widget du panneau recherché.
+        Args:
+            window (tk.Misc): Widget du panneau recherché.
 
-            Returns:
-                AuiPaneInfo: Informations du panneau, ou NonePaneInfo si absent.
+        Returns:
+            AuiPaneInfo: Informations du panneau, ou NonePaneInfo si absent.
         """
         return next(
             (pane for pane in self._panes if pane.window is window), NonePaneInfo
@@ -1439,22 +1452,22 @@ class AuiManager:
     def GetPaneByName(self, name):
         """Recherche un panneau à partir de son nom logique.
 
-            Args:
-                name (str): Nom attribué au panneau.
+        Args:
+            name (str): Nom attribué au panneau.
 
-            Returns:
-                AuiPaneInfo: Panneau trouvé, ou NonePaneInfo si absent.
+        Returns:
+            AuiPaneInfo: Panneau trouvé, ou NonePaneInfo si absent.
         """
         return next((pane for pane in self._panes if pane.name == name), NonePaneInfo)
 
     def GetPane(self, item):
         """Recherche un panneau par son nom ou par son widget.
 
-            Args:
-                item (str or tk.Misc): Nom du panneau ou widget associé.
+        Args:
+            item (str or tk.Misc): Nom du panneau ou widget associé.
 
-            Returns:
-                AuiPaneInfo: Informations du panneau, ou NonePaneInfo si absent.
+        Returns:
+            AuiPaneInfo: Informations du panneau, ou NonePaneInfo si absent.
         """
         return (
             self.GetPaneByName(item)
@@ -1465,8 +1478,8 @@ class AuiManager:
     def GetAllPanes(self):
         """Retourne la liste interne des panneaux gérés.
 
-            Returns:
-                list[AuiPaneInfo]: Panneaux enregistrés dans le gestionnaire.
+        Returns:
+            list[AuiPaneInfo]: Panneaux enregistrés dans le gestionnaire.
         """
         log.info("AuiManager.GetAllPanes : retourne la liste interne des panneaux gérés.")
         log.debug("AuiManager.GetAllPanes : %s", self._panes)
@@ -1651,11 +1664,11 @@ class AuiManager:
     def DetachPane(self, window):
         """Retire un panneau du gestionnaire sans détruire son widget.
 
-            Le widget est d'abord désamarré, puis les informations du panneau sont
-            retirées de la liste et la disposition restante est recalculée.
+        Le widget est d'abord désamarré, puis les informations du panneau sont
+        retirées de la liste et la disposition restante est recalculée.
 
-            Args:
-                window (tk.Misc): Widget du panneau à détacher.
+        Args:
+            window (tk.Misc): Widget du panneau à détacher.
         """
         pane = self.GetPane(window)
         if pane.IsOk():
@@ -1693,9 +1706,9 @@ class AuiManager:
     def ShowPane(self, window, show=True):
         """Affiche ou masque un panneau puis actualise la disposition.
 
-            Args:
-                window (tk.Misc): Widget du panneau concerné.
-                show (bool): True pour afficher le panneau, False pour le masquer.
+        Args:
+            window (tk.Misc): Widget du panneau concerné.
+            show (bool): True pour afficher le panneau, False pour le masquer.
         """
         pane = self.GetPane(window)
         if pane.IsOk():
@@ -1926,7 +1939,9 @@ class AuiManager:
             if ordered_existing != [
                 pane.window for pane in pages if pane.window in ordered_existing
             ]:
-                for page_index in reversed(range(active_notebook.GetPageCount())):
+                for page_index in reversed(
+                        range(active_notebook.GetPageCount())
+                ):
                     active_notebook.RemovePage(page_index)
 
             for page_order, page in enumerate(pages):
@@ -2863,16 +2878,18 @@ class AuiManager:
             "top": "top",
             "bottom": "bottom",
         }.get(position, "center")
-        return TtkPanePlacement("global", position, getattr(pane, "dock_pos", "last"))
+        return TtkPanePlacement(
+            "global", position, getattr(pane, "dock_pos", "last")
+        )
 
     def _undock_pane(self, pane):
         """Retire le widget du panneau de la grille et des gestionnaires de géométrie.
 
-            Plusieurs méthodes *forget* sont tentées pour tolérer les widgets qui
-            auraient été placés auparavant avec pack, grid ou place.
+        Plusieurs méthodes *forget* sont tentées pour tolérer les widgets qui
+        auraient été placés auparavant avec pack, grid ou place.
 
-            Args:
-                pane (AuiPaneInfo): Panneau à désamarrer.
+        Args:
+            pane (AuiPaneInfo): Panneau à désamarrer.
         """
         window = pane.window
         if window is None:
@@ -2968,15 +2985,15 @@ class AuiManager:
 
         Place le contenu du panneau dans une fenêtre Tkinter indépendante.
 
-            La fenêtre Toplevel est créée si nécessaire, reçoit le titre du panneau
-            et retrouve sa position et sa taille enregistrées lorsqu'elles sont
-            disponibles.
+        La fenêtre Toplevel est créée si nécessaire, reçoit le titre du panneau
+        et retrouve sa position et sa taille enregistrées lorsqu'elles sont
+        disponibles.
 
-            Args:
-                pane (AuiPaneInfo): Panneau à rendre flottant.
+        Args:
+            pane (AuiPaneInfo): Panneau à rendre flottant.
 
-            Returns:
-                tk.Toplevel: Fenêtre flottante contenant le widget.
+        Returns:
+            tk.Toplevel: Fenêtre flottante contenant le widget.
         """
         # if pane.frame is None or not pane.frame.winfo_exists():
         #     pane.frame = tk.Toplevel(self._frame)
