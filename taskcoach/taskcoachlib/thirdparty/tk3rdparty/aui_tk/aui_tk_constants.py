@@ -493,6 +493,8 @@ AUI_BUTTON_UP = 109
 """ Shows an up button on the pane (not implemented). """
 AUI_BUTTON_DOWN = 110
 """ Shows a down button on the pane (not implemented). """
+AUI_BUTTON_CLOSE_TAB = 111
+""" Shows a close button on the AuiNoteBook. """
 AUI_BUTTON_CUSTOM1 = 201
 """ Shows a custom button on the pane. """
 AUI_BUTTON_CUSTOM2 = 202
@@ -601,7 +603,24 @@ restore_xpm = [
     b"                ",
 ]
 """ Restore/minimize button bitmap for a pane. """
+restore_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 -960 960 960" width="24" fill="{clr}" fill-opacity="{alpha}"><path d="M160-80q-33 0-56.5-23.5T80-160v-360q0-33 23.5-56.5T160-600h80v-200q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v360q0 33-23.5 56.5T800-360h-80v200q0 33-23.5 56.5T640-80H160Zm0-80h480v-280H160v280Zm560-280h80v-280H320v120h320q33 0 56.5 23.5T720-520v80Z"/></svg>'
 
+forward_svg = '<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24px" viewBox="0 0 24 24" width="24px" fill="{clr}" fill-opacity="{alpha}"><g><path d="M0,0h24v24H0V0z" fill="none"/></g><g><polygon points="6.23,20.23 8,22 18,12 8,2 6.23,3.77 14.46,12"/></g></svg>'
+
+forward_gray_svg = '<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24px" viewBox="0 0 24 24" width="24px" fill="{clr}" fill-opacity="{alpha}"><g><path d="M0,0h24v24H0V0z" fill="none"/></g><g><polygon points="6.23,20.23 8,22 18,12 8,2 6.23,3.77 14.46,12"/></g></svg>'
+
+backward_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M0 0h24v24H0V0z" fill="none" opacity=".87"/><path d="M17.51 3.87L15.73 2.1 5.84 12l9.9 9.9 1.77-1.77L9.38 12l8.13-8.13z"/></svg>'
+backward_gray_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M0 0h24v24H0V0z" fill="none" opacity=".87"/><path d="M17.51 3.87L15.73 2.1 5.84 12l9.9 9.9 1.77-1.77L9.38 12l8.13-8.13z"/></svg>'
+
+down_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M480-320l-240 -240 l56 -56 l184 184 l184 -184 l56 56Z"/></svg>'
+
+window_list_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M0 0h24v24H0V0z" fill="none" opacity=".87"/><path d="M3.87 6.49L2.1 8.27 12 18.16l9.9 -9.9 -1.77 -1.77L12 14.62 l-8.13 -8.13z"/></svg>'
+
+double_right_svg ='<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M383-480 200-664l56-56 240 240-240 240-56-56 183-184Zm264 0L464-664l56-56 240 240-240 240-56-56 183-184Z"/></svg>'
+
+double_right_grey_svg ='<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="M383-480 200-664l56-56 240 240-240 240-56-56 183-184Zm264 0L464-664l56-56 240 240-240 240-56-56 183-184Z"/></svg>'
+
+close_svg = '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="{clr}" fill-opacity="{alpha}"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></svg>'
 # ----------------------------------------------------------------------
 
 down_focus_single = PyEmbeddedImageTk(
@@ -2684,6 +2703,8 @@ AUI_TBART_GRIPPER_SIZE = 1
 """ Gripper size in AuiToolBar. """
 AUI_TBART_OVERFLOW_SIZE = 2
 """ Overflow button size in AuiToolBar. """
+AUI_TBART_DROPDOWN_SIZE = 3
+""" Dropdown button size in AuiToolBar. """
 
 # AuiToolBar text orientation
 AUI_TBTOOL_TEXT_LEFT = 0  # unused/unimplemented
@@ -2718,28 +2739,17 @@ tkWINDOWPREV = 4004
 # - AuiDockingGuide Constants - #
 # ----------------------------- #
 
-# colourTargetBorder = wx.Colour(180, 180, 180)
-colourTargetBorder = "#b4b4b4"
-# colourTargetShade = wx.Colour(206, 206, 206)
-colourTargetShade = "#cecece"
-# colourTargetBackground = wx.Colour(224, 224, 224)
-colourTargetBackground = "#e0e0e0"
-# colourIconBorder = wx.Colour(82, 65, 156)
-colourIconBorder = "#52419c"
-# colourIconBackground = wx.WHITE
-colourIconBackground = "#ffffff"
-# colourIconDockingPart1 = wx.Colour(215, 228, 243)
-colourIconDockingPart1 = "#d7e4f3"
-# colourIconDockingPart2 = wx.Colour(180, 201, 225)
-colourIconDockingPart2 = "#b4c9e1"
-# colourIconShadow = wx.Colour(198, 198, 198)
-colourIconShadow = "#c6c6c6"
-# colourIconArrow = wx.Colour(77, 79, 170)
-colourIconArrow = "#4d4faa"
-# colourHintBackground = wx.Colour(0, 64, 255)
-colourHintBackground = "#0040ff"
-# colourHintBorder = wx.Colour(60, 60, 60)
-colourHintBorder = "#3c3c3c"
+colourTargetBorder = "#b4b4b4"  # wx.Colour(180, 180, 180)
+colourTargetShade = "#cecece"  # wx.Colour(206, 206, 206)
+colourTargetBackground = "#e0e0e0"  # wx.Colour(224, 224, 224)
+colourIconBorder = "#52419c"  # wx.Colour(82, 65, 156)
+colourIconBackground = "#ffffff"  # wx.WHITE
+colourIconDockingPart1 = "#d7e4f3"  # wx.Colour(215, 228, 243)
+colourIconDockingPart2 = "#b4c9e1"  # wx.Colour(180, 201, 225)
+colourIconShadow = "#c6c6c6"  # wx.Colour(198, 198, 198)
+colourIconArrow = "#4d4faa"  # wx.Colour(77, 79, 170)
+colourHintBackground = "#0040ff"  # wx.Colour(0, 64, 255)
+colourHintBorder = "#3c3c3c"  # wx.Colour(60, 60, 60)
 guideSizeX, guideSizeY = 29, 32
 aeroguideSizeX, aeroguideSizeY = 31, 32
 whidbeySizeX, whidbeySizeY = 43, 30

@@ -11,17 +11,126 @@ Ce module porte les classes de la boîte de dialogue de sélection
 
 Les noms de méthodes reprennent l'API wxPython d'origine afin de
 faciliter la migration du code de Task Coach.
-"""
-# Quelques remarques sur le code, que vous pourrez traiter à part si vous le souhaitez :
 
-# OnKey ne retourne rien dans le cas par défaut, ce qui est correct mais pourrait être explicité avec return None.
-# OnPaint utilise des dimensions fixes (400 × 30) alors que CalculateItemSize renvoie (180, 28). Les deux valeurs ne sont pas cohérentes.
-# SwitcherItem.Copy fait une copie superficielle : _font et _bitmap restent partagés entre les copies, ce qui est généralement voulu pour des objets Tk, mais à garder en tête.
-# SetSelectionByName lève ValueError si le nom est absent, ce qui n’est pas documenté dans l’API wx d’origine.
+Usage
+=====
+
+Menu item::
+
+    if wx.Platform == "__WXMAC__":
+        switcherAccel = "Alt+Tab"
+    elif wx.Platform == "__WXGTK__":
+        switcherAccel = "Ctrl+/"
+    else:
+        switcherAccel = "Ctrl+Tab"
+
+    view_menu.Append(ID_SwitchPane, _("S&witch Window...") + "\t" + switcherAccel)
+
+
+Event handler::
+
+    def OnSwitchPane(self, event):
+
+        items = SwitcherItems()
+        items.SetRowCount(12)
+
+        # Add the main windows and toolbars, in two separate columns
+        # We'll use the item 'id' to store the notebook selection, or -1 if not a page
+
+        for k in range(2):
+            if k == 0:
+                items.AddGroup(_("Main Windows"), "mainwindows")
+            else:
+                items.AddGroup(_("Toolbars"), "toolbars").BreakColumn()
+
+            for pane in self._mgr.GetAllPanes():
+                name = pane.name
+                caption = pane.caption
+
+                toolbar = isinstance(info.window, wx.ToolBar) or isinstance(info.window, aui.AuiToolBar)
+                if caption and (toolBar  and k == 1) or (not toolBar and k == 0):
+                    items.AddItem(caption, name, -1).SetWindow(pane.window)
+
+        # Now add the wxAuiNotebook pages
+
+        items.AddGroup(_("Notebook Pages"), "pages").BreakColumn()
+
+        for pane in self._mgr.GetAllPanes():
+            nb = pane.window
+            if isinstance(nb, aui.AuiNotebook):
+                for j in range(nb.GetPageCount()):
+
+                    name = nb.GetPageText(j)
+                    win = nb.GetPage(j)
+
+                    items.AddItem(name, name, j, nb.GetPageBitmap(j)).SetWindow(win)
+
+        # Select the focused window
+
+        idx = items.GetIndexForFocus()
+        if idx != wx.NOT_FOUND:
+            items.SetSelection(idx)
+
+        if wx.Platform == "__WXMAC__":
+            items.SetBackgroundColour(wx.WHITE)
+
+        # Show the switcher dialog
+
+        dlg = SwitcherDialog(items, wx.GetApp().GetTopWindow())
+
+        # In GTK+ we can't use Ctrl+Tab; we use Ctrl+/ instead and tell the switcher
+        # to treat / in the same was as tab (i.e. cycle through the names)
+
+        if wx.Platform == "__WXGTK__":
+            dlg.SetExtraNavigationKey(wxT('/'))
+
+        if wx.Platform == "__WXMAC__":
+            dlg.SetBackgroundColour(wx.WHITE)
+            dlg.SetModifierKey(wx.WXK_ALT)
+
+        ans = dlg.ShowModal()
+
+        if ans == wx.ID_OK and dlg.GetSelection() != -1:
+            item = items.GetItem(dlg.GetSelection())
+
+            if item.GetId() == -1:
+                info = self._mgr.GetPane(item.GetName())
+                info.Show()
+                self._mgr.Update()
+                info.window.SetFocus()
+
+            else:
+                nb = item.GetWindow().GetParent()
+                win = item.GetWindow();
+                if isinstance(nb, aui.AuiNotebook):
+                    nb.SetSelection(item.GetId())
+                    win.SetFocus()
+
+"""
+# Quelques remarques sur le code, que vous pourrez traiter à part
+# si vous le souhaitez :
+
+# OnKey ne retourne rien dans le cas par défaut, ce qui est correct
+# mais pourrait être explicité avec return None.  ->FAIT
+# OnPaint utilise des dimensions fixes (400 × 30)
+# alors que CalculateItemSize renvoie (180, 28).
+# Les deux valeurs ne sont pas cohérentes.
+# SwitcherItem.Copy fait une copie superficielle :
+#  _font et _bitmap restent partagés entre les copies,
+#  ce qui est généralement voulu pour des objets Tk, mais à garder en tête.
+# SetSelectionByName lève ValueError si le nom est absent,
+# ce qui n’est pas documenté dans l’API wx d’origine.
 
 import copy
+import platform
 import tkinter as tk
 from tkinter import font as tkfont
+from tkdockart import _font
+from .aui_tk_constants import (
+    SWITCHER_TEXT_MARGIN_X,
+    SWITCHER_TEXT_MARGIN_Y,
+    AUI_DOCKART_CAPTION_FONT,
+)
 
 
 class SwitcherItem:
@@ -48,9 +157,11 @@ class SwitcherItem:
         self._colPos = 0
         self._window = None
         self._description = ""
+
         self._textColour = "#000000"
         self._bitmap = None
         self._font = None
+
         self._title = ""
         self._name = ""
         self._rect = (0, 0, 0, 0)
@@ -72,16 +183,16 @@ class SwitcherItem:
         self.__dict__.update(copy.copy(item.__dict__))
         return self
 
-    def SetTitle(self, v):
+    def SetTitle(self, the_title):
         """Définit le titre affiché.
 
         Args:
-            v (str): Le titre.
+            the_title (str): Le titre.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._title = v
+        self._title = the_title
         return self
 
     def GetTitle(self):
@@ -92,16 +203,16 @@ class SwitcherItem:
         """
         return self._title
 
-    def SetName(self, v):
+    def SetName(self, the_name):
         """Définit le nom interne, utilisé pour retrouver l'élément.
 
         Args:
-            v (str): Le nom interne (identifiant unique de l'onglet).
+            the_name (str): Le nom interne (identifiant unique de l'onglet).
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._name = v
+        self._name = the_name
         return self
 
     def GetName(self):
@@ -112,16 +223,16 @@ class SwitcherItem:
         """
         return self._name
 
-    def SetDescription(self, v):
+    def SetDescription(self, descr):
         """Définit la description associée à l'élément.
 
         Args:
-            v (str): Texte de description.
+            descr (str): Texte de description.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._description = v
+        self._description = descr
         return self
 
     def GetDescription(self):
@@ -132,16 +243,16 @@ class SwitcherItem:
         """
         return self._description
 
-    def SetId(self, v):
+    def SetId(self, the_id):
         """Définit l'identifiant numérique de l'élément.
 
         Args:
-            v (int): Identifiant.
+            the_id (int): Identifiant.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._id = v
+        self._id = the_id
         return self
 
     def GetId(self):
@@ -152,16 +263,16 @@ class SwitcherItem:
         """
         return self._id
 
-    def SetIsGroup(self, v):
+    def SetIsGroup(self, is_group: bool):
         """Marque ou non l'élément comme groupe.
 
         Args:
-            v (bool): ``True`` si l'élément est un groupe.
+            is_group (bool): ``True`` si l'élément est un groupe.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._isGroup = v
+        self._isGroup = is_group
         return self
 
     def GetIsGroup(self):
@@ -172,16 +283,16 @@ class SwitcherItem:
         """
         return self._isGroup
 
-    def BreakColumn(self, v=True):
+    def BreakColumn(self, break_col=True):
         """Demande un saut de colonne avant cet élément.
 
         Args:
-            v (bool): ``True`` pour activer le saut de colonne.
+            break_col (bool): ``True`` pour activer le saut de colonne.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._breakColumn = v
+        self._breakColumn = break_col
         return self
 
     def GetBreakColumn(self):
@@ -192,16 +303,16 @@ class SwitcherItem:
         """
         return self._breakColumn
 
-    def SetRect(self, v):
+    def SetRect(self, rect):
         """Enregistre le rectangle de l'élément à l'écran.
 
         Args:
-            v (tuple[int, int, int, int]): Rectangle ``(x, y, largeur, hauteur)``.
+            rect (tuple[int, int, int, int]): Rectangle ``(x, y, largeur, hauteur)``.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._rect = v
+        self._rect = rect
         return self
 
     def GetRect(self):
@@ -212,16 +323,16 @@ class SwitcherItem:
         """
         return self._rect
 
-    def SetTextColour(self, v):
+    def SetTextColour(self, the_colour):
         """Définit la couleur du texte de l'élément.
 
         Args:
-            v (str): Couleur au format Tk (ex. ``"#000000"``).
+            the_colour (str): Couleur au format Tk (ex. ``"#000000"``).
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._textColour = v
+        self._textColour = the_colour
         return self
 
     def GetTextColour(self):
@@ -232,16 +343,16 @@ class SwitcherItem:
         """
         return self._textColour
 
-    def SetFont(self, v):
+    def SetFont(self, the_font):
         """Définit la police de l'élément.
 
         Args:
-            v (tkinter.font.Font | None): Police Tk, ou ``None`` pour la police par défaut.
+            the_font (tkinter.font.Font | None): Police Tk, ou ``None`` pour la police par défaut.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._font = v
+        self._font = the_font
         return self
 
     def GetFont(self):
@@ -252,16 +363,16 @@ class SwitcherItem:
         """
         return self._font
 
-    def SetBitmap(self, v):
+    def SetBitmap(self, the_bitmap):
         """Définit l'icône de l'élément.
 
         Args:
-            v (tk.PhotoImage | None): Image associée, ou ``None``.
+            the_bitmap (tk.PhotoImage | None): Image associée, ou ``None``.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._bitmap = v
+        self._bitmap = the_bitmap
         return self
 
     def GetBitmap(self):
@@ -272,16 +383,16 @@ class SwitcherItem:
         """
         return self._bitmap
 
-    def SetRowPos(self, v):
+    def SetRowPos(self, the_position):
         """Définit la ligne de l'élément dans la disposition.
 
         Args:
-            v (int): Numéro de ligne.
+            the_position (int): Numéro de ligne.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._rowPos = v
+        self._rowPos = the_position
         return self
 
     def GetRowPos(self):
@@ -292,16 +403,16 @@ class SwitcherItem:
         """
         return self._rowPos
 
-    def SetColPos(self, v):
+    def SetColPos(self, the_position):
         """Définit la colonne de l'élément dans la disposition.
 
         Args:
-            v (int): Numéro de colonne.
+            the_position (int): Numéro de colonne.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._colPos = v
+        self._colPos = the_position
         return self
 
     def GetColPos(self):
@@ -312,16 +423,16 @@ class SwitcherItem:
         """
         return self._colPos
 
-    def SetWindow(self, v):
+    def SetWindow(self, the_window):
         """Associe une fenêtre à l'élément.
 
         Args:
-            v (tk.Widget | None): Widget associé, ou ``None``.
+            the_window (tk.Widget | None): Widget associé, ou ``None``.
 
         Returns:
             SwitcherItem: ``self``.
         """
-        self._window = v
+        self._window = the_window
         return self
 
     def GetWindow(self):
@@ -349,12 +460,22 @@ class SwitcherItems:
         self._selection = -1
         self._rowCount = 10
         self._columnCount = 0
+
         self._backgroundColour = "#ffffff"
         self._textColour = "#000000"
         self._selectionColour = "#c1d2ee"
         self._selectionOutlineColour = "#316ac5"
-        self._itemFont = tkfont.Font(family="TkDefaultFont", size=9)
+        self._itemFont = tkfont.Font(family="TkDefaultFont", size=9)  # TODO : peut-être dans aui_tk_constants !?
+
         self._items = []
+
+        # comme la version wxPython
+        if platform.platform() == "windows":
+            # If on Windows XP/Vista, use more appropriate colours
+            self.SetSelectionOutlineColour("#316ac5")  # wx.Colour(49, 106, 197)
+            self.SetSelectionColour("#c1d2ee")  # wx.Colour(193, 210, 238)
+
+
         if items:
             self.Copy(items)
 
@@ -463,11 +584,14 @@ class SwitcherItems:
             name (str): Nom interne de l'élément à sélectionner.
 
         Raises:
-            ValueError: Si aucun élément ne porte ce nom.
+            ValueError: Si aucun élément ne porte ce nom. Est-ce voulu ?
+        Sinon la valeur devient 0
         """
         # FindItemByName renvoie l'objet ; index() recherche sa position.
         # Lève ValueError si l'objet est None (nom introuvable).
-        self._selection = self._items.index(self.FindItemByName(name))
+        # self._selection = self._items.index(self.FindItemByName(name))
+        item = self.FindItemByName(name)
+        self._selection = self._items.index(item) if item else 0
 
     def GetSelection(self):
         """Retourne l'index de l'élément sélectionné.
@@ -477,11 +601,11 @@ class SwitcherItems:
         """
         return self._selection
 
-    def GetItem(self, i):
+    def GetItem(self, index):
         """Retourne l'élément à l'index donné.
 
         Args:
-            i (int): Index de l'élément.
+            index (int): Index de l'élément.
 
         Returns:
             SwitcherItem: L'élément demandé.
@@ -489,7 +613,7 @@ class SwitcherItems:
         Raises:
             IndexError: Si l'index est hors limites.
         """
-        return self._items[i]
+        return self._items[index]
 
     def GetItemCount(self):
         """Retourne le nombre d'éléments.
@@ -499,13 +623,13 @@ class SwitcherItems:
         """
         return len(self._items)
 
-    def SetRowCount(self, v):
+    def SetRowCount(self, nb_rows):
         """Définit le nombre de lignes visibles.
 
         Args:
-            v (int): Nombre de lignes.
+            nb_rows (int): Nombre de lignes.
         """
-        self._rowCount = v
+        self._rowCount = nb_rows
 
     def GetRowCount(self):
         """Retourne le nombre de lignes visibles.
@@ -515,13 +639,13 @@ class SwitcherItems:
         """
         return self._rowCount
 
-    def SetColumnCount(self, v):
+    def SetColumnCount(self, nb_cols):
         """Définit le nombre de colonnes.
 
         Args:
-            v (int): Nombre de colonnes.
+            nb_cols (int): Nombre de colonnes.
         """
-        self._columnCount = v
+        self._columnCount = nb_cols
 
     def GetColumnCount(self):
         """Retourne le nombre de colonnes.
@@ -531,13 +655,13 @@ class SwitcherItems:
         """
         return self._columnCount
 
-    def SetBackgroundColour(self, v):
+    def SetBackgroundColour(self, the_colour):
         """Définit la couleur de fond des éléments non sélectionnés.
 
         Args:
-            v (str): Couleur au format Tk.
+            the_colour (str): Couleur au format Tk.
         """
-        self._backgroundColour = v
+        self._backgroundColour = the_colour
 
     def GetBackgroundColour(self):
         """Retourne la couleur de fond des éléments non sélectionnés.
@@ -547,13 +671,13 @@ class SwitcherItems:
         """
         return self._backgroundColour
 
-    def SetTextColour(self, v):
+    def SetTextColour(self, the_colour):
         """Définit la couleur de texte par défaut.
 
         Args:
-            v (str): Couleur au format Tk.
+            the_colour (str): Couleur au format Tk.
         """
-        self._textColour = v
+        self._textColour = the_colour
 
     def GetTextColour(self):
         """Retourne la couleur de texte par défaut.
@@ -563,13 +687,13 @@ class SwitcherItems:
         """
         return self._textColour
 
-    def SetSelectionColour(self, v):
+    def SetSelectionColour(self, the_colour):
         """Définit la couleur de fond de l'élément sélectionné.
 
         Args:
-            v (str): Couleur au format Tk.
+            the_colour (str): Couleur au format Tk.
         """
-        self._selectionColour = v
+        self._selectionColour = the_colour
 
     def GetSelectionColour(self):
         """Retourne la couleur de fond de l'élément sélectionné.
@@ -579,13 +703,13 @@ class SwitcherItems:
         """
         return self._selectionColour
 
-    def SetSelectionOutlineColour(self, v):
+    def SetSelectionOutlineColour(self, the_colour):
         """Définit la couleur du contour de l'élément sélectionné.
 
         Args:
-            v (str): Couleur au format Tk.
+            the_colour (str): Couleur au format Tk.
         """
-        self._selectionOutlineColour = v
+        self._selectionOutlineColour = the_colour
 
     def GetSelectionOutlineColour(self):
         """Retourne la couleur du contour de l'élément sélectionné.
@@ -595,13 +719,13 @@ class SwitcherItems:
         """
         return self._selectionOutlineColour
 
-    def SetItemFont(self, v):
+    def SetItemFont(self, the_font):
         """Définit la police utilisée pour les éléments.
 
         Args:
-            v (tkinter.font.Font): Police Tk.
+            the_font (tkinter.font.Font): Police Tk.
         """
-        self._itemFont = v
+        self._itemFont = the_font
 
     def GetItemFont(self):
         """Retourne la police utilisée pour les éléments.
@@ -634,7 +758,47 @@ class SwitcherItems:
         Returns:
             tuple[int, int]: Largeur et hauteur en pixels, ``(180, 28)``.
         """
-        return (180, 28)
+        # return (180, 28)  # Reprendre la version wxPython à modifier :
+        # Start off allowing for an icon
+        sz = (150, 16)
+        # standardFont = wx.SystemSettings.GetFont(wx.SYS_DEFAULT_GUI_FONT)
+        standardFont = {AUI_DOCKART_CAPTION_FONT: _font(bold=False)}
+        # groupFont = wx.SystemSettings.GetFont(wx.SYS_DEFAULT_GUI_FONT)
+        groupFont = {AUI_DOCKART_CAPTION_FONT: _font(bold=True)}
+        # groupFont.SetWeight(wx.FONTWEIGHT_BOLD)
+
+        textMarginX = SWITCHER_TEXT_MARGIN_X
+        textMarginY = SWITCHER_TEXT_MARGIN_Y
+        maxWidth = 300
+        maxHeight = 40
+
+        if self.GetItemFont().IsOk():
+            standardFont = self.GetItemFont()
+
+        for item in self._items:
+            if item.GetFont().IsOk():
+                dc.SetFont(item.GetFont())
+            else:
+                if item.GetIsGroup():
+                    dc.SetFont(groupFont)
+                else:
+                    dc.SetFont(standardFont)
+
+            w, h = dc.GetTextExtent(item.GetTitle())
+            w += 16 + 2*textMarginX
+
+            if w > sz.x:
+                sz.x = min(w, maxWidth)
+            if h > sz.y:
+                sz.y = min(h, maxHeight)
+
+        if sz == (16, 16):
+            sz = (100, 25)
+        else:
+            sz.x += textMarginX*2
+            sz.y += textMarginY*2
+
+        return sz
 
     def GetIndexForFocus(self):
         """Retourne l'index qui doit recevoir le focus.
@@ -778,6 +942,7 @@ class MultiColumnListCtrl(tk.Canvas):
             self.AdvanceToNextSelectableItem(-1 if event.keysym == "Up" else 1)
             self.OnPaint()
             return "break"
+        return None
 
     def AdvanceToNextSelectableItem(self, direction):
         """Déplace la sélection d'un élément vers le haut ou le bas.

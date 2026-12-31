@@ -322,8 +322,8 @@ from tkinter import ttk
 log = logging.getLogger(__name__)
 
 
-# class AutoColumnWidthMixin(ttk.Treeview):
-class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
+class AutoColumnWidthMixin(ttk.Treeview):
+# class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
     """
     Mixin pour redimensionner automatiquement une colonne dans un
     ttk.Treeview afin qu'elle utilise tout l'espace disponible.
@@ -356,7 +356,6 @@ class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
                                  automatiquement (par défaut : -1).
         resizeableColumnMinWidth (int) : Largeur minimale de la colonne
                                          redimensionnable (par défaut : 50).
-
         """
         log.debug("Initialisation de AutoColumnWidthMixin.")
         # On ne propage pas args/kwargs ici car c'est un mixin utilitaire
@@ -468,6 +467,7 @@ class AutoColumnWidthMixin:  # mixin pour ttk.Treeview !
         # Si _font n’est pas défini, une estimation approximative est utilisée.
         try:
             header_width = self._font.measure(header_text) + 20  # + marge pour la flèche de tri
+            # header_width = self.Font().measure(header_text) + 20  # + marge pour la flèche de tri
         except AttributeError:
             log.warning("AutoColumnWidthMixin._getRequiredColumnWidth : Attribut '_font' non trouvé, utilisation d'une mesure par défaut.")
             header_width = len(header_text) * 10 + 20

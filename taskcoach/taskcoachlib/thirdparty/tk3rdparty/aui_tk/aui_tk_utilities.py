@@ -11,6 +11,8 @@ dragging images for AuiNotebook tabs.
 Ce module contient quelques fonctions courantes utilisées par AUI pour
 manipuler les couleurs, les bitmaps, le texte, les dégradés et les personnalisations
 pour faire glisser des images dans les onglets AuiNotebook.
+
+Tkinter n'a pas d'équivalent à wx.svg !
 """
 
 # from __future__ import division
@@ -260,14 +262,21 @@ def ChopText(dc, text, max_size):
     #
     #     if x < max_size:
     #         break
+    # if last_good_length > 0:
+    #     ret = text[0:last_good_length] + "..."
+    # else:
+    #     ret = ""
+    # return ret
+    # TODO : Est-ce que cela suffit pour l'équivalence ? :
     def measure(s):
         """
+        Gets the dimensions of the string as it would be drawn.
 
         Args:
-            s:
+            s: Texte à mesurer
 
         Returns:
-
+            La largeur du texte.
         """
         if hasattr(dc, "measure"):
             return dc.measure(s)
@@ -313,7 +322,7 @@ def BitmapFromBits(bits, w, h, colour):
     # img.SetMaskColour(123, 123, 123)
     # return wx.Bitmap(img)
     if Image is None:
-        raise ImportError("Pillow est nécessaire pour BitmapFromBits")
+        raise ImportError("Pillow est nécessaire pour BitmapFromBits.")
     data = bits.encode("latin1") if isinstance(bits, str) else bytes(bits)
     image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     pix = image.load()
@@ -365,18 +374,6 @@ def GetBaseColour(widget=None):
     :return: A hex colour string representing the base face shading colour.
     :rtype: str
     """
-    #
-    # base_colour = wx.SystemSettings.GetColour(wx.SYS_COLOUR_3DFACE)
-    #
-    # # the base_colour is too pale to use as our base colour,
-    # # so darken it a bit
-    # if ((255-base_colour.Red()) +
-    #     (255-base_colour.Green()) +
-    #     (255-base_colour.Blue()) < 60):
-    #
-    #     base_colour = StepColour(base_colour, 92)
-    #
-    # return base_colour
     if widget is not None:
         try:
             value = widget.cget("background")
@@ -394,7 +391,8 @@ def GetBaseColour(widget=None):
 
 def MakeDisabledBitmap(bitmap):
     """
-    Convert the given image to a grayed-out version, appropriate for a 'disabled' appearance.
+    Convert the given image to a grayed-out version,
+    appropriate for a 'disabled' appearance.
 
     :param bitmap: The bitmap or PIL Image to gray-out.
     :type bitmap: PIL.Image.Image or ImageTk.PhotoImage
@@ -429,7 +427,6 @@ def Clip(a, b, c):
     :return: The clipped value between min(b, c) and max(b, c).
     :rtype: int or float
     """
-    #
     # return ((a < b and [b]) or [(a > c and [c] or [a])[0]])[0]
     low, high = (b, c) if b <= c else (c, b)
     return max(low, min(high, a))
@@ -446,22 +443,7 @@ def LightColour(colour, percent):
     :return: The brightened colour as a hex string.
     :rtype: str
     """
-    #
-    # end_colour = wx.WHITE
-    #
-    # rd = end_colour.Red() - colour.Red()
-    # gd = end_colour.Green() - colour.Green()
-    # bd = end_colour.Blue() - colour.Blue()
-    #
-    # high = 100
-    #
     # # We take the percent way of the colour from colour -. white
-    # i = percent
-    # r = colour.Red() + ((i*rd*100)/high)/100
-    # g = colour.Green() + ((i*gd*100)/high)/100
-    # b = colour.Blue() + ((i*bd*100)/high)/100
-    # a = colour.Alpha()
-    # return wx.Colour(int(r), int(g), int(b), int(a))
     r, g, b = _rgb(colour)
     factor = max(0.0, float(percent)) / 100.0
     return _colour(
@@ -477,19 +459,8 @@ def PaneCreateStippleBitmap():
     :return: A 2x2 PIL Image containing the stipple pattern.
     :rtype: PIL.Image.Image
     """
-    #
-    # data = [0, 0, 0, 192, 192, 192, 192, 192, 192, 0, 0, 0]
-    # img = wx.Image(2, 2)
-    # counter = 0
-    #
-    # for ii in range(2):
-    #     for jj in range(2):
-    #         img.SetRGB(ii, jj, data[counter], data[counter+1], data[counter+2])
-    #         counter = counter + 3
-    #
-    # return img.ConvertToBitmap()
     if Image is None:
-        raise ImportError("Pillow est nécessaire pour PaneCreateStippleBitmap")
+        raise ImportError("Pillow est nécessaire pour PaneCreateStippleBitmap.")
     return Image.frombytes(
         "RGB", (2, 2), bytes([0, 0, 0, 192, 192, 192, 192, 192, 192, 0, 0, 0])
     )
@@ -507,36 +478,6 @@ def DrawMACCloseButton(colour, backColour=None, size=16):
     :return: A PIL Image containing the rendered close button.
     :rtype: PIL.Image.Image
     """
-    #
-    # bmp = wx.Bitmap.FromRGBA(16, 16)
-    # dc = wx.MemoryDC()
-    # dc.SelectObject(bmp)
-    #
-    # gc = wx.GraphicsContext.Create(dc)
-    # gc.SetBrush(wx.Brush(colour))
-    # path = gc.CreatePath()
-    # path.AddCircle(6.5, 7, 6.5)
-    # path.CloseSubpath()
-    # gc.FillPath(path)
-    #
-    # path = gc.CreatePath()
-    # if backColour is not None:
-    #     pen = wx.Pen(backColour, 2)
-    # else:
-    #     pen = wx.Pen("white", 2)
-    #
-    # pen.SetCap(wx.CAP_BUTT)
-    # pen.SetJoin(wx.JOIN_BEVEL)
-    # gc.SetPen(pen)
-    # path.MoveToPoint(3.5, 4)
-    # path.AddLineToPoint(9.5, 10)
-    # path.MoveToPoint(3.5, 10)
-    # path.AddLineToPoint(9.5, 4)
-    # path.CloseSubpath()
-    # gc.DrawPath(path)
-    #
-    # dc.SelectObject(wx.NullBitmap)
-    # return bmp
     if Image is None:
         raise ImportError("Pillow est nécessaire pour DrawMACCloseButton")
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -552,9 +493,204 @@ def DrawMACCloseButton(colour, backColour=None, size=16):
     return image
 
 
+# def DrawCloseButton(colour, scale_factor=1):
+#     """
+#     Draws the tab close button using :class:`GraphicsContext`.
+#
+#     :param wx.Colour `colour`: the colour to use to draw the button;
+#     :param `scale_factor`: the scale factor for the bitmap
+#     """
+#     size = 16
+#     if wx.Platform == '__WXMSW__':
+#         scale_factor = 1
+#
+#     bmp = wx.Bitmap.FromRGBA(int(size*scale_factor), int(size*scale_factor))
+#     bmp.SetScaleFactor(scale_factor)
+#     dc = wx.MemoryDC()
+#     dc.SelectObject(bmp)
+#
+#     gc = wx.GraphicsContext.Create(dc)
+#
+#     path = gc.CreatePath()
+#     if colour is not None:
+#         pen = wx.Pen(colour, 1)
+#     else:
+#         pen = wx.Pen("white", 1)
+#
+#     pen.SetCap(wx.CAP_BUTT)
+#     pen.SetJoin(wx.JOIN_BEVEL)
+#     gc.SetPen(pen)
+#     path.MoveToPoint(4, 4)
+#     path.AddLineToPoint(11, 11)
+#     path.MoveToPoint(4, 11)
+#     path.AddLineToPoint(11, 4)
+#     path.CloseSubpath()
+#     gc.DrawPath(path)
+#
+#     dc.SelectObject(wx.NullBitmap)
+#     return bmp
+
+# def DrawMinButton(colour, scale_factor=1):
+#     """
+#     Draws the minimize button using :class:`GraphicsContext`.
+#
+#     :param wx.Colour `colour`: the colour to use to draw the button;
+#     :param `scale_factor`: the scale factor for the bitmap
+#     """
+#
+#     size = 16
+#     if wx.Platform == '__WXMSW__':
+#         scale_factor = 1
+#
+#     bmp = wx.Bitmap.FromRGBA(int(size*scale_factor), int(size*scale_factor))
+#     bmp.SetScaleFactor(scale_factor)
+#     dc = wx.MemoryDC()
+#     dc.SelectObject(bmp)
+#
+#     gc = wx.GraphicsContext.Create(dc)
+#
+#     path = gc.CreatePath()
+#     if colour is not None:
+#         pen = wx.Pen(colour, 1)
+#     else:
+#         pen = wx.Pen("white", 1)
+#
+#     pen.SetCap(wx.CAP_BUTT)
+#     pen.SetJoin(wx.JOIN_BEVEL)
+#     gc.SetPen(pen)
+#     path.AddRectangle(3, 4, 8, 2)
+#     path.CloseSubpath()
+#     gc.DrawPath(path)
+#
+#     dc.SelectObject(wx.NullBitmap)
+#     return bmp
+
+# def DrawMaxButton(colour, scale_factor=1):
+#     """
+#     Draws the maximize button using :class:`GraphicsContext`.
+#
+#     :param wx.Colour `colour`: the colour to use to draw the button;
+#     :param `scale_factor`: the scale factor for the bitmap
+#     """
+#
+#     size = 16
+#     if wx.Platform == '__WXMSW__':
+#         scale_factor = 1
+#
+#     bmp = wx.Bitmap.FromRGBA(int(size*scale_factor), int(size*scale_factor))
+#     bmp.SetScaleFactor(scale_factor)
+#     dc = wx.MemoryDC()
+#     dc.SelectObject(bmp)
+#
+#     gc = wx.GraphicsContext.Create(dc)
+#
+#     path = gc.CreatePath()
+#     if colour is not None:
+#         pen = wx.Pen(colour, 1)
+#     else:
+#         pen = wx.Pen("white", 1)
+#
+#     pen.SetCap(wx.CAP_BUTT)
+#     pen.SetJoin(wx.JOIN_BEVEL)
+#     gc.SetPen(pen)
+#     path.AddRectangle(3, 4, 8, 2)
+#     path.AddRectangle(3, 4, 8, 8)
+#     path.CloseSubpath()
+#     gc.DrawPath(path)
+#
+#     dc.SelectObject(wx.NullBitmap)
+#     return bmp
+
+# def DrawRestoreButton(colour, scale_factor=1):
+#     """
+#     Draws the restore button using :class:`GraphicsContext`.
+#
+#     :param wx.Colour `colour`: the colour to use to draw the button;
+#     :param `scale_factor`: the scale factor for the bitmap
+#     """
+#
+#     size = 16
+#     if wx.Platform == '__WXMSW__':
+#         scale_factor = 1
+#
+#     bmp = wx.Bitmap.FromRGBA(int(size*scale_factor), int(size*scale_factor))
+#     bmp.SetScaleFactor(scale_factor)
+#     dc = wx.MemoryDC()
+#     dc.SelectObject(bmp)
+#
+#     gc = wx.GraphicsContext.Create(dc)
+#
+#     path = gc.CreatePath()
+#     if colour is not None:
+#         pen = wx.Pen(colour, 1)
+#     else:
+#         pen = wx.Pen("white", 1)
+#
+#     pen.SetCap(wx.CAP_BUTT)
+#     pen.SetJoin(wx.JOIN_BEVEL)
+#     gc.SetPen(pen)
+#     path.AddRectangle(5, 2, 8, 2)
+#     path.MoveToPoint(5, 2)
+#     path.AddLineToPoint(5, 6)
+#     path.MoveToPoint(13, 2)
+#     path.AddLineToPoint(13, 8)
+#     path.AddLineToPoint(9, 8)
+#
+#     path.AddRectangle(1, 6, 8, 2)
+#     path.AddRectangle(1, 6, 8, 6)
+#     path.CloseSubpath()
+#     gc.DrawPath(path)
+#
+#     dc.SelectObject(wx.NullBitmap)
+#     return bmp
+
+
+# def DrawPinButton(colour, scale_factor=1):
+#     """
+#     Draws the restore button using :class:`GraphicsContext`.
+#
+#     :param wx.Colour `colour`: the colour to use to draw the button;
+#     :param `scale_factor`: the scale factor for the bitmap
+#     """
+#
+#     size = 16
+#     if wx.Platform == '__WXMSW__':
+#         scale_factor = 1
+#
+#     bmp = wx.Bitmap.FromRGBA(int(size*scale_factor), int(size*scale_factor))
+#     bmp.SetScaleFactor(scale_factor)
+#     dc = wx.MemoryDC()
+#     dc.SelectObject(bmp)
+#
+#     gc = wx.GraphicsContext.Create(dc)
+#
+#     path = gc.CreatePath()
+#     if colour is not None:
+#         pen = wx.Pen(colour, 1)
+#     else:
+#         pen = wx.Pen("white", 1)
+#
+#     pen.SetCap(wx.CAP_BUTT)
+#     pen.SetJoin(wx.JOIN_BEVEL)
+#     gc.SetPen(pen)
+#     path.AddRectangle(5, 3, 5, 7)
+#     path.MoveToPoint(9, 3)
+#     path.AddLineToPoint(9, 10)
+#     path.MoveToPoint(3, 10)
+#     path.AddLineToPoint(12, 10)
+#     path.MoveToPoint(7, 10)
+#     path.AddLineToPoint(7, 13)
+#     path.CloseSubpath()
+#     gc.DrawPath(path)
+#
+#     dc.SelectObject(wx.NullBitmap)
+#     return bmp
+
+
 def DarkenBitmap(bmp, caption_colour, new_colour):
     """
     Darkens the input bitmap using the input colour.
+    Assombri l'image entrée en utilisant la couleur.
 
     :param bmp: The bitmap to be manipulated.
     :type bmp: PIL.Image.Image
@@ -565,15 +701,8 @@ def DarkenBitmap(bmp, caption_colour, new_colour):
     :return: The darkened PIL Image.
     :rtype: PIL.Image.Image
     """
-    #
-    # image = bmp.ConvertToImage()
-    # red = caption_colour.Red()/new_colour.Red()
-    # green = caption_colour.Green()/new_colour.Green()
-    # blue = caption_colour.Blue()/new_colour.Blue()
-    # image = image.AdjustChannels(red, green, blue)
-    # return image.ConvertToBitmap()
     if ImageEnhance is None:
-        raise ImportError("Pillow est nécessaire pour DarkenBitmap")
+        raise ImportError("Pillow est nécessaire pour DarkenBitmap.")
     cr, cg, cb = _rgb(caption_colour)
     nr, ng, nb = _rgb(new_colour)
     if hasattr(bmp, "GetImage"):
@@ -612,11 +741,6 @@ def DrawGradientRectangle(
     :param int offset: Optional offset for the gradient drawing (default 0).
     :param int length: Optional length for the gradient drawing (default 0).
     """
-    #
-    # if direction == AUI_GRADIENT_VERTICAL:
-    #     dc.GradientFillLinear(rect, start_colour, end_colour, wx.SOUTH)
-    # else:
-    #     dc.GradientFillLinear(rect, start_colour, end_colour, wx.EAST)
     x, y, w, h = (
         rect if not hasattr(rect, "x") else (rect.x, rect.y, rect.width, rect.height)
     )
@@ -649,23 +773,6 @@ def FindFocusDescendant(ancestor):
     :return: The focused descendant window, or None if focus is not in ancestor.
     :rtype: tkinter.Widget or None
     """
-    #
-    # # Process events starting with the window with the focus, if any.
-    # focusWin = wx.Window.FindFocus()
-    # win = focusWin
-    #
-    # # Check if this is a descendant of this frame.
-    # # If not, win will be set to NULL.
-    # while win:
-    #     if win == ancestor:
-    #         break
-    #     else:
-    #         win = win.GetParent()
-    #
-    # if win is None:
-    #     focusWin = None
-    #
-    # return focusWin
     try:
         focus_win = ancestor.focus_get()
     except (tk.TclError, AttributeError):
@@ -689,21 +796,6 @@ def GetLabelSize(dc, label, vertical):
     :return: A tuple of (width, height) in pixels.
     :rtype: tuple[int, int]
     """
-    #
-    # text_width = text_height = 0
-    #
-    # # get the text height
-    # dummy, text_height = dc.GetTextExtent("ABCDHgj")
-    # # get the text width
-    # if label.strip():
-    #     text_width, dummy = dc.GetTextExtent(label)
-    #
-    # if vertical:
-    #     tmp = text_height
-    #     text_height = text_width
-    #     text_width = tmp
-    #
-    # return wx.Size(text_width, text_height)
     if hasattr(dc, "measure"):
         width = dc.measure(label) if label.strip() else 0
         height = dc.metrics("linespace") if hasattr(dc, "metrics") else 16
@@ -844,6 +936,25 @@ class TabDragImage:
         pass
 
 
+# def SetTransparentColor(bitmap, clr):
+# TODO : à convertir :
+# timg = bitmap.ConvertToImage()
+# if not timg.HasAlpha():
+#     timg.InitAlpha()
+# wxColour = wx.Colour
+# GetRed = timg.GetRed
+# GetGreen = timg.GetGreen
+# GetBlue = timg.GetBlue
+# SetAlpha = timg.SetAlpha
+#
+# [SetAlpha(x, y, 0)
+#  for x in range(timg.GetWidth())
+#  for y in range(timg.GetHeight())
+#  if wxColour(GetRed(x, y), GetGreen(x, y), GetBlue(x, y)) == clr]
+# bitmap2 = timg.ConvertToBitmap()
+# bitmap2.SetScaleFactor(bitmap.GetScaleFactor())
+# return bitmap2
+
 def GetDockingImage(direction, useAero, center):
     """
     Returns the correct name of the docking bitmap depending on the input parameters.
@@ -856,32 +967,10 @@ def GetDockingImage(direction, useAero, center):
     :rtype: tuple
     """
 
-    # suffix = (center and [""] or ["_single"])[0]
     suffix = "" if center else "_single"
-    # prefix = ""
-    # if useAero == 2:
-    #     # Whidbey docking guides
-    #     prefix = "whidbey_"
-    # elif useAero == 1:
-    #     # Aero docking style
-    #     prefix = "aero_"
+    # Whidbey docking guides and Aero docking style
     prefix = {2: "whidbey_", 1: "aero_"}.get(useAero, "")
 
-    # if direction == wx.TOP:
-    #     bmp_unfocus = eval("%sup%s"%(prefix, suffix)).GetBitmap()
-    #     bmp_focus = eval("%sup_focus%s"%(prefix, suffix)).GetBitmap()
-    # elif direction == wx.BOTTOM:
-    #     bmp_unfocus = eval("%sdown%s"%(prefix, suffix)).GetBitmap()
-    #     bmp_focus = eval("%sdown_focus%s"%(prefix, suffix)).GetBitmap()
-    # elif direction == wx.LEFT:
-    #     bmp_unfocus = eval("%sleft%s"%(prefix, suffix)).GetBitmap()
-    #     bmp_focus = eval("%sleft_focus%s"%(prefix, suffix)).GetBitmap()
-    # elif direction == wx.RIGHT:
-    #     bmp_unfocus = eval("%sright%s"%(prefix, suffix)).GetBitmap()
-    #     bmp_focus = eval("%sright_focus%s"%(prefix, suffix)).GetBitmap()
-    # else:
-    #     bmp_unfocus = eval("%stab%s"%(prefix, suffix)).GetBitmap()
-    #     bmp_focus = eval("%stab_focus%s"%(prefix, suffix)).GetBitmap()
     base_names = {
         AUI_DOCK_TOP: "up",
         AUI_DOCK_BOTTOM: "down",
@@ -891,8 +980,7 @@ def GetDockingImage(direction, useAero, center):
     base = base_names.get(direction, "tab")
     name = f"{prefix}{base}{suffix}"
     focus_name = f"{prefix}{base}_focus{suffix}"
-    #
-    # return bmp_unfocus, bmp_focus
+
     return globals().get(name), globals().get(focus_name)
 
 
@@ -906,40 +994,8 @@ def TakeScreenShot(rect):
     :return: A PIL Image containing the screenshot.
     :rtype: PIL.Image.Image
     """
-    #
-    # # Create a DC for the whole screen area
-    # dcScreen = wx.ScreenDC()
-    #
-    # # Create a Bitmap that will later on hold the screenshot image
-    # # Note that the Bitmap must have a size big enough to hold the screenshot
-    # # -1 means using the current default colour depth
-    # bmp = wx.Bitmap(rect.width, rect.height)
-    #
-    # # Create a memory DC that will be used for actually taking the screenshot
-    # memDC = wx.MemoryDC()
-    #
-    # # Tell the memory DC to use our Bitmap
-    # # all drawing action on the memory DC will go to the Bitmap now
-    # memDC.SelectObject(bmp)
-    #
-    # # Blit (in this case copy) the actual screen on the memory DC
-    # # and thus the Bitmap
-    # memDC.Blit( 0,            # Copy to this X coordinate
-    #             0,            # Copy to this Y coordinate
-    #             rect.width,   # Copy this width
-    #             rect.height,  # Copy this height
-    #             dcScreen,     # From where do we copy?
-    #             rect.x,       # What's the X offset in the original DC?
-    #             rect.y        # What's the Y offset in the original DC?
-    #             )
-    #
-    # # Select the Bitmap out of the memory DC by selecting a new
-    # # uninitialized Bitmap
-    # memDC.SelectObject(wx.NullBitmap)
-    #
-    # return bmp
     if ImageGrab is None:
-        raise ImportError("Pillow est nécessaire pour TakeScreenShot")
+        raise ImportError("Pillow est nécessaire pour TakeScreenShot.")
     x, y, w, h = (
         (rect.x, rect.y, rect.width, rect.height) if hasattr(rect, "x") else tuple(rect[:4])
         # (rect.x, rect.y, rect.winfo_width(), rect.winfo_height()) if hasattr(rect, "x") else tuple(rect[:4])
@@ -958,49 +1014,8 @@ def RescaleScreenShot(bmp, thumbnail_size=200):
     :return: A PIL Image rescaled with a drop shadow border.
     :rtype: PIL.Image.Image
     """
-    #
-    # bmpW, bmpH = bmp.GetWidth(), bmp.GetHeight()
-    # img = bmp.ConvertToImage()
-    #
-    # newW, newH = bmpW, bmpH
-    #
-    # if bmpW > bmpH:
-    #     if bmpW > thumbnail_size:
-    #         ratio = bmpW/thumbnail_size
-    #         newW, newH = int(bmpW//ratio), int(bmpH//ratio)
-    #         img.Rescale(newW, newH, wx.IMAGE_QUALITY_HIGH)
-    # else:
-    #     if bmpH > thumbnail_size:
-    #         ratio = bmpH/thumbnail_size
-    #         newW, newH = int(bmpW//ratio), int(bmpH//ratio)
-    #         img.Rescale(newW, newH, wx.IMAGE_QUALITY_HIGH)
-    #
-    # newBmp = img.ConvertToBitmap()
-    # otherBmp = wx.Bitmap(newW+5, newH+5)
-    #
-    # memDC = wx.MemoryDC()
-    # memDC.SelectObject(otherBmp)
-    # memDC.SetBackground(wx.WHITE_BRUSH)
-    # memDC.Clear()
-    #
-    # memDC.SetPen(wx.TRANSPARENT_PEN)
-    #
-    # pos = 0
-    # for i in range(5, 0, -1):
-    #     brush = wx.Brush(wx.Colour(50*i, 50*i, 50*i))
-    #     memDC.SetBrush(brush)
-    #     memDC.DrawRoundedRectangle(0, 0, newW+5-pos, newH+5-pos, 2)
-    #     pos += 1
-    #
-    # memDC.DrawBitmap(newBmp, 0, 0, True)
-    #
-    # # Select the Bitmap out of the memory DC by selecting a new
-    # # uninitialized Bitmap
-    # memDC.SelectObject(wx.NullBitmap)
-    #
-    # return otherBmp
     if Image is None:
-        raise ImportError("Pillow est nécessaire pour RescaleScreenShot")
+        raise ImportError("Pillow est nécessaire pour RescaleScreenShot.")
     if hasattr(bmp, "GetImage"):
         bmp = bmp.GetImage()
     elif hasattr(bmp, "_image"):
@@ -1032,26 +1047,6 @@ def GetSlidingPoints(rect, size, direction):
     :return: A tuple of (startX, startY, stopX, stopY).
     :rtype: tuple[int, int, int, int]
     """
-    #
-    # if direction == AUI_DOCK_LEFT:
-    #     startX, startY = rect.x + rect.width + 2, rect.y
-    # elif direction == AUI_DOCK_TOP:
-    #     startX, startY = rect.x, rect.y + rect.height + 2
-    # elif direction == AUI_DOCK_RIGHT:
-    #     startX, startY = rect.x - size.x - 2, rect.y
-    # elif direction == AUI_DOCK_BOTTOM:
-    #     startX, startY = rect.x, rect.y - size.y - 2
-    # else:
-    #     raise Exception("How did we get here?")
-    #
-    # caption_height = wx.SystemSettings.GetMetric(wx.SYS_CAPTION_Y)
-    # frame_border_x = wx.SystemSettings.GetMetric(wx.SYS_FRAMESIZE_X)
-    # frame_border_y = wx.SystemSettings.GetMetric(wx.SYS_FRAMESIZE_Y)
-    #
-    # stopX = size.x + caption_height + frame_border_x
-    # stopY = size.x + frame_border_y
-    #
-    # return startX, startY, stopX, stopY
     x, y, w, h = (
         (rect.x, rect.y, rect.width, rect.height) if hasattr(rect, "x") else tuple(rect[:4])
     )
@@ -1081,19 +1076,34 @@ def CopyAttributes(newArt, oldArt):
     # :param `newArt`: the new instance of :class:`~wx.lib.agw.aui.tabart.AuiDefaultTabArt`;
     # :param `oldArt`: the old instance of :class:`~wx.lib.agw.aui.tabart.AuiDefaultTabArt`.
     #
-    #
-    # attrs = dir(oldArt)
-    #
-    # for attr in attrs:
-    #     if attr.startswith("_") and (attr.endswith("_colour") or attr.endswith("_font") or \
-    #                                  attr.endswith("_font") or attr.endswith("_brush") or \
-    #                                  attr.endswith("Pen") or attr.endswith("_pen")):
-    #         setattr(newArt, attr, getattr(oldArt, attr))
-    #
-    # return newArt
     for attr in dir(oldArt):
         if attr.startswith("_") and any(
             attr.endswith(s) for s in ("_colour", "_font", "_brush", "Pen", "_pen")
         ):
             setattr(newArt, attr, getattr(oldArt, attr))
     return newArt
+
+# TODO : A convertir !? :
+# def svg_to_bitmap(svg, clr, size=None, win=None, scale=None):
+    # if size is None:
+    #     # if wx.Platform == '__WXMSW__':
+    #     #     size = (24, 24)
+    #     # else:
+    #     size = (16, 16)
+    #
+    # # svg = svg.replace('{clr}', clr.GetAsString(wx.C2S_HTML_SYNTAX)[:7])
+    # svg = svg.replace('{clr}', clr.GetAsString(wx.C2S_HTML_SYNTAX)[:7])
+    # # svg = svg.replace('{alpha}', f'{clr.GetAlpha()/255.0}')
+    # svg = svg.replace('{alpha}', f'{clr.GetAlpha()/255.0}')
+    #
+    # bmp = wx.svg.SVGimage.CreateFromBytes(str.encode(svg))
+    # if win is not None:
+    #     bmp = bmp.ConvertToScaledBitmap(size, win)
+    #     scale = win.GetContentScaleFactor()
+    # else:
+    #     if scale is None:
+    #         scale = 1
+    #     bmp = bmp.ConvertToScaledBitmap((int(size[0]*scale), int(size[1]*scale)))
+    #
+    # bmp.SetScaleFactor(scale)
+    # return bmp
