@@ -77,7 +77,7 @@ class AuiToolBarPopup(tk.Toplevel):
                 continue
             if kind == ITEM_CONTROL:
                 # A Tk widget's master cannot be changed after construction.
-                label = source.GetLabel() or getattr(source.GetWindow(), " _name", "")
+                label = source.GetLabel() or ""
                 tk.Label(self._body, text=label or " ").pack(
                     fill="x", padx=6, pady=2
                 )
