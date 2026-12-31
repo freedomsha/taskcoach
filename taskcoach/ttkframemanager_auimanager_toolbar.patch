@@ -1,0 +1,236 @@
+--- a/ttkframemanager_auimanager.py
++++ b/ttkframemanager_auimanager.py
+@@ -141,6 +141,10 @@
+         self._tree_widget = None
+         self._splitters = []
+         self._slots = {}
++        # Les barres d'outils sont disposées hors de l'arbre des visualiseurs.
++        self._toolbar_hosts = {}
++        self._toolbar_slots = {}
++        self._toolbar_signature = None
+         self.rebuild()
+ 
+     @property
+@@ -771,6 +775,119 @@
+     #         weight = 1 if left_offset <= column < left_offset + central_width else 0
+     #         self.parent.columnconfigure(column, weight=weight)
+ 
++    def _ensure_toolbar_hosts(self):
++        """Crée les quatre zones fixes réservées aux barres d'outils."""
++        if self._toolbar_hosts:
++            return
++        for side in ("top", "bottom", "left", "right"):
++            self._toolbar_hosts[side] = tk.Frame(
++                self.parent, borderwidth=0, highlightthickness=0
++            )
++        self.parent.rowconfigure(0, weight=0)
++        self.parent.rowconfigure(1, weight=1)
++        self.parent.rowconfigure(2, weight=0)
++        self.parent.columnconfigure(0, weight=0)
++        self.parent.columnconfigure(1, weight=1)
++        self.parent.columnconfigure(2, weight=0)
++        self._toolbar_hosts["top"].grid(row=0, column=1, sticky="ew")
++        self._toolbar_hosts["left"].grid(row=1, column=0, sticky="ns")
++        self._toolbar_hosts["right"].grid(row=1, column=2, sticky="ns")
++        self._toolbar_hosts["bottom"].grid(row=2, column=1, sticky="ew")
++
++    def _set_toolbar_orientation(self, toolbar, side):
++        """Synchronise l'orientation interne de l'AuiToolBar avec son dock."""
++        vertical = side in ("left", "right")
++        vertical_flag = globals().get("AUI_TB_VERTICAL")
++        setter = getattr(toolbar, "SetAGWWindowStyleFlag", None)
++        if vertical_flag is not None and callable(setter):
++            style = int(getattr(toolbar, "_agwStyle", 0))
++            style = style | vertical_flag if vertical else style & ~vertical_flag
++            setter(style)
++            return
++        orientation = (
++            globals().get("AUI_TBTOOL_VERT_CLOCKWISE", 1)
++            if vertical else globals().get("AUI_TBTOOL_HORIZONTAL", 0)
++        )
++        if hasattr(toolbar, "_orientation"):
++            toolbar._orientation = orientation
++            art = getattr(toolbar, "_art", None)
++            if art is not None and callable(getattr(art, "SetOrientation", None)):
++                art.SetOrientation(orientation)
++            refresh = getattr(toolbar, "Refresh", None)
++            if callable(refresh):
++                refresh()
++
++    def _rebuild_toolbars(self):
++        """Place les barres d'outils dans des zones fixes hors des PanedWindow."""
++        toolbars = [
++            entry for entry in self._entries
++            if entry["pane"].IsToolbar()
++            and entry["pane"].IsShown()
++            and not entry["pane"].IsFloating()
++        ]
++        ordered = sorted(toolbars, key=self._sort_key)
++        signature = tuple(
++            (str(e["widget"]), self._direction(e["pane"]),
++             getattr(e["pane"], "dock_layer", 0),
++             getattr(e["pane"], "dock_row", 0),
++             getattr(e["pane"], "dock_pos", 0))
++            for e in ordered
++        )
++        if signature == self._toolbar_signature:
++            return
++        self._ensure_toolbar_hosts()
++
++        for widget, slot in list(self._toolbar_slots.items()):
++            try:
++                widget.grid_forget()
++            except tk.TclError:
++                pass
++            try:
++                slot.destroy()
++            except tk.TclError:
++                pass
++        self._toolbar_slots.clear()
++
++        for host in self._toolbar_hosts.values():
++            for child in host.winfo_children():
++                try:
++                    child.destroy()
++                except tk.TclError:
++                    pass
++            host.grid_remove()
++
++        grouped = {side: [] for side in ("top", "bottom", "left", "right")}
++        for entry in ordered:
++            side = self._direction(entry["pane"])
++            if side not in grouped:
++                side = "top"
++            grouped[side].append(entry)
++
++        for side, side_entries in grouped.items():
++            if not side_entries:
++                continue
++            host = self._toolbar_hosts[side]
++            host.grid()
++            for index, entry in enumerate(side_entries):
++                pane, widget = entry["pane"], entry["widget"]
++                slot = tk.Frame(host, borderwidth=0, highlightthickness=0)
++                if side in ("top", "bottom"):
++                    row = max(0, int(getattr(pane, "dock_row", 0)))
++                    column = index
++                else:
++                    row = index
++                    column = max(0, int(getattr(pane, "dock_row", 0)))
++                slot.grid(row=row, column=column, sticky="nsew")
++                slot.rowconfigure(0, weight=1)
++                slot.columnconfigure(0, weight=1)
++                try:
++                    widget.grid(in_=slot, row=0, column=0, sticky="nsew")
++                except tk.TclError:
++                    slot.destroy()
++                    continue
++                self._toolbar_slots[widget] = slot
++        self._toolbar_signature = signature
++
+     # Version pour PanedWindows
+     def rebuild(self):
+         """Projette les directions AUI dans des séparateurs imbriqués.
+@@ -787,7 +904,9 @@
+         entries = {
+             entry["pane"].name: entry
+             for entry in self._entries
++            if not entry["pane"].IsToolbar()
+         }
++        self._rebuild_toolbars()
+         # if self._split is None:
+         #     if not self._entries:
+         #         return
+@@ -906,12 +1025,12 @@
+             entries,
+         )
+ 
+-        self.parent.rowconfigure(0, weight=1)
+-        self.parent.columnconfigure(0, weight=1)
++        self.parent.rowconfigure(1, weight=1)
++        self.parent.columnconfigure(1, weight=1)
+ 
+         self._tree_widget.grid(
+-            row=0,
+-            column=0,
++            row=1,
++            column=1,
+             sticky="nsew",
+         )
+ 
+@@ -938,6 +1057,23 @@
+             self._balance_after_id = None
+ 
+         self._balance_pending = False
++        for widget, slot in list(self._toolbar_slots.items()):
++            try:
++                widget.grid_forget()
++            except tk.TclError:
++                pass
++            try:
++                slot.destroy()
++            except tk.TclError:
++                pass
++        self._toolbar_slots.clear()
++        for host in self._toolbar_hosts.values():
++            try:
++                host.destroy()
++            except tk.TclError:
++                pass
++        self._toolbar_hosts.clear()
++        self._toolbar_signature = None
+         # for entry in list(self._entries):
+         #     try:
+         #         entry["widget"].grid_forget()
+@@ -1530,6 +1666,21 @@
+         # Création du panneau
+         pane = pane_info or AuiPaneInfo()
+         pane.window = pane.window or window
++        # ToolbarPane() doit être reconnu même si une ancienne version de
++        # AuiPaneInfo n'active pas encore optionToolbar.
++        is_toolbar_widget = (
++            callable(getattr(pane.window, "SetAGWWindowStyleFlag", None))
++            and hasattr(pane.window, "_items")
++            and hasattr(pane.window, "_canvas")
++        )
++        if is_toolbar_widget and not pane.IsToolbar():
++            pane.SetFlag(AuiPaneInfo.optionToolbar, True)
++        if pane.IsToolbar():
++            try:
++                pane.window._auiManager = self
++                pane.window._auiPane = pane
++            except (AttributeError, tk.TclError):
++                pass
+ 
+         # Génération du nom du panneau si nécessaire
+         if not pane.name:
+@@ -1677,6 +1828,12 @@
+             self._release_floating_frame(pane)
+             self._undock_pane(pane)
+             self._panes.remove(pane)
++            if pane.IsToolbar() and pane.window is not None:
++                try:
++                    pane.window._auiManager = None
++                    pane.window._auiPane = None
++                except (AttributeError, tk.TclError):
++                    pass
+             pane.window = None
+             self.Update()
+ 
+@@ -3150,6 +3307,16 @@
+                 if pane.window is None:
+                     continue
+ 
++                if pane.IsToolbar():
++                    try:
++                        pane.window._auiManager = self
++                        pane.window._auiPane = pane
++                    except (AttributeError, tk.TclError):
++                        pass
++                    self._layout._set_toolbar_orientation(
++                        pane.window, self._layout._direction(pane)
++                    )
++
+                 if not pane.IsShown():
+                     if pane.IsNotebookPage() and not pane.IsFloating():
+                         if self._layout is not None and not any(

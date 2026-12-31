@@ -133,7 +133,7 @@ from tkinter import ttk
 from tkinter import font as tkfont
 from tkinter import Toplevel
 from tkinter import messagebox
-from PIL import Image, ImageTk, ImageDraw, ImageFont
+from PIL import Image, ImageTk, ImageDraw, ImageFont, ImageColor
 import os
 import logging
 from math import floor
@@ -397,8 +397,50 @@ class BalloonTip(Toplevel):
         #     icon_width = self._bitmap.width
 
         icon_size = (0, 0)
-        if self._bitmap:
-            icon_size = self._bitmap.size
+
+        if self._bitmap is not None:
+            bitmap = self._bitmap
+
+            # Les images PIL exposent directement leur propriété .size.
+            if isinstance(bitmap, Image.Image):
+                pass
+
+            # Les images Tkinter PhotoImage exposent width(), height()
+            # et get(), mais pas .size et ne sont pas acceptées par PIL.paste().
+            elif (
+                callable(getattr(bitmap, "width", None))
+                and callable(getattr(bitmap, "height", None))
+                and callable(getattr(bitmap, "get", None))
+            ):
+                width = bitmap.width()
+                height = bitmap.height()
+
+                if width > 0 and height > 0:
+                    pixels = []
+
+                    for y in range(height):
+                        for x in range(width):
+                            pixel = bitmap.get(x, y)
+
+                            if isinstance(pixel, str):
+                                pixel = ImageColor.getrgb(pixel)
+
+                            if len(pixel) == 3:
+                                pixel = (*pixel, 255)
+
+                            pixels.append(tuple(pixel[:4]))
+
+                    bitmap = Image.new("RGBA", (width, height))
+                    bitmap.putdata(pixels)
+
+            else:
+                raise TypeError(
+                    "Unsupported BalloonTip bitmap type: "
+                    f"{type(bitmap).__name__}"
+                )
+
+            self._bitmap = bitmap
+            icon_size = bitmap.size
 
         margin = 10
         padding = 5

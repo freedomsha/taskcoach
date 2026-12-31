@@ -396,7 +396,7 @@ class Viewer(tk.Frame, patterns.Observer):  # Il manque metaclass=PreViewer
             try:
                 if was_dragging:
                     manager.drop_viewer(pane, event.x_root, event.y_root)
-                    update_float_button()
+                    # update_float_button()
             finally:
                 manager.hide_docking_guides()
 
@@ -411,7 +411,7 @@ class Viewer(tk.Frame, patterns.Observer):  # Il manque metaclass=PreViewer
                 manager.DockPane(pane)
             elif pane.IsFloatable():
                 manager.FloatPane(pane)
-            update_float_button()
+            # update_float_button()
             return 'break'
 
         def destroy(event):

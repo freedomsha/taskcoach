@@ -7,7 +7,7 @@ utilisent les coordonnées écran et ne capturent ni le focus ni la souris.
 import tkinter as tk
 from .aui_tk_constants import (AUI_DOCK_LEFT, AUI_DOCK_RIGHT, AUI_DOCK_TOP,
     AUI_DOCK_BOTTOM, AUI_DOCK_CENTER, AUI_MGR_VENETIAN_BLINDS_HINT)
-from .ttkframemanager_floating import TtkFloatingFrame
+from .ttkframemanager_floating import ManagedFrame, TtkFloatingFrame
 
 # Compatibilité avec les anciens imports.
 AuiFloatingFrame = TtkFloatingFrame
