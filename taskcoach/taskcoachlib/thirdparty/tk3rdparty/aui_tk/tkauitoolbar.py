@@ -26,6 +26,157 @@ except ImportError:
 
 
 # class AuiToolBar(tk.Frame):
+class AuiToolBarPopup(tk.Toplevel):
+    """Fenêtre temporaire contenant les outils qui débordent d'une AuiToolBar.
+
+    Les widgets Tkinter ne peuvent pas être réparentés comme les wx.Window.
+    Les éléments ITEM_CONTROL sont donc volontairement représentés par leur
+    libellé dans le popup ; le widget d'origine reste dans sa barre. Les outils
+    de commande, check et radio sont copiés sans modifier les objets d'origine.
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.withdraw()
+        self.overrideredirect(True)
+        self.transient(parent.winfo_toplevel())
+        self._toolbar = None
+        self._items = []
+        self._buttons = []
+        self._closing = False
+        self._body = tk.Frame(self, borderwidth=1, relief="solid")
+        self._body.pack(fill="both", expand=True)
+        self.bind("<FocusOut>", self.OnActivate, add="+")
+        self.bind("<Escape>", lambda _event: self.Cancel())
+        self.bind("<Destroy>", self._on_destroy, add="+")
+
+    def _on_destroy(self, event):
+        if event.widget is self:
+            self._closing = True
+
+    def _clear(self):
+        for child in self._body.winfo_children():
+            child.destroy()
+        self._buttons.clear()
+        self._items.clear()
+
+    def UpdateItems(self, toolbar, items):
+        """Reconstruit le popup à partir des descripteurs de la barre source."""
+        self._toolbar = toolbar
+        self._clear()
+        for source in items:
+            kind = source.GetKind()
+            if kind == ITEM_SEPARATOR:
+                if self._body.winfo_children():
+                    tk.Frame(self._body, height=1, background="#a0a0a0").pack(
+                        fill="x", padx=3, pady=3
+                    )
+                continue
+            if kind == ITEM_SPACER:
+                tk.Frame(self._body, height=max(1, source.GetSpacerPixels())).pack()
+                continue
+            if kind == ITEM_CONTROL:
+                # A Tk widget's master cannot be changed after construction.
+                label = source.GetLabel() or getattr(source.GetWindow(), " _name", "")
+                tk.Label(self._body, text=label or " ").pack(
+                    fill="x", padx=6, pady=2
+                )
+                continue
+            if kind == ITEM_LABEL:
+                tk.Label(self._body, text=source.GetLabel(), anchor="w").pack(
+                    fill="x", padx=6, pady=2
+                )
+                continue
+
+            state = tk.NORMAL if source.IsActive() else tk.DISABLED
+            variable = None
+            if kind == ITEM_CHECK:
+                variable = tk.BooleanVar(self, value=bool(source.GetState()))
+                button = tk.Checkbutton(
+                    self._body, text=source.GetLabel(), variable=variable,
+                    state=state, anchor="w", command=lambda i=source, v=variable:
+                    self._invoke(i, bool(v.get()))
+                )
+            elif kind == ITEM_RADIO:
+                variable = tk.BooleanVar(self, value=bool(source.GetState()))
+                button = tk.Checkbutton(
+                    self._body, text=source.GetLabel(), variable=variable,
+                    state=state, anchor="w", command=lambda i=source, v=variable:
+                    self._invoke(i, bool(v.get()), radio=True)
+                )
+            else:
+                button = tk.Button(
+                    self._body, text=source.GetLabel(), state=state,
+                    anchor="w", relief="flat",
+                    command=lambda i=source: self._invoke(i)
+                )
+            button.pack(fill="x", padx=2, pady=1)
+            self._buttons.append(button)
+            self._items.append(source)
+        self.update_idletasks()
+        self.geometry("%dx%d" % (
+            max(1, self._body.winfo_reqwidth()),
+            max(1, self._body.winfo_reqheight())
+        ))
+
+    def _invoke(self, item, checked=None, radio=False):
+        toolbar = self._toolbar
+        if toolbar is None:
+            self.Cancel()
+            return
+        if item.GetKind() in (ITEM_CHECK, ITEM_RADIO):
+            if radio:
+                # Keep the radio group mutually exclusive.
+                for candidate in toolbar._items:
+                    if candidate.GetKind() == ITEM_RADIO:
+                        candidate.SetState(1 if candidate.GetId() == item.GetId() else 0)
+            else:
+                item.SetState(1 if checked else 0)
+            toolbar.ToggleTool(item.GetId(), bool(item.GetState()))
+        target = getattr(item, "target", None)
+        if callable(target):
+            target()
+        elif target is not None and hasattr(target, "ProcessEvent"):
+            try:
+                target.ProcessEvent(item)
+            except TypeError:
+                target.ProcessEvent(item.GetId())
+        self.Cancel()
+
+    def OnTool(self, event):
+        """Compatibility handler for callers using the wx-style method name."""
+        widget = event.widget
+        index = self._buttons.index(widget) if widget in self._buttons else -1
+        if 0 <= index < len(self._items):
+            self._invoke(self._items[index])
+
+    def OnActivate(self, event=None):
+        """Close when focus moves outside the popup and its descendants."""
+        try:
+            focused = self.focus_get()
+            if focused is not None and str(focused).startswith(str(self)):
+                return
+        except tk.TclError:
+            pass
+        self.Cancel()
+
+    def Cancel(self):
+        """Close the popup without destroying the reusable popup window."""
+        if self._closing or not self.winfo_exists():
+            return
+        self.withdraw()
+        self._clear()
+        toolbar, self._toolbar = self._toolbar, None
+        if toolbar is not None:
+            try:
+                toolbar.focus_set()
+                toolbar.Refresh()
+                manager = toolbar.GetAuiManager()
+                if manager is not None and hasattr(manager, "Update"):
+                    manager.Update()
+            except tk.TclError:
+                pass
+
 class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
     """AuiToolBar Tkinter, conversion de la classe wxPython AuiToolBar.
 
@@ -84,6 +235,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         self._gripper_visible = True
         self._overflow_visible = True
         self._auiManager = None
+        self._popup = None
         self._hover_item = None
         self._pressed_item = None
         self._canvas = tk.Canvas(self, highlightthickness=0)
@@ -1265,6 +1417,36 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         erasing is intentionally skipped.
         """
         pass
+
+    def ShowDropDown(self, items):
+        """Affiche les éléments fournis dans une fenêtre popup AUI.
+
+        La position est calculée sous la barre d'outils, puis ajustée pour
+        maintenir la fenêtre dans les limites de l'écran.
+        """
+        items = list(items or ())
+        if not items:
+            return None
+        parent = self.winfo_toplevel()
+        if self._popup is None or not self._popup.winfo_exists():
+            self._popup = AuiToolBarPopup(parent)
+        self._popup.UpdateItems(self, items)
+        self.update_idletasks()
+        x = self.winfo_rootx()
+        y = self.winfo_rooty() + self.winfo_height()
+        width = self._popup.winfo_reqwidth()
+        height = self._popup.winfo_reqheight()
+        screen_w = self.winfo_screenwidth()
+        screen_h = self.winfo_screenheight()
+        if x + width > screen_w:
+            x = max(0, screen_w - width)
+        if y + height > screen_h:
+            y = max(0, self.winfo_rooty() - height)
+        self._popup.geometry("+%d+%d" % (x, y))
+        self._popup.deiconify()
+        self._popup.lift()
+        self._popup.focus_force()
+        return None
 
     def OnLeftDown(self, event):
         """
