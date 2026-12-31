@@ -34,9 +34,10 @@ from taskcoachlib.guitk import (
     windowdimensionstrackertk,
 )
 from taskcoachlib.guitk.viewer import containertk, factorytk
-from taskcoachlib.guitk import menutk
+from taskcoachlib.guitk import menutk, timertk
 from taskcoachlib.guitk.uicommand import uicommandtk as uicommand
 from taskcoachlib.guitk.dialog.editor import Editor
+# from taskcoachlib.guitk.timertk import GlobalTimer
 from taskcoachlib.widgetstk import framettk
 from taskcoachlib.i18n import _
 from pubsub import pub
@@ -141,6 +142,14 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
         """Crée les vues avant les menus puis initialise la disposition AUI."""
         log.info("MainWindow._create_window_components : création des composants :")
 
+        # Ajouts tests
+        self._globalTimer = timertk.GlobalTimer(self.root)
+        self._globalTimer.start()
+
+        from taskcoachlib.domain.base.appearance import ComputeStyles
+
+        self._computeStyles = ComputeStyles(self.taskFile)
+        #
         self._create_viewer_container()
 
         factorytk.addViewers(self.viewer_container, self.taskFile, self.settings)
@@ -699,8 +708,7 @@ class MainWindow(framettk.AuiManagedFrameWithDynamicCenterPane):
                 #     return False
                 self._cleanup_window_resources()
                 self.parent.destroy()
-
-            return True
+                return True
         except Exception:
             log.exception("MainWindow.onClose : Échec de la fermeture de Task Coach")
             return False
