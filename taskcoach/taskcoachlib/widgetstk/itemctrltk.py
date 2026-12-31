@@ -7,6 +7,10 @@ métier à Tcl. Le viewer reste propriétaire des objets, du tri métier et des
 commandes d'édition. Les indices historiques de colonnes sont des indices
 visibles, à partir de zéro ; #0 est la colonne physique d'arborescence.
 """
+# La version Tkinter a déjà une couverture importante :
+#  colonnes, tri, masquage, édition inline, menus contextuels, info-bulles,
+#  association ligne/objet et glisser-déposer.
+#  La version Tkinter ne dépend pas directement de wxPython.
 
 import inspect
 import logging
@@ -481,17 +485,63 @@ class _CtrlWithPopupMenuMixin(_CtrlWithItemsMixin):
         return [eventSource.bind(eventType, eventHandler, add='+') for eventType in eventTypes]
 
     def _bind_popup_dispatch(self):
-        """Installe une seule distribution par région du Treeview."""
+        """Installe les menus contextuels souris et clavier.
+
+        Installe une seule distribution par région du Treeview.
+        """
+        if getattr(self, "_popup_dispatch_bound", False):
+            return
         if not getattr(self, '_popup_dispatch_bound', False):
-            self._attachPopupMenu(self, '<Button-3>', self._dispatch_popup)
+            # self._attachPopupMenu(self, '<Button-3>', self._dispatch_popup)
+            for event_type in (
+                "<Button-3>",
+                "<Shift-F10>",
+                "<Menu>",
+            ):
+                self._attachPopupMenu(
+                    self,
+                    event_type,
+                    self._dispatch_popup,
+                )
             self._popup_dispatch_bound = True
 
     def _dispatch_popup(self, event):
-        """Oriente le clic droit vers le menu approprié."""
-        region = self.identify_region(event.x, event.y)
+        """Oriente le menu contextuel selon la région ciblée.
+
+        Oriente le clic droit vers le menu approprié.
+        """
+        if hasattr(event, "x") and hasattr(event, "y"):
+            x = event.x
+            y = event.y
+        else:
+            item = self.focus()
+            if item and self._itemIsOk(item):
+                self.selection_set(item)
+                self.see(item)
+
+            menu = getattr(self, "itemPopupMenu", None)
+            if menu is not None:
+                x = self.winfo_pointerx() - self.winfo_rootx()
+                y = self.winfo_pointery() - self.winfo_rooty()
+                return self.show_popup_menu(
+                    type(
+                        "PopupEvent",
+                        (),
+                        {
+                            "x_root": self.winfo_pointerx(),
+                            "y_root": self.winfo_pointery(),
+                        },
+                    )(),
+                    menu,
+                )
+
+            return None
+
+        # region = self.identify_region(event.x, event.y)
+        region = self.identify_region(x, y)
         if region in ('heading', 'separator'):
             callback = getattr(self, 'onColumnPopupMenu', None)
-        elif region in ('tree', 'cell'):
+        elif region in ('tree', 'cell', 'nothing'):
             callback = getattr(self, 'onItemPopupMenu', None)
         else:
             callback = None
@@ -522,16 +572,34 @@ class _CtrlWithItemPopupMenuMixin(_CtrlWithPopupMenuMixin):
             self._bind_popup_dispatch()
 
     def onItemPopupMenu(self, event):
-        """Sélectionne la cible uniquement si elle n'est pas déjà sélectionnée."""
-        if self.identify_region(event.x, event.y) not in ('tree', 'cell'):
+        """Sélectionne la cible uniquement si elle n'est pas déjà sélectionnée.
+
+        Affiche le menu contextuel d'un élément ou d'une zone vide.
+
+        Le comportement est aligné sur la version wxPython :
+        une zone vide efface la sélection mais ouvre tout de même le menu.
+        """
+        if self.identify_region(event.x, event.y) not in (
+                'tree', 'cell', 'nothing',
+        ):
             return None
         item = self.identify_row(event.y)
-        if self._itemIsOk(item) and self.itemPopupMenu is not None:
+        # if self._itemIsOk(item) and self.itemPopupMenu is not None:
+        if item and self._itemIsOk(item):
+            # Ne pas détruire une multisélection existante si la ligne cliquée
+            # en fait déjà partie.
             if item not in self.selection():
                 self.selection_set(item)
             self.focus(item)
-            return self.show_popup_menu(event, self.itemPopupMenu)
-        return None
+            # return self.show_popup_menu(event, self.itemPopupMenu)
+        else:
+            # Même comportement que wxPython dans une zone vide.
+            self.UnselectAll()
+        menu = self.itemPopupMenu
+        if menu is None:
+            return None
+
+        return self.show_popup_menu(event, menu)
 
     def onListItemRightClick(self, event):
         """Alias historique du menu d'élément."""
