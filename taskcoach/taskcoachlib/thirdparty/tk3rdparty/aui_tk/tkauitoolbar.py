@@ -133,14 +133,7 @@ class AuiToolBarPopup(tk.Toplevel):
             else:
                 item.SetState(1 if checked else 0)
             toolbar.ToggleTool(item.GetId(), bool(item.GetState()))
-        target = getattr(item, "target", None)
-        if callable(target):
-            target()
-        elif target is not None and hasattr(target, "ProcessEvent"):
-            try:
-                target.ProcessEvent(item)
-            except TypeError:
-                target.ProcessEvent(item.GetId())
+        toolbar._dispatch_tool(item)
         self.Cancel()
 
     def OnTool(self, event):
@@ -176,6 +169,7 @@ class AuiToolBarPopup(tk.Toplevel):
                     manager.Update()
             except tk.TclError:
                 pass
+
 
 class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
     """AuiToolBar Tkinter, conversion de la classe wxPython AuiToolBar.
@@ -238,11 +232,16 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         self._popup = None
         self._hover_item = None
         self._pressed_item = None
+        self._overflow_rect = (0, 0, 0, 0)
+        self._overflow_items = []
+        self._overflow_prepend = []
+        self._overflow_append = []
         self._canvas = tk.Canvas(self, highlightthickness=0)
         self._canvas.pack(fill="both", expand=True)
         self._canvas.bind("<Button-1>", self.OnLeftDown)
         self._canvas.bind("<ButtonRelease-1>", self.OnLeftUp)
         self._canvas.bind("<Motion>", self.OnMotion)
+        self._canvas.bind("<Leave>", self.OnLeaveWindow)
         self._canvas.bind("<Configure>", self.OnSize)
 
     def SetWindowStyleFlag(self, style):
@@ -284,6 +283,10 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         ======================= ======== ==========
         """
         self._agwStyle = agwStyle
+        self._orientation = AUI_TBTOOL_VERT_CLOCKWISE if agwStyle & AUI_TB_VERTICAL else AUI_TBTOOL_HORIZONTAL
+        if hasattr(self._art, "SetOrientation"):
+            self._art.SetOrientation(self._orientation)
+        self.Refresh()
 
     def GetAGWWindowStyleFlag(self):
         """
@@ -305,6 +308,9 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             None
         """
         self._art = art
+        if hasattr(self._art, "SetOrientation"):
+            self._art.SetOrientation(self._orientation)
+        self.Refresh()
 
     def GetArtProvider(self):
         """
@@ -368,6 +374,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         toolbar_item.SetUserData(client_data)
         toolbar_item.target = target
         self._items.append(toolbar_item)
+        if hasattr(self, "_canvas"): self.Refresh()
         return toolbar_item
 
     def AddSimpleTool(
@@ -482,7 +489,16 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             L'objet AuiToolBarItem ajouté.
         """
-        return self.AddCheckTool(*tool, **k)
+        tool_id = k.pop("tool_id", tool[0] if tool else 0)
+        label = k.pop("label", "")
+        bitmap = k.pop("bitmap", None)
+        disabled_bitmap = k.pop("disabled_bitmap", None)
+        short_help = k.pop("short_help_string", "")
+        long_help = k.pop("long_help_string", "")
+        client_data = k.pop("client_data", None)
+        target = k.pop("target", None)
+        return self.AddTool(tool_id, label, bitmap, disabled_bitmap, ITEM_RADIO,
+                            short_help, long_help, client_data, target)
 
     def AddControl(self, control, label=""):
         """
@@ -561,6 +577,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Supprime tous les outils de la barre d'outils.
         """
         self._items.clear()
+        self._overflow_items.clear()
         self.OnPaint(None)
 
     def DeleteTool(self, tool):
@@ -655,26 +672,12 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         return self.FindToolByIndex(self.HitTest(x, y))
 
     def HitTest(self, x, y):
-        """
-        Trouve un outil pour la position de la souris donnée.
-        Args:
-            x: Position 'x' de la souris sur l'écran.
-            y: Position 'y' de la souris sur l'écran.
-
-        Returns:
-            L'outil correspondant à la position de la souris donnée en coordonnées absolues.
-        """
-        return next(
-            (
-                n
-                for n, i in enumerate(self._items)
-                if getattr(i, "rect", (0, 0, 0, 0))[0]
-                <= x
-                <= getattr(i, "rect", (0, 0, 0, 0))[0]
-                + getattr(i, "rect", (0, 0, 0, 0))[2]
-            ),
-            -1,
-        )
+        """Retourne l'identifiant de l'outil situé au point local (x, y)."""
+        for index, item in enumerate(self._items):
+            rect = getattr(item, "rect", (0, 0, 0, 0))
+            if rect[2] > 0 and rect[3] > 0 and rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3]:
+                return index
+        return -1
 
     def FindToolForPositionWithPacking(self, x, y):
         """
@@ -775,7 +778,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             None
         """
-        self.FindTool(tool_id).SetHasDropDown(dropdown)
+        item = self.FindTool(tool_id)
+        if item is None: return False
+        item.SetHasDropDown(dropdown)
+        self.Refresh()
+        return True
 
     def GetToolDropDown(self, tool_id):
         """
@@ -789,7 +796,8 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             L'outil correspondant
         """
-        return self.FindTool(tool_id).HasDropDown()
+        item = self.FindTool(tool_id)
+        return bool(item.HasDropDown()) if item is not None else False
 
     def SetToolSticky(self, tool_id, sticky):
         """
@@ -802,7 +810,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
 
         """
-        self.FindTool(tool_id).SetSticky(sticky)
+        item = self.FindTool(tool_id)
+        if item is None: return False
+        item.SetSticky(sticky)
+        self.Refresh()
+        return True
 
     def GetToolSticky(self, tool_id):
         """
@@ -814,7 +826,8 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             Le statut d'adhérence de l'outil.
         """
-        return self.FindTool(tool_id).IsSticky()
+        item = self.FindTool(tool_id)
+        return bool(item.IsSticky()) if item is not None else False
 
     def SetToolBorderPadding(self, padding):
         """
@@ -1004,13 +1017,9 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         self._pressed_item = p
 
     def RefreshOverflowState(self):
-        """
-        Refresh the overflow state.
-
-        This method is currently a stub in the Tkinter port and does not yet
-        implement overflow logic beyond the default no-op.
-        """
-        pass
+        """Recalcule la liste des outils visibles et celle du menu overflow."""
+        self.OnPaint(None)
+        return self.GetOverflowState()
 
     def ToggleTool(self, id, state):
         """
@@ -1020,8 +1029,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             id: Tool identifier.
             state: True to enable the checked state, False to clear it.
         """
-        self.FindTool(id).SetState(1 if state else 0)
+        item = self.FindTool(id)
+        if item is None: return False
+        item.SetState(1 if state else 0)
         self.OnPaint(None)
+        return True
 
     def GetToolToggled(self, id):
         """
@@ -1033,7 +1045,8 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             Boolean indicating the tool's toggled state.
         """
-        return bool(self.FindTool(id).GetState())
+        item = self.FindTool(id)
+        return bool(item.GetState()) if item is not None else False
 
     def EnableTool(self, id, state):
         """
@@ -1043,7 +1056,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             id: Tool identifier.
             state: True to activate the tool, False to disable it.
         """
-        self.FindTool(id).SetActive(state)
+        item = self.FindTool(id)
+        if item is None: return False
+        item.SetActive(state)
+        self.Refresh()
+        return True
 
     def GetToolEnabled(self, id):
         """
@@ -1055,7 +1072,8 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             True if the tool is enabled, otherwise False.
         """
-        return self.FindTool(id).IsActive()
+        item = self.FindTool(id)
+        return bool(item.IsActive()) if item is not None else False
 
     def GetToolLabel(self, id):
         """
@@ -1067,7 +1085,8 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             The label string or the tool's current text.
         """
-        return self.FindTool(id).GetLabel()
+        item = self.FindTool(id)
+        return item.GetLabel() if item is not None else ""
 
     def SetToolLabel(self, id, v):
         """
@@ -1077,7 +1096,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             id: Tool identifier.
             v: New label string.
         """
-        self.FindTool(id).SetLabel(v)
+        item = self.FindTool(id)
+        if item is None: return False
+        item.SetLabel(v)
+        self.Refresh()
+        return True
 
     def GetToolBitmap(self, id):
         """
@@ -1113,7 +1136,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             id: Tool identifier.
             v: Bitmap or image object.
         """
-        self.FindTool(id).SetBitmap(v)
+        item = self.FindTool(id)
+        if item is None: return False
+        item.SetBitmap(v)
+        self.Refresh()
+        return True
 
     def SetToolDisabledBitmap(self, id, v):
         """
@@ -1123,7 +1150,11 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
             id: Tool identifier.
             v: Disabled-state bitmap or image object.
         """
-        self.FindTool(id).SetDisabledBitmap(v)
+        item = self.FindTool(id)
+        if item is None: return False
+        item.SetDisabledBitmap(v)
+        self.Refresh()
+        return True
 
     def GetToolShortHelp(self, id):
         """
@@ -1222,35 +1253,20 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         """
         return self.GetToolIndex(id)
 
-    def GetToolFitsByIndex(self, id):
-        """
-        Return whether the tool at the given index fits within the available space.
+    def GetToolFitsByIndex(self, index):
+        if not isinstance(index, int) or index < 0 or index >= len(self._items):
+            return False
+        rect = getattr(self._items[index], "rect", (0, 0, 0, 0))
+        return rect[2] > 0 and rect[3] > 0 and self._items[index] not in self._overflow_items
 
-        In this Tkinter port, all tools are treated as fitting by default.
-
-        Args:
-            id: Tool identifier or index-like token.
-
-        Returns:
-            Always True in the current implementation.
-        """
-        return True
-
-    def GetToolFits(self, id):
-        """
-        Return whether the given tool fits in the current toolbar layout.
-
-        Args:
-            id: Tool identifier.
-
-        Returns:
-            Always True in the current implementation.
-        """
-        return True
+    def GetToolFits(self, tool_id):
+        item = self.FindTool(tool_id)
+        return bool(item is not None and getattr(item, "rect", (0, 0, 0, 0))[2] > 0
+                    and item not in self._overflow_items)
 
     def GetToolRect(self, id):
         """
-        Return the screen-space rectangle for a tool.
+        Return the toolbar-local rectangle for a tool.
 
         Args:
             id: Tool identifier.
@@ -1262,13 +1278,7 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         return getattr(i, "rect", (0, 0, 0, 0)) if i else None
 
     def GetToolBarFits(self):
-        """
-        Return whether the toolbar fits in its current layout.
-
-        Returns:
-            Always True in the current implementation.
-        """
-        return True
+        return not bool(self._overflow_items)
 
     def Realize(self):
         """
@@ -1281,22 +1291,10 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         return True
 
     def GetOverflowState(self):
-        """
-        Return the current overflow state.
-
-        Returns:
-            False by default, as overflow is not yet represented.
-        """
-        return False
+        return bool(self._overflow_items)
 
     def GetOverflowRect(self):
-        """
-        Return the overflow region rectangle.
-
-        Returns:
-            Empty rectangle (0, 0, 0, 0).
-        """
-        return (0, 0, 0, 0)
+        return self._overflow_rect
 
     def GetLabelSize(self, label):
         """
@@ -1377,37 +1375,104 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         Returns:
             Tuple (width, height) representing the default preferred size.
         """
-        return (400, 32)
+        if self._orientation == AUI_TBTOOL_VERT_CLOCKWISE:
+            return (32, max(32, len(self._items) * 28))
+        return (max(32, sum(max(28, self._art.GetToolSize(self._canvas, self, i)[0]) for i in self._items)), 32)
 
-    def OnPaint(self, event):
-        """
-        Repaint the toolbar canvas.
-
-        The method clears the canvas, walks every toolbar item, computes its
-        rendered width, assigns a rectangle to it, and calls the art provider to
-        draw separators, spacers, or buttons as appropriate.
-
-        Args:
-            event: Tkinter canvas event or None.
-        """
+    def OnPaint(self, event=None):
+        """Calcule et dessine la disposition, y compris les outils débordants."""
+        if not hasattr(self, "_canvas") or not self._canvas.winfo_exists():
+            return
         self._canvas.delete("all")
-        x = 2
-        h = max(24, self.winfo_height())
-        for i in self._items:
-            w = max(28, self._art.GetToolSize(self._canvas, self, i)[0])
-            i.rect = (x, 0, w, h)
-            if i.kind == ITEM_SEPARATOR:
-                self._art.DrawSeparator(self._canvas, self, i.rect)
-            elif i.kind == ITEM_SPACER:
-                x += i.spacer_pixels
-                continue
+        horizontal = self._orientation != AUI_TBTOOL_VERT_CLOCKWISE
+        cw = max(1, self._canvas.winfo_width())
+        ch = max(1, self._canvas.winfo_height())
+        left, right, top, bottom = self._margins
+        pad = max(0, int(self._border_padding))
+        avail_w, avail_h = max(1, cw-left-right-2*pad), max(1, ch-top-bottom-2*pad)
+        overflow_enabled = bool(self._agwStyle & AUI_TB_OVERFLOW) and self._overflow_visible
+        overflow_size = max(16, self._art.GetElementSize(AUI_TBART_OVERFLOW_SIZE)) if overflow_enabled else 0
+        primary_limit = (avail_w if horizontal else avail_h) - overflow_size
+        primary_limit = max(0, primary_limit)
+        metrics=[]
+        fixed=0
+        stretch_total=0
+        for item in self._items:
+            kind=item.GetKind()
+            if kind == ITEM_SPACER:
+                amount=max(0, int(item.GetSpacerPixels()))
+                prop=max(0, int(item.GetProportion()))
+                metrics.append((item, amount, 1, prop))
+                fixed += amount
+                stretch_total += prop
+            elif kind == ITEM_SEPARATOR:
+                amount=max(1, int(self._art.GetElementSize(AUI_TBART_SEPARATOR_SIZE)))
+                metrics.append((item, amount, 1, 0)); fixed += amount
             else:
-                (
-                    self._art.DrawDropDownButton(self._canvas, self, i, i.rect)
-                    if i.HasDropDown()
-                    else self._art.DrawButton(self._canvas, self, i, i.rect)
-                )
-            x += w + self._tool_separation
+                try: tw, th = self._art.GetToolSize(self._canvas, self, item)
+                except Exception: tw, th = (28, 26)
+                amount=max(1, int(tw if horizontal else th))
+                cross=max(1, int(th if horizontal else tw))
+                metrics.append((item, amount, cross, 0)); fixed += amount
+        gaps=max(0, len(metrics)-1)*max(0,int(self._tool_separation))
+        required=fixed+gaps
+        # When constrained, move trailing items to overflow; preserve separators only when useful.
+        hidden=[]
+        if overflow_enabled and required > primary_limit:
+            keep=[]; used=0
+            for item, amount, cross, prop in metrics:
+                cost=amount+(self._tool_separation if keep else 0)
+                if used+cost <= primary_limit:
+                    keep.append((item,amount,cross,prop)); used+=cost
+                else:
+                    hidden.append(item)
+            metrics=keep
+        else:
+            hidden=[]
+        self._overflow_items = list(self._overflow_prepend or []) + hidden + list(self._overflow_append or [])
+        # Distribute stretch spacers over remaining room.
+        used=sum(m[1] for m in metrics)+max(0,len(metrics)-1)*max(0,int(self._tool_separation))
+        extra=max(0, primary_limit-used)
+        if stretch_total:
+            metrics=[(it, amount+(extra*prop//stretch_total if prop else 0), cross, prop)
+                     for it,amount,cross,prop in metrics]
+        x=left+pad; y=top+pad
+        cross_extent=(avail_h if horizontal else avail_w)
+        for item, amount, cross, prop in metrics:
+            if horizontal:
+                rect=(x,y,amount,cross_extent)
+            else:
+                rect=(x,y,cross_extent,amount)
+            item.rect=rect
+            kind=item.GetKind()
+            if kind == ITEM_SEPARATOR:
+                self._art.DrawSeparator(self._canvas,self,rect)
+            elif kind == ITEM_SPACER:
+                pass
+            elif kind == ITEM_CONTROL:
+                control=item.GetWindow()
+                if control is not None:
+                    try:
+                        if str(control.master) == str(self._canvas) or str(control.master) == str(self):
+                            if str(control.master) == str(self._canvas): control.place(x=rect[0],y=rect[1],width=rect[2],height=rect[3])
+                    except (tk.TclError, AttributeError): pass
+            elif kind == ITEM_LABEL:
+                self._canvas.create_text(x+4,y+cross_extent//2,text=item.GetLabel(),anchor="w")
+            else:
+                if item is self._hover_item: item.SetState(item.GetState())
+                if item.HasDropDown(): self._art.DrawDropDownButton(self._canvas,self,item,rect)
+                else: self._art.DrawButton(self._canvas,self,item,rect)
+            x += amount + max(0,int(self._tool_separation)) if horizontal else 0
+            y += amount + max(0,int(self._tool_separation)) if not horizontal else 0
+        self._overflow_rect=(0,0,0,0)
+        if self._overflow_items:
+            if horizontal:
+                rect=(max(left+pad,cw-right-pad-overflow_size),top+pad,overflow_size,avail_h)
+            else:
+                rect=(left+pad,max(top+pad,ch-bottom-pad-overflow_size),avail_w,overflow_size)
+            self._overflow_rect=rect
+            self._art.DrawOverflowButton(self._canvas,self,rect, bool(self._hover_item is None and self._pressed_item is None))
+
 
     def OnEraseBackground(self, event):
         """
@@ -1449,22 +1514,51 @@ class AuiToolBar(tk.LabelFrame):  # LabelFrame est temporaire !
         return None
 
     def OnLeftDown(self, event):
-        """
-        Handle a left mouse-button press on the toolbar.
-
-        Args:
-            event: Tkinter mouse event.
-        """
         self._pressed_item = self.FindToolForPosition(event.x, event.y)
+        if self._pressed_item is None and self._point_in_rect(event.x,event.y,self._overflow_rect):
+            self._pressed_item = "__overflow__"
+
+    @staticmethod
+    def _point_in_rect(x, y, rect):
+        rx, ry, rw, rh = rect
+        return rw > 0 and rh > 0 and rx <= x < rx+rw and ry <= y < ry+rh
 
     def OnLeftUp(self, event):
-        """
-        Handle a left mouse-button release.
+        pressed, self._pressed_item = self._pressed_item, None
+        if pressed == "__overflow__":
+            self.ShowDropDown(self._overflow_items)
+            return
+        item=self.FindToolForPosition(event.x,event.y)
+        if item is None or item is not pressed or not item.IsActive():
+            return
+        if item.HasDropDown():
+            self.ShowDropDown([item])
+            return
+        kind=item.GetKind()
+        if kind in (ITEM_CHECK, ITEM_RADIO):
+            if kind == ITEM_RADIO:
+                for candidate in self._items:
+                    if candidate.GetKind()==ITEM_RADIO:
+                        candidate.SetState(candidate is item)
+            else:
+                item.SetState(not bool(item.GetState()))
+        self._dispatch_tool(item)
+        self.Refresh()
 
-        Args:
-            event: Tkinter mouse event.
-        """
-        self._pressed_item = None
+    def _dispatch_tool(self, item):
+        """Applique l'état puis appelle la cible Python déclarée par AddTool."""
+        target=getattr(item,"target",None)
+        if callable(target):
+            try: target(item)
+            except TypeError: target()
+        elif target is not None:
+            handler=getattr(target,"OnTool",None) or getattr(target,"on_tool",None)
+            if callable(handler):
+                try: handler(item)
+                except TypeError: handler(item.GetId())
+            elif callable(getattr(target,"ProcessEvent",None)):
+                target.ProcessEvent(item)
+
 
     def OnRightDown(self, event):
         """
