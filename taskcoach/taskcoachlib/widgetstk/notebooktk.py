@@ -16,6 +16,58 @@ Licence Publique Générale GNU pour plus de détails.
 
 Vous auriez dû recevoir une copie de la Licence Publique Générale GNU
 avec ce programme. Si ce n'est pas le cas, consultez <http://www.gnu.org/licenses/>.
+
+Adaptation importante des constructeurs de contrôles
+Il y a une différence fondamentale entre wx.ScrolledPanel
+ et le mécanisme de défilement Tkinter : les contrôles doivent être enfants de la Frame interne intégrée au Canvas.
+
+Par conséquent, dans les classes qui héritent de ScrolledBookPage,
+ il faudra remplacer :
+ self._entry = ttk.Entry(self)
+par :
+ self._entry = ttk.Entry(self.content)
+
+Même chose pour les autres contrôles :
+self._label = ttk.Label(self.content, text="...")
+self._button = ttk.Button(self.content, text="...")
+self._text = tk.Text(self.content)
+
+
+Les appels à self.addEntry() et self.addLine() restent inchangés.
+
+Attention : cette adaptation concerne uniquement les contrôles destinés à être
+placés dans la grille défilante. Les autres éléments extérieurs peuvent
+continuer à avoir self comme parent.
+
+exemple :
+class ExamplePage(ScrolledBookPage):
+
+    def __init__(self, parent):
+        super().__init__(
+            parent,
+            columns=2,
+            growableColumn=1
+        )
+
+        self.addEntry(
+            "Nom :",
+            ttk.Entry(self.content)
+        )
+
+        self.addEntry(
+            "Description :",
+            tk.Text(self.content, height=8),
+            growable=True
+        )
+
+        self.addLine()
+
+        self.addEntry(
+            "Adresse :",
+            ttk.Entry(self.content)
+        )
+
+        self.fit()
 """
 # J'ai converti le widget Notebook de wxPython vers tkinter et ttk.
 # Ce widget est utilisé pour gérer plusieurs pages ou onglets dans une interface graphique.
@@ -89,21 +141,40 @@ log = logging.getLogger(__name__)
 
 
 class GridCursor:
-    """
+    """Curseur de positionnement équivalent à celui de la version wxPython.
+
     Classe utilitaire pour aider lors de l’ajout de contrôles à un GridBagSizer.
     Implémentation simplifiée pour Tkinter.
     """
     def __init__(self, columns):
+        if not isinstance(columns, int) or columns < 1:
+            raise ValueError("columns doit être un entier supérieur ou égal à 1")
         self.__columns = columns
         self.__nextPosition = (0, 0)
 
     def __updatePosition(self, colspan):
-        x, y = self.__nextPosition
-        x += colspan
-        if x >= self.__columns:
-            x = 0
-            y += 1
-        self.__nextPosition = (x, y)
+        if not isinstance(colspan, int) or colspan < 1:
+            raise ValueError(
+                "colspan doit être un entier supérieur ou égal à 1"
+            )
+        if colspan > self.__columns:
+            raise ValueError(
+                "colspan ne peut pas dépasser le nombre de colonnes"
+            )
+
+        row, column = self.__nextPosition
+
+        if column + colspan > self.__columns:
+            row += 1
+            column = 0
+
+        column += colspan
+
+        if column == self.__columns:
+            row += 1
+            column = 0
+
+        self.__nextPosition = (row, column)
 
     def next(self, colspan=1):
         position = self.__nextPosition
@@ -144,37 +215,68 @@ class BookPage(ttk.Frame):
         pass
 
     def __defaultFlags(self, controls):
-        """Renvoie les indicateurs par défaut pour placer une liste de contrôles."""
-        labelInFirstColumn = isinstance(controls[0], str)
+        """Convertit les flags wxPython en options sticky Tkinter.
+
+        Renvoie les indicateurs par défaut pour placer une liste de contrôles.
+
+        Args :
+            controls (list) : La liste des contrôles.
+
+        Returns :
+            (list) : La liste des indicateurs par défaut.
+        """
+        if not controls:
+            return []
+        label_in_first_column = isinstance(controls[0], str)
         flags = []
         for columnIndex in range(len(controls)):
             # flag = tk.ALL | tk.CENTER
-            flag = tk.NSEW  # Remplacer par tk.NSEW pour étirer dans toutes les directions
-            if columnIndex == 0 and labelInFirstColumn:
+            # flag = tk.NSEW  # Remplacer par tk.NSEW pour étirer dans toutes les directions
+            if columnIndex == 0 and label_in_first_column:
                 # flag |= tk.LEFT
-                flag += tk.W  # Aligner à gauche si c'est le label en première colonne
+                # flag += tk.W  # Aligner à gauche si c'est le label en première colonne
+                flags.append("w")
             else:
                 # flag |= tk.E + tk.W  # Remplace wx.EXPAND par tk.E + tk.W
-                flag += tk.E + tk.W  # Étirer horizontalement
-            flags.append(flag)
+                # flag += tk.E + tk.W  # Étirer horizontalement
+                flags.append("ew")
+            # flags.append(flag)
         return flags
 
-    def __determineFlags(self, controls, flagsPassed):
-        """Fusionne les drapeaux par défaut avec ceux passés."""
-        flagsPassed = flagsPassed or [None] * len(controls)
-        defaultFlags = self.__defaultFlags(controls)
+    def __determineFlags(self, controls, flags_passed):
+        """Fusionne les drapeaux par défaut avec ceux passés.
+
+        Retourne un flag Tkinter pour chaque contrôle.
+        """
+        default_flags = self.__defaultFlags(controls)
+
+        if flags_passed is None:
+            return default_flags
+        # flags_passed = flags_passed or [None] * len(controls)
+        flags_passed = list(flags_passed)
+        # default_flags = self.__defaultFlags(controls)
+        if len(flags_passed) < len(controls):
+            flags_passed.extend([None] * (len(controls) - len(flags_passed)))
         return [
-            defaultFlag if flagPassed is None else flagPassed
-            for flagPassed, defaultFlag in zip(flagsPassed, defaultFlags)
+            default_flags if flags_passed is None else flags_passed
+            for flag_passed, default_flag in zip(flags_passed, default_flags)
         ]
 
     def addEntry(self, *controls, **kwargs):
-        """Ajoute une ligne de contrôles."""
+        """Ajoute une ligne de contrôles dans la page."""
+
+        controls = [
+            control
+            for control in controls
+            if control is not None
+        ]
+
+        if not controls:
+            return
         flags = self.__determineFlags(controls, kwargs.get("flags", None))
         controls = [
             self.__createStaticTextControlIfNeeded(control)
             for control in controls
-            if control is not None
         ]
         lastColumnIndex = len(controls) - 1
 
@@ -198,11 +300,15 @@ class BookPage(ttk.Frame):
 
     def __addControl(self, columnIndex, control, flag, lastColumn):
         """Ajoute un contrôle à la grille."""
-        colspan = max(self._columns - columnIndex, 1) if not lastColumn else 1
-        position = self._position.next(colspan)
+        # colspan = max(self._columns - columnIndex, 1) if not lastColumn else 1
+        colspan = max(self._columns - columnIndex, 1) if lastColumn else 1
+        # position = self._position.next(colspan)
+        row, column = self._position.next(colspan)
         control.grid(
-            row=position[0],
-            column=position[1],
+            # row=position[0],
+            row=row,
+            # column=position[1],
+            column=column,
             columnspan=colspan,
             sticky=flag,
             padx=self._borderWidth,
@@ -216,6 +322,419 @@ class BookPage(ttk.Frame):
         return control
 
 
+class ScrolledBookPage(ttk.Frame):
+    """
+    Page défilante d'un Notebook.
+
+    Équivalent Tkinter de wx.lib.scrolledpanel.ScrolledPanel.
+
+    La page possède :
+      - une zone de contenu défilante ;
+      - des barres de défilement horizontale et verticale ;
+      - une grille configurable ;
+      - des colonnes et lignes extensibles ;
+      - les méthodes addEntry(), addLine() et fit().
+
+    Les contrôles ajoutés doivent avoir self.content comme parent.
+    """
+
+    _outerMargin = 10
+    _vgap = 0
+    _hgap = 5
+    _borderWidth = 5
+
+    def __init__(
+        self,
+        parent,
+        columns,
+        growableColumn=None,
+        *args,
+        **kwargs
+    ):
+        if not isinstance(columns, int) or columns < 1:
+            raise ValueError("columns doit être un entier positif")
+
+        super().__init__(parent, *args, **kwargs)
+
+        self._columns = columns
+        self._position = GridCursor(columns)
+
+        self._growableColumn = (
+            columns - 1
+            if growableColumn is None
+            else growableColumn
+        )
+
+        if not 0 <= self._growableColumn < columns:
+            raise ValueError(
+                "growableColumn doit désigner une colonne existante"
+            )
+
+        self._borderWidth = self.__class__._borderWidth
+        self._growableColumnConfigured = False
+        self._growableRows = set()
+
+        # ---------------------------------------------------------
+        # Conteneur principal
+        # ---------------------------------------------------------
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        # ---------------------------------------------------------
+        # Canvas : zone de défilement
+        # ---------------------------------------------------------
+
+        self._canvas = tk.Canvas(
+            self,
+            highlightthickness=0,
+            borderwidth=0,
+            background=self._get_background()
+        )
+
+        self._canvas.grid(
+            row=0,
+            column=0,
+            sticky=tk.NSEW
+        )
+
+        # ---------------------------------------------------------
+        # Barres de défilement
+        # ---------------------------------------------------------
+
+        self._verticalScrollbar = ttk.Scrollbar(
+            self,
+            orient=tk.VERTICAL,
+            command=self._canvas.yview
+        )
+
+        self._horizontalScrollbar = ttk.Scrollbar(
+            self,
+            orient=tk.HORIZONTAL,
+            command=self._canvas.xview
+        )
+
+        self._verticalScrollbar.grid(
+            row=0,
+            column=1,
+            sticky=tk.NS
+        )
+
+        self._horizontalScrollbar.grid(
+            row=1,
+            column=0,
+            sticky=tk.EW
+        )
+
+        self._canvas.configure(
+            yscrollcommand=self._verticalScrollbar.set,
+            xscrollcommand=self._horizontalScrollbar.set
+        )
+
+        # ---------------------------------------------------------
+        # Frame interne contenant les contrôles
+        # ---------------------------------------------------------
+
+        self.content = ttk.Frame(self._canvas)
+
+        self._content = self.content
+
+        self._canvasWindow = self._canvas.create_window(
+            self._outerMargin,
+            self._outerMargin,
+            window=self.content,
+            anchor=tk.NW
+        )
+
+        # Mise à jour de la zone de défilement
+        self.content.bind(
+            "<Configure>",
+            self._on_content_configure,
+            add="+"
+        )
+
+        self._canvas.bind(
+            "<Configure>",
+            self._on_canvas_configure,
+            add="+"
+        )
+
+        # Défilement à la molette
+        self._bind_mousewheel()
+
+    def _get_background(self):
+        """Récupère la couleur de fond adaptée au thème Tk."""
+        try:
+            return ttk.Style().lookup(
+                "TFrame",
+                "background"
+            ) or self.cget("background")
+        except tk.TclError:
+            return "SystemButtonFace"
+
+    def _on_content_configure(self, event=None):
+        """Actualise la zone défilante après modification du contenu."""
+        self._update_scrollregion()
+
+    def _on_canvas_configure(self, event=None):
+        """
+        Actualise le Canvas sans imposer une largeur au contenu.
+
+        Cela permet le défilement horizontal lorsque les contrôles
+        dépassent la largeur visible.
+        """
+        self._update_scrollregion()
+
+    def _update_scrollregion(self):
+        """Recalcule la zone virtuelle du Canvas."""
+        try:
+            self._canvas.configure(
+                scrollregion=self._canvas.bbox("all")
+            )
+        except tk.TclError:
+            pass
+
+    def _bind_mousewheel(self):
+        """Active le défilement vertical et horizontal."""
+        self._canvas.bind(
+            "<MouseWheel>",
+            self._on_mousewheel,
+            add="+"
+        )
+
+        self._canvas.bind(
+            "<Shift-MouseWheel>",
+            self._on_shift_mousewheel,
+            add="+"
+        )
+
+        # Linux : événements de la molette X11
+        self._canvas.bind(
+            "<Button-4>",
+            lambda event: self._canvas.yview_scroll(-3, "units"),
+            add="+"
+        )
+
+        self._canvas.bind(
+            "<Button-5>",
+            lambda event: self._canvas.yview_scroll(3, "units"),
+            add="+"
+        )
+
+        self.content.bind(
+            "<MouseWheel>",
+            self._on_mousewheel,
+            add="+"
+        )
+
+        self.content.bind(
+            "<Shift-MouseWheel>",
+            self._on_shift_mousewheel,
+            add="+"
+        )
+
+        self.content.bind(
+            "<Button-4>",
+            lambda event: self._canvas.yview_scroll(-3, "units"),
+            add="+"
+        )
+
+        self.content.bind(
+            "<Button-5>",
+            lambda event: self._canvas.yview_scroll(3, "units"),
+            add="+"
+        )
+
+    def _on_mousewheel(self, event):
+        """Gère la molette verticale selon la plateforme."""
+        if event.delta:
+            if abs(event.delta) >= 120:
+                units = int(-event.delta / 120) * 3
+            else:
+                units = -1 if event.delta > 0 else 1
+
+            self._canvas.yview_scroll(units, "units")
+
+        return "break"
+
+    def _on_shift_mousewheel(self, event):
+        """Gère le défilement horizontal avec Shift + molette."""
+        if event.delta:
+            units = -1 if event.delta > 0 else 1
+            self._canvas.xview_scroll(units * 3, "units")
+
+        return "break"
+
+    def fit(self):
+        """
+        Actualise la disposition et la zone de défilement.
+
+        Équivalent Tkinter de SetupScrolling() et Layout().
+        """
+        self.update_idletasks()
+        self._update_scrollregion()
+
+    def __defaultFlags(self, controls):
+        """Retourne les paramètres sticky par défaut."""
+        return ["nw"] * len(controls)
+
+    def __determineFlags(self, controls, flagsPassed):
+        """Fusionne les paramètres sticky par défaut et ceux fournis."""
+        defaults = self.__defaultFlags(controls)
+
+        if flagsPassed is None:
+            return defaults
+
+        if isinstance(flagsPassed, str):
+            flagsPassed = [flagsPassed]
+
+        flagsPassed = list(flagsPassed)
+
+        if len(flagsPassed) > len(controls):
+            raise ValueError(
+                "Le nombre de flags dépasse le nombre de contrôles"
+            )
+
+        flagsPassed.extend(
+            [None] * (len(controls) - len(flagsPassed))
+        )
+
+        return [
+            default if passed is None else passed
+            for passed, default in zip(flagsPassed, defaults)
+        ]
+
+    def addEntry(self, *controls, **kwargs):
+        """
+        Ajoute plusieurs contrôles sur une même ligne.
+
+        Les contrôles sont placés dans la grille interne.
+        Le dernier contrôle occupe les colonnes restantes.
+
+        Args:
+            controls: Widgets Tkinter ou chaînes de caractères.
+            flags: Liste de paramètres sticky.
+            growable: Rend la ligne extensible verticalement.
+        """
+        flags = self.__determineFlags(
+            controls,
+            kwargs.get("flags")
+        )
+
+        controls = [
+            self.__createStaticTextControlIfNeeded(control)
+            for control in controls
+            if control is not None
+        ]
+
+        if not controls:
+            return
+
+        lastColumnIndex = len(controls) - 1
+
+        for columnIndex, control in enumerate(controls):
+            self.__addControl(
+                columnIndex,
+                control,
+                flags[columnIndex],
+                columnIndex == lastColumnIndex
+            )
+
+        # Ligne extensible
+        if kwargs.get("growable", False):
+            row = self._position.maxRow()
+            self._growableRows.add(row)
+            self.content.grid_rowconfigure(
+                row,
+                weight=1
+            )
+
+        # Configuration de la colonne extensible
+        if not self._growableColumnConfigured:
+            if self._position.maxRow() >= 0:
+                self.content.grid_columnconfigure(
+                    self._growableColumn,
+                    weight=1
+                )
+                self._growableColumnConfigured = True
+
+    def addLine(self):
+        """Ajoute une séparation horizontale sur toute la largeur."""
+        line = ttk.Separator(
+            self.content,
+            orient=tk.HORIZONTAL
+        )
+
+        colspan = max(self._columns, 1)
+
+        row, column = self._position.next(colspan)
+
+        line.grid(
+            row=row,
+            column=column,
+            columnspan=colspan,
+            sticky=tk.EW,
+            padx=self._borderWidth,
+            pady=5
+        )
+
+    def __addControl(
+        self,
+        columnIndex,
+        control,
+        flag,
+        lastColumn
+    ):
+        """Ajoute un contrôle à la grille interne."""
+        colspan = (
+            max(self._columns - columnIndex, 1)
+            if lastColumn
+            else 1
+        )
+
+        row, column = self._position.next(colspan)
+
+        # Vérification du parent : Tkinter ne permet pas de
+        # déplacer directement un widget entre deux conteneurs.
+        if control.master is not self.content:
+            raise ValueError(
+                "Le contrôle doit être créé avec "
+                "ScrolledBookPage.content comme parent. "
+                f"Parent reçu : {control.master!r}"
+            )
+
+        control.grid(
+            row=row,
+            column=column,
+            columnspan=colspan,
+            sticky=flag,
+            padx=self._borderWidth,
+            pady=self._borderWidth
+        )
+
+    def __createStaticTextControlIfNeeded(self, control):
+        """Transforme une chaîne en ttk.Label."""
+        if isinstance(control, str):
+            return ttk.Label(
+                self.content,
+                text=control
+            )
+
+        return control
+
+    def scrollToTop(self):
+        """Ramène le défilement vertical au début."""
+        self._canvas.yview_moveto(0)
+
+    def scrollToBottom(self):
+        """Positionne le défilement vertical à la fin."""
+        self._canvas.yview_moveto(1)
+
+    def destroy(self):
+        """Détruit proprement la page et ses contrôles."""
+        super().destroy()
+
+
 # Classe de base pour un carnet de notes
 class BookMixin:
     """
@@ -224,6 +743,41 @@ class BookMixin:
     def __init__(self, *args, **kwargs):
         self._bitmapSize = kwargs.pop("bitmap_size", (16, 16))
         super().__init__(*args, **kwargs)
+
+    def __getitem__(self, index):
+        """Retourne la page située à l'index demandé."""
+
+        tabs = self.tabs()
+
+        if not isinstance(index, int):
+            raise TypeError("L'index de page doit être un entier")
+
+        if index < 0 or index >= len(tabs):
+            raise IndexError(index)
+
+        return self.nametowidget(tabs[index])
+
+    def AdvanceSelectionForward(self):
+        """Sélectionne l'onglet suivant."""
+
+        tabs = self.tabs()
+
+        if not tabs:
+            return
+
+        current = self.index("current")
+        self.select((current + 1) % len(tabs))
+
+    def AdvanceSelectionBackward(self):
+        """Sélectionne l'onglet précédent."""
+
+        tabs = self.tabs()
+
+        if not tabs:
+            return
+
+        current = self.index("current")
+        self.select((current - 1) % len(tabs))
 
     def AddPage(self, page, name, bitmap=None):
         """
@@ -234,11 +788,24 @@ class BookMixin:
             name (str) : Le nom de la page.
             bitmap (str, optional) : Le nom du bitmap. La valeur par défaut est None.
         """
-        # Tkinter ne prend pas de bitmap dans AddPage, donc nous le simulons dans les commentaires
-        # bitmap_img = artprovider.GetBitmap(bitmap, self._bitmapSize[0], 1)
-        bitmap_img = artprovidertk.ArtProviderTk.GetBitmap(bitmap, self._bitmapSize[0], 1)
-        # self.add(page, text=name)  # Unresolved attribute reference 'add' for class 'BookMixin'
-        self.add(page, text=name, image=bitmap_img)
+        options = {
+            "text": name,
+        }
+        if bitmap:
+            bitmap_image = artprovidertk.ArtProviderTk.GetBitmap(
+                bitmap,
+                artprovidertk.ART_MENU,
+                self._bitmapSize,
+            )
+
+            if bitmap_image is not None:
+                options["image"] = bitmap_image
+                options["compound"] = "left"
+
+                # Conservation explicite de la référence Tkinter.
+                page._notebook_bitmap = bitmap_image
+
+        self.add(page, **options)
         # add est valable pour ttk.Notebook !
 
     def ok(self, *args, **kwargs):
@@ -264,6 +831,29 @@ class Notebook(BookMixin, ttk.Notebook):
         #     & ~aui.AUI_NB_MIDDLE_CLICK_CLOSE
         # )
         super().__init__(parent, *args, **kwargs)
+        self.bind("<MouseWheel>", self.__onTabMouseWheel)
+        self.bind("<Button-4>", self.__onTabMouseWheel)
+        self.bind("<Button-5>", self.__onTabMouseWheel)
+
+    def __onTabMouseWheel(self, event):
+        """Change d'onglet avec la molette de la souris."""
+
+        if getattr(event, "num", None) == 4:
+            self.AdvanceSelectionBackward()
+            return "break"
+
+        if getattr(event, "num", None) == 5:
+            self.AdvanceSelectionForward()
+            return "break"
+
+        delta = getattr(event, "delta", 0)
+
+        if delta > 0:
+            self.AdvanceSelectionBackward()
+        elif delta < 0:
+            self.AdvanceSelectionForward()
+
+        return "break"
 
 
 # Comment utiliser cette classe :
@@ -327,4 +917,3 @@ if __name__ == "__main__":
 # en fonction des besoins spécifiques de Taskcoach.
 # Cela impliquera de recréer les widgets et
 # la logique de chaque page de l'interface wxPython d'origine.
-

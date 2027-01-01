@@ -178,8 +178,25 @@ class TtkGridLayout:
         self.canvas.itemconfigure(
             self._canvas_window,
             width=event.width,
-            height=event.height,
-        )
+            height=event.height,  # Risque de blocage de défilement vertical !?
+        )  # Sauf que je crois que la version historique est plutôt comme ceci.
+        # En tout cas, au 01/01/2027, c'est visuellement mieux avec height !
+        # Auparavant, la hauteur était volontairement commentée.
+        # Pourquoi c'est problématique ? :
+        # Le Canvas contient un Frame qui héberge les panneaux AUI.
+        # La hauteur de ce Frame doit pouvoir suivre celle de son contenu.
+        # Or, le nouveau code impose la hauteur de la zone visible du Canvas.
+        # Cela entre en contradiction avec _update_scrollbar_visibility(),
+        # qui compare précisément la hauteur du contenu avec celle de la zone
+        # visible pour déterminer si la barre de défilement est nécessaire.
+        # Scénario affecté :
+        # - Disposition AUI comportant plusieurs panneaux verticaux.
+        # - Contenu plus haut que la fenêtre disponible.
+        # - Redimensionnement de la fenêtre principale.
+        # - Risque de réduction artificielle du conteneur
+        #   et de disparition du défilement nécessaire.
+        # La largeur doit suivre le Canvas, mais
+        # la hauteur doit rester déterminée par le contenu.
 
         self._schedule_scrollbar_update()
 

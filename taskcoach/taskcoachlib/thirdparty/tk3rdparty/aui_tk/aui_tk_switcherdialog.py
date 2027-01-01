@@ -125,7 +125,7 @@ import copy
 import platform
 import tkinter as tk
 from tkinter import font as tkfont
-from tkdockart import _font
+from .tkdockart import _font
 from .aui_tk_constants import (
     SWITCHER_TEXT_MARGIN_X,
     SWITCHER_TEXT_MARGIN_Y,

@@ -38,6 +38,7 @@ from taskcoachlib.i18n import _
 from taskcoachlib import patterns, command, render
 from taskcoachlib.guitk.dialog import entrytk as entry, attributesynctk as attributesync
 from taskcoachlib.domain import task, date, note, attachment
+from taskcoachlib.widgetstk.notebooktk import ScrolledBookPage
 
 log = logging.getLogger(__name__)
 
@@ -1383,16 +1384,18 @@ class PathPage(Page):
                     tree.insert(node, 'end', text=_('None'))
 
 
-class ScrolledPage(ttk.Frame):
+# class ScrolledPage(ttk.Frame):
+class ScrolledPage(ScrolledBookPage):
     """Héberge une page de formulaire dans un onglet à défilement vertical.
 
     La page garde ses contrôles enfants et ses synchronisations ; le canvas
     ne gère que le viewport. Les onglets contenant un viewer restent directs.
     """
 
-    def __init__(self, parent):
+    # def __init__(self, parent):
+    def __init__(self, parent, columns, growableColumn=None, *args, **kwargs):
         """Installe le canvas et sa barre de défilement."""
-        super().__init__(parent)
+        super().__init__(parent, columns, growableColumn=growableColumn, *args, **kwargs)
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0)
@@ -1486,7 +1489,8 @@ class EditBook(ttk.Notebook):
         for name in order:
             if name in self.pages:
                 continue
-            wrapper = ScrolledPage(self) if name in ('subject', 'dates', 'progress', 'budget', 'appearance') else None
+            # wrapper = ScrolledPage(self) if name in ('subject', 'dates', 'progress', 'budget', 'appearance') else None
+            wrapper = ScrolledPage(self, 3, growableColumn=1) if name in ('subject', 'dates', 'progress', 'budget', 'appearance') else None
             self._page_parent = wrapper.canvas if wrapper is not None else self
             try:
                 page = self.createPage(name)
